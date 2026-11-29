@@ -1,5 +1,5 @@
 -- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
--- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + Small & Big Star FX
+-- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + 30 Screen Stars FX
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -91,107 +91,154 @@ local function ApplyPanelBackground(parentFrame, rawAssetId, cornerRadius, baseZ
 	return bg
 end
 
--- ==================== BIG STAR + SMALL STAR + SMALL LIGHT SYSTEM ====================
-local function AddBigStarEffect(targetGuiObj, opts)
-	opts = opts or {}
-	local starSize = opts.StarSize or 44
-	local posX = opts.PosX or 1
-	local posY = opts.PosY or 0
-	local offsetX = opts.OffsetX or (-starSize - 14)
-	local offsetY = opts.OffsetY or 12
-	local baseZ = (targetGuiObj.ZIndex or 10) + 9
-
+-- ==================== FULL-SCREEN 30-STAR + LIGHT SYSTEM ====================
+local function CreateSparkleStarNode(parent, pxSize, posScaleX, posScaleY, zIndex, isGolden)
 	local holder = Instance.new("Frame")
-	holder.Name = "BigStarHolder"
-	holder.Size = UDim2.new(0, starSize, 0, starSize)
-	holder.Position = UDim2.new(posX, offsetX, posY, offsetY)
+	holder.Name = "SparkleStarNode"
+	holder.Size = UDim2.new(0, pxSize, 0, pxSize)
+	holder.Position = UDim2.new(posScaleX, -pxSize * 0.5, posScaleY, -pxSize * 0.5)
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
-	holder.ZIndex = baseZ
-	holder.Parent = targetGuiObj
+	holder.Active = false
+	holder.ZIndex = zIndex
+	holder.Parent = parent
 
-	local halo = Instance.new("Frame")
-	halo.Name = "BigStarHalo"
-	halo.Size = UDim2.new(0.85, 0, 0.85, 0)
-	halo.Position = UDim2.new(0.075, 0, 0.075, 0)
-	halo.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	halo.BackgroundTransparency = 0.90
-	halo.BorderSizePixel = 0
-	halo.ZIndex = baseZ
-	halo.Parent = holder
-	Instance.new("UICorner", halo).CornerRadius = UDim.new(1, 0)
+	local starColor = isGolden and Color3.fromRGB(255, 224, 120) or Color3.fromRGB(255, 255, 255)
 
-	local bigStar = Instance.new("TextLabel")
-	bigStar.Name = "BigStarGlyph"
-	bigStar.Size = UDim2.new(1, 0, 1, 0)
-	bigStar.Position = UDim2.new(0, 0, 0, 0)
-	bigStar.BackgroundTransparency = 1
-	bigStar.Text = "✦"
-	bigStar.TextColor3 = Color3.fromRGB(255, 255, 255)
-	bigStar.TextTransparency = 0.42
-	bigStar.Font = Enum.Font.GothamBold
-	bigStar.TextSize = math.floor(starSize * 0.88)
-	bigStar.ZIndex = baseZ + 1
-	bigStar.Parent = holder
+	-- Vertical spike
+	local vBeam = Instance.new("Frame")
+	vBeam.Size = UDim2.new(0.24, 0, 1, 0)
+	vBeam.Position = UDim2.new(0.38, 0, 0, 0)
+	vBeam.BackgroundColor3 = starColor
+	vBeam.BackgroundTransparency = 0.25
+	vBeam.BorderSizePixel = 0
+	vBeam.Active = false
+	vBeam.ZIndex = zIndex
+	vBeam.Parent = holder
+	Instance.new("UICorner", vBeam).CornerRadius = UDim.new(1, 0)
+
+	-- Horizontal spike
+	local hBeam = Instance.new("Frame")
+	hBeam.Size = UDim2.new(1, 0, 0.24, 0)
+	hBeam.Position = UDim2.new(0, 0, 0.38, 0)
+	hBeam.BackgroundColor3 = starColor
+	hBeam.BackgroundTransparency = 0.25
+	hBeam.BorderSizePixel = 0
+	hBeam.Active = false
+	hBeam.ZIndex = zIndex
+	hBeam.Parent = holder
+	Instance.new("UICorner", hBeam).CornerRadius = UDim.new(1, 0)
+
+	-- Soft center glow
+	local core = Instance.new("Frame")
+	core.Size = UDim2.new(0.46, 0, 0.46, 0)
+	core.Position = UDim2.new(0.27, 0, 0.27, 0)
+	core.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	core.BackgroundTransparency = 0.1
+	core.BorderSizePixel = 0
+	core.Active = false
+	core.ZIndex = zIndex + 1
+	core.Parent = holder
+	Instance.new("UICorner", core).CornerRadius = UDim.new(1, 0)
+
+	return holder, {vBeam, hBeam, core}
+end
+
+local function AddScreenStarField(screenGui, count, baseZ)
+	local starCount = count or 30
+	local holder = Instance.new("Frame")
+	holder.Name = "ScreenStarField30"
+	holder.Size = UDim2.new(1, 0, 1, 0)
+	holder.Position = UDim2.new(0, 0, 0, 0)
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.Active = false
+	holder.ZIndex = baseZ or 35
+	holder.Parent = screenGui
+
+	local rng = Random.new(1337)
+	local starEntries = {}
+
+	for i = 1, starCount do
+		local sz = rng:NextInteger(8, 18)
+		if i % 6 == 0 then
+			sz = rng:NextInteger(18, 24) -- a few slightly larger highlight stars among the 30
+		end
+		local sx = rng:NextNumber(0.03, 0.97)
+		local sy = rng:NextNumber(0.04, 0.96)
+		local isGolden = (i % 3 == 0)
+
+		local node, parts = CreateSparkleStarNode(holder, sz, sx, sy, (baseZ or 35) + 1, isGolden)
+		table.insert(starEntries, {
+			node = node,
+			parts = parts,
+			baseX = sx,
+			baseY = sy,
+			sz = sz,
+			phase = rng:NextNumber(0, 6.28),
+			speed = rng:NextNumber(1.4, 2.8)
+		})
+	end
 
 	task.spawn(function()
-		while targetGuiObj and targetGuiObj.Parent and holder and holder.Parent do
-			local tw1 = TweenService:Create(
-				bigStar,
-				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-				{ TextTransparency = 0.16, Rotation = 24 }
-			)
-			local twHalo1 = TweenService:Create(
-				halo,
-				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-				{ BackgroundTransparency = 0.78, Size = UDim2.new(1.05, 0, 1.05, 0), Position = UDim2.new(-0.025, 0, -0.025, 0) }
-			)
-			tw1:Play()
-			twHalo1:Play()
-			tw1.Completed:Wait()
+		while holder and holder.Parent do
+			local t = os.clock()
+			for _, item in ipairs(starEntries) do
+				if not (item.node and item.node.Parent) then break end
+				local wave = (math.sin(t * item.speed + item.phase) + 1) * 0.5
+				local trans = 0.85 - (wave * 0.68) -- twinkles between 0.17 and 0.85
+				local scale = 0.72 + (wave * 0.42)
+				local curSz = math.max(5, math.floor(item.sz * scale))
+				local driftX = math.cos(t * 0.6 + item.phase) * 0.004
 
-			if not (targetGuiObj and targetGuiObj.Parent and holder and holder.Parent) then break end
+				item.node.Size = UDim2.new(0, curSz, 0, curSz)
+				item.node.Position = UDim2.new(
+					math.clamp(item.baseX + driftX, 0.01, 0.99),
+					-curSz * 0.5,
+					item.baseY,
+					-curSz * 0.5
+				)
+				item.node.Rotation = (wave - 0.5) * 32
 
-			local tw2 = TweenService:Create(
-				bigStar,
-				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-				{ TextTransparency = 0.56, Rotation = 0 }
-			)
-			local twHalo2 = TweenService:Create(
-				halo,
-				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-				{ BackgroundTransparency = 0.92, Size = UDim2.new(0.82, 0, 0.82, 0), Position = UDim2.new(0.09, 0, 0.09, 0) }
-			)
-			tw2:Play()
-			twHalo2:Play()
-			tw2.Completed:Wait()
+				for _, p in ipairs(item.parts) do
+					if p and p.Parent then
+						p.BackgroundTransparency = math.clamp(trans, 0.08, 0.95)
+					end
+				end
+			end
+			task.wait(0.05)
 		end
 	end)
 
 	return function()
-		if not (bigStar and bigStar.Parent) then return end
-		bigStar.TextTransparency = 0.05
-		bigStar.TextSize = math.floor(starSize * 1.05)
-		halo.BackgroundTransparency = 0.65
-		TweenService:Create(
-			bigStar,
-			TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-			{ TextTransparency = 0.35, TextSize = math.floor(starSize * 0.88), Rotation = 45 }
-		):Play()
-		TweenService:Create(
-			halo,
-			TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-			{ BackgroundTransparency = 0.88 }
-		):Play()
+		if not (holder and holder.Parent) then return end
+		for _, item in ipairs(starEntries) do
+			if item.node and item.node.Parent then
+				local burstSz = item.sz + 8
+				TweenService:Create(
+					item.node,
+					TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Size = UDim2.new(0, burstSz, 0, burstSz), Rotation = item.node.Rotation + 45 }
+				):Play()
+				for _, p in ipairs(item.parts) do
+					if p and p.Parent then
+						p.BackgroundTransparency = 0.05
+						TweenService:Create(
+							p,
+							TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+							{ BackgroundTransparency = 0.55 }
+						):Play()
+					end
+				end
+			end
+		end
 	end
 end
 
 local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 	opts = opts or {}
-	local starCount = opts.StarCount or 3
 	local lightWidth = opts.LightWidth or 0.28
 	local lightAlpha = opts.LightAlpha or 0.76
-	local starSize = opts.StarSize or 9
 	local baseZ = (targetGuiObj.ZIndex or 10) + 10
 
 	targetGuiObj.ClipsDescendants = true
@@ -204,6 +251,7 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 	flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	flash.BackgroundTransparency = 1
 	flash.BorderSizePixel = 0
+	flash.Active = false
 	flash.ZIndex = baseZ
 	flash.Parent = targetGuiObj
 
@@ -214,59 +262,25 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 		NumberSequenceKeypoint.new(1, 1)
 	})
 
-	local stars = {}
-	local presets = {
-		{x = 0.84, y = 0.18, delay = 0.0},
-		{x = 0.92, y = 0.68, delay = 0.6},
-		{x = 0.72, y = 0.78, delay = 1.1},
-		{x = 0.22, y = 0.82, delay = 0.35},
-	}
-
-	for i = 1, math.min(starCount, #presets) do
-		local p = presets[i]
-		local star = Instance.new("TextLabel")
-		star.Name = "SmallStar_" .. tostring(i)
-		star.Size = UDim2.new(0, starSize, 0, starSize)
-		star.Position = UDim2.new(p.x, 0, p.y, 0)
-		star.BackgroundTransparency = 1
-		star.Text = "✦"
-		star.TextColor3 = Color3.fromRGB(255, 255, 255)
-		star.TextTransparency = 0.72
-		star.Font = Enum.Font.GothamBold
-		star.TextSize = starSize
-		star.ZIndex = baseZ + 1
-		star.Parent = targetGuiObj
-		table.insert(stars, {label = star, delay = p.delay})
-	end
+	local cornerStar, _ = CreateSparkleStarNode(targetGuiObj, opts.StarSize or 11, 0.90, 0.24, baseZ + 1, (opts.Golden == true))
 
 	task.spawn(function()
-		while targetGuiObj and targetGuiObj.Parent do
-			for _, item in ipairs(stars) do
-				if not targetGuiObj or not targetGuiObj.Parent then break end
-				local sLbl = item.label
-				if sLbl and sLbl.Parent then
-					task.delay(item.delay, function()
-						if sLbl and sLbl.Parent then
-							local twIn = TweenService:Create(
-								sLbl,
-								TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-								{ TextTransparency = 0.32, Rotation = 18 }
-							)
-							twIn:Play()
-							twIn.Completed:Wait()
-							if sLbl and sLbl.Parent then
-								local twOut = TweenService:Create(
-									sLbl,
-									TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-									{ TextTransparency = 0.82, Rotation = 0 }
-								)
-								twOut:Play()
-							end
-						end
-					end)
-				end
-			end
-			task.wait(1.85)
+		while targetGuiObj and targetGuiObj.Parent and cornerStar and cornerStar.Parent do
+			local tw1 = TweenService:Create(
+				cornerStar,
+				TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ Rotation = 28 }
+			)
+			tw1:Play()
+			tw1.Completed:Wait()
+			if not (targetGuiObj and targetGuiObj.Parent and cornerStar and cornerStar.Parent) then break end
+			local tw2 = TweenService:Create(
+				cornerStar,
+				TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ Rotation = -12 }
+			)
+			tw2:Play()
+			tw2.Completed:Wait()
 		end
 	end)
 
@@ -281,17 +295,12 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 		)
 		tw:Play()
 
-		for idx, item in ipairs(stars) do
-			local sLbl = item.label
-			if sLbl and sLbl.Parent then
-				sLbl.TextTransparency = 0.12
-				sLbl.Rotation = (idx % 2 == 0) and -25 or 25
-				TweenService:Create(
-					sLbl,
-					TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-					{ TextTransparency = 0.72, Rotation = 0 }
-				):Play()
-			end
+		if cornerStar and cornerStar.Parent then
+			TweenService:Create(
+				cornerStar,
+				TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+				{ Rotation = cornerStar.Rotation + 45 }
+			):Play()
 		end
 	end
 end
@@ -471,10 +480,10 @@ local function CreateCrestLogoButton(parent, name, size, position, zIndex)
 	)
 
 	local pulse = AddSmallStarAndLightEffect(btn, {
-		StarCount = 2,
 		LightWidth = 0.35,
 		LightAlpha = 0.72,
-		StarSize = 8
+		StarSize = 10,
+		Golden = true
 	})
 	return btn, pulse
 end
@@ -486,6 +495,8 @@ KeyGui.ResetOnSpawn = false
 KeyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 KeyGui.IgnoreGuiInset = true
 KeyGui.Parent = GuiParent
+
+local BurstKeyScreen30 = AddScreenStarField(KeyGui, 30, 30)
 
 local KeyCard = Instance.new("Frame")
 KeyCard.Name = "KeySystemCard"
@@ -499,17 +510,10 @@ Instance.new("UICorner", KeyCard).CornerRadius = UDim.new(0, 14)
 ApplyGlassSurface(KeyCard, Color3.fromRGB(24, 24, 27), 0.16, Color3.fromRGB(255, 255, 255), 0.45)
 ApplyPanelBackground(KeyCard, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 21, 0.16, 0.44)
 local PulseKeyCard = AddSmallStarAndLightEffect(KeyCard, {
-	StarCount = 4,
 	LightWidth = 0.24,
 	LightAlpha = 0.80,
-	StarSize = 9
-})
-local BurstKeyBigStar = AddBigStarEffect(KeyCard, {
-	StarSize = 46,
-	PosX = 1,
-	PosY = 0,
-	OffsetX = -62,
-	OffsetY = 46
+	StarSize = 14,
+	Golden = true
 })
 
 local function RefreshKeyCardSize()
@@ -534,7 +538,7 @@ do
 	):Play()
 	task.delay(0.18, function()
 		PulseKeyCard()
-		BurstKeyBigStar()
+		BurstKeyScreen30()
 	end)
 end
 
@@ -635,10 +639,9 @@ PasteBtn.Parent = KeyCard
 Instance.new("UICorner", PasteBtn).CornerRadius = UDim.new(0, 9)
 ApplyGlassSurface(PasteBtn, Color3.fromRGB(255, 255, 255), 0.78, Color3.fromRGB(255, 255, 255), 0.45)
 local PulsePaste = AddSmallStarAndLightEffect(PasteBtn, {
-	StarCount = 2,
 	LightWidth = 0.35,
 	LightAlpha = 0.74,
-	StarSize = 8
+	StarSize = 10
 })
 
 local KeyInputBox = Instance.new("TextBox")
@@ -675,13 +678,13 @@ SubmitKeyBtn.Parent = KeyCard
 Instance.new("UICorner", SubmitKeyBtn).CornerRadius = UDim.new(0, 10)
 ApplyGlassSurface(SubmitKeyBtn, Color3.fromRGB(255, 255, 255), 0.12, Color3.fromRGB(255, 255, 255), 0.35)
 local PulseSubmit = AddSmallStarAndLightEffect(SubmitKeyBtn, {
-	StarCount = 3,
 	LightWidth = 0.28,
 	LightAlpha = 0.72,
-	StarSize = 9
+	StarSize = 11,
+	Golden = true
 })
 
--- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + SMALL & BIG STAR FX) ====================
+-- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + 30 SCREEN STARS) ====================
 local HubLoaded = false
 
 local function LaunchTanjiroHub()
@@ -746,6 +749,8 @@ local function LaunchTanjiroHub()
 	PanelGui.IgnoreGuiInset = true
 	PanelGui.Parent = GuiParent
 
+	local BurstScreen30 = AddScreenStarField(PanelGui, 30, 32)
+
 	local NotifyHolder = Instance.new("Frame")
 	NotifyHolder.Name = "TanjiroNotifyHolder"
 	NotifyHolder.Size = UDim2.new(0, 260, 1, -20)
@@ -775,13 +780,14 @@ local function LaunchTanjiroHub()
 		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 		ApplyGlassSurface(card, Color3.fromRGB(22, 22, 25), 0.18, Color3.fromRGB(255, 255, 255), 0.45)
 		local pulseNotify = AddSmallStarAndLightEffect(card, {
-			StarCount = 2,
 			LightWidth = 0.30,
 			LightAlpha = 0.76,
-			StarSize = 8
+			StarSize = 10,
+			Golden = true
 		})
 		AnimateItemEntrance(card, 36, 0.22)
 		pulseNotify()
+		BurstScreen30()
 
 		local tLbl = Instance.new("TextLabel")
 		tLbl.Size = UDim2.new(1, -16, 0, 18)
@@ -827,17 +833,10 @@ local function LaunchTanjiroHub()
 	ApplyGlassSurface(MainFrame, Color3.fromRGB(20, 20, 23), 0.22, Color3.fromRGB(255, 255, 255), 0.42)
 	ApplyPanelBackground(MainFrame, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 11, 0.14, 0.46)
 	local PulseMainPanel = AddSmallStarAndLightEffect(MainFrame, {
-		StarCount = 4,
 		LightWidth = 0.22,
 		LightAlpha = 0.84,
-		StarSize = 9
-	})
-	local BurstMainBigStar = AddBigStarEffect(MainFrame, {
-		StarSize = 52,
-		PosX = 1,
-		PosY = 1,
-		OffsetX = -68,
-		OffsetY = -68
+		StarSize = 14,
+		Golden = true
 	})
 
 	local function GetTargetPanelBounds()
@@ -896,7 +895,7 @@ local function LaunchTanjiroHub()
 			)
 			tw:Play()
 			PulseMainPanel()
-			BurstMainBigStar()
+			BurstScreen30()
 			tw.Completed:Connect(function()
 				isAnimatingGui = false
 			end)
@@ -918,6 +917,7 @@ local function LaunchTanjiroHub()
 				MainFrame.Position = curCenterPos
 				StartBtn.Visible = true
 				PulseStart()
+				BurstScreen30()
 				isAnimatingGui = false
 			end)
 		end
@@ -937,7 +937,7 @@ local function LaunchTanjiroHub()
 	):Play()
 	task.delay(0.18, function()
 		PulseMainPanel()
-		BurstMainBigStar()
+		BurstScreen30()
 	end)
 
 	local HeaderBar = Instance.new("Frame")
@@ -949,10 +949,9 @@ local function LaunchTanjiroHub()
 	Instance.new("UICorner", HeaderBar).CornerRadius = UDim.new(0, 14)
 	ApplyGlassSurface(HeaderBar, Color3.fromRGB(16, 16, 19), 0.24, Color3.fromRGB(255, 255, 255), 0.55)
 	local PulseHeader = AddSmallStarAndLightEffect(HeaderBar, {
-		StarCount = 3,
 		LightWidth = 0.26,
 		LightAlpha = 0.78,
-		StarSize = 8
+		StarSize = 11
 	})
 
 	local HeaderDivider = Instance.new("Frame")
@@ -1075,7 +1074,7 @@ local function LaunchTanjiroHub()
 
 	MinimizeBtn.MouseButton1Click:Connect(function()
 		PulseHeader()
-		BurstMainBigStar()
+		BurstScreen30()
 		local willHide = BodyFrame.Visible
 		BodyFrame.Visible = not willHide
 		local w = MainFrame.Size.X.Offset
@@ -1189,7 +1188,7 @@ local function LaunchTanjiroHub()
 		if entry.PulseTab then
 			entry.PulseTab()
 		end
-		BurstMainBigStar()
+		BurstScreen30()
 		for idx, item in ipairs(entry.Items or {}) do
 			if item and item.Parent then
 				AnimateItemEntrance(item, -18 - math.min(idx * 3, 24), 0.18 + math.min(idx * 0.015, 0.12))
@@ -1218,17 +1217,17 @@ local function LaunchTanjiroHub()
 		tStroke.Thickness = 1
 
 		local pulseTab = AddSmallStarAndLightEffect(tabBtn, {
-			StarCount = 2,
 			LightWidth = 0.34,
 			LightAlpha = 0.76,
-			StarSize = 8
+			StarSize = 9,
+			Golden = (tabIndex % 2 == 0)
 		})
 
 		local iconLbl = Instance.new("TextLabel")
 		iconLbl.Size = UDim2.new(0, 18, 1, 0)
 		iconLbl.Position = UDim2.new(0, 7, 0, 0)
 		iconLbl.BackgroundTransparency = 1
-		iconLbl.Text = iconGlyph or "✦"
+		iconLbl.Text = iconGlyph or "★"
 		iconLbl.TextColor3 = Color3.fromRGB(185, 188, 194)
 		iconLbl.Font = Enum.Font.GothamBold
 		iconLbl.TextSize = 11
@@ -1307,7 +1306,7 @@ local function LaunchTanjiroHub()
 			local secLbl = Instance.new("TextLabel")
 			secLbl.Size = UDim2.new(1, 0, 0, 20)
 			secLbl.BackgroundTransparency = 1
-			secLbl.Text = "✦ " .. tostring(sectionTitle or "Section") .. " ✦"
+			secLbl.Text = "★ " .. tostring(sectionTitle or "Section") .. " ★"
 			secLbl.TextColor3 = Color3.fromRGB(225, 228, 235)
 			secLbl.Font = Enum.Font.GothamBold
 			secLbl.TextSize = 11
@@ -1329,17 +1328,10 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.48)
 			AddSmallStarAndLightEffect(card, {
-				StarCount = 3,
 				LightWidth = 0.26,
 				LightAlpha = 0.78,
-				StarSize = 9
-			})
-			AddBigStarEffect(card, {
-				StarSize = 38,
-				PosX = 1,
-				PosY = 0,
-				OffsetX = -48,
-				OffsetY = 8
+				StarSize = 13,
+				Golden = true
 			})
 
 			local avatarRing = Instance.new("Frame")
@@ -1436,10 +1428,9 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(box, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
 			AddSmallStarAndLightEffect(box, {
-				StarCount = 3,
 				LightWidth = 0.25,
 				LightAlpha = 0.80,
-				StarSize = 8
+				StarSize = 10
 			})
 
 			local tLbl = Instance.new("TextLabel")
@@ -1486,10 +1477,10 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
 			local pulseBtn = AddSmallStarAndLightEffect(card, {
-				StarCount = 2,
 				LightWidth = 0.28,
 				LightAlpha = 0.74,
-				StarSize = 8
+				StarSize = 10,
+				Golden = true
 			})
 
 			local iconBox = Instance.new("Frame")
@@ -1505,10 +1496,10 @@ local function LaunchTanjiroHub()
 			local iconTxt = Instance.new("TextLabel")
 			iconTxt.Size = UDim2.new(1, 0, 1, 0)
 			iconTxt.BackgroundTransparency = 1
-			iconTxt.Text = "✦"
+			iconTxt.Text = "★"
 			iconTxt.TextColor3 = Color3.fromRGB(15, 15, 17)
 			iconTxt.Font = Enum.Font.GothamBlack
-			iconTxt.TextSize = 14
+			iconTxt.TextSize = 13
 			iconTxt.ZIndex = 21
 			iconTxt.Parent = iconBox
 
@@ -1540,7 +1531,7 @@ local function LaunchTanjiroHub()
 
 			card.MouseButton1Click:Connect(function()
 				pulseBtn()
-				BurstMainBigStar()
+				BurstScreen30()
 				if cb then pcall(cb) end
 			end)
 
@@ -1563,10 +1554,9 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
 			local pulseToggle = AddSmallStarAndLightEffect(card, {
-				StarCount = 2,
 				LightWidth = 0.28,
 				LightAlpha = 0.75,
-				StarSize = 8
+				StarSize = 10
 			})
 
 			local nLbl = Instance.new("TextLabel")
@@ -1676,10 +1666,9 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
 			local pulseSlider = AddSmallStarAndLightEffect(card, {
-				StarCount = 2,
 				LightWidth = 0.26,
 				LightAlpha = 0.78,
-				StarSize = 8
+				StarSize = 10
 			})
 
 			local nLbl = Instance.new("TextLabel")
@@ -1794,10 +1783,9 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
 			local pulseInput = AddSmallStarAndLightEffect(card, {
-				StarCount = 2,
 				LightWidth = 0.28,
 				LightAlpha = 0.78,
-				StarSize = 8
+				StarSize = 10
 			})
 
 			local nLbl = Instance.new("TextLabel")
@@ -1851,11 +1839,11 @@ local function LaunchTanjiroHub()
 		return TabObj
 	end
 
-	local HomeTab = TanjiroUI:CreateTab("HOME", "✦")
+	local HomeTab = TanjiroUI:CreateTab("HOME", "★")
 	local FisherTab = TanjiroUI:CreateTab("Fisher", "❖")
 	local SetPosTab = TanjiroUI:CreateTab("Set Pos", "◎")
 	local EspTab = TanjiroUI:CreateTab("Esp", "◐")
-	local AimbotTab = TanjiroUI:CreateTab("AIMBOT", "✦")
+	local AimbotTab = TanjiroUI:CreateTab("AIMBOT", "★")
 	local SpeedJumpTab = TanjiroUI:CreateTab("boost speed&jump", "⚡")
 	local BreakShieldTab = TanjiroUI:CreateTab("break sheid server", "◈")
 	local ConfigTab = TanjiroUI:CreateTab("config", "❖")
@@ -1863,7 +1851,7 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
-		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + Small & Big Star FX\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + 30 Screen Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	local function GetCurrentHRP()
@@ -2206,10 +2194,10 @@ local function LaunchTanjiroHub()
 	Instance.new("UICorner", FPSLabel).CornerRadius = UDim.new(0, 8)
 	ApplyGlassSurface(FPSLabel, Color3.fromRGB(20, 20, 24), 0.25, Color3.fromRGB(255, 255, 255), 0.5)
 	AddSmallStarAndLightEffect(FPSLabel, {
-		StarCount = 2,
 		LightWidth = 0.35,
 		LightAlpha = 0.78,
-		StarSize = 7
+		StarSize = 9,
+		Golden = true
 	})
 
 	RunService.RenderStepped:Connect(function(deltaTime)
@@ -2609,7 +2597,7 @@ local function SetKeyFeedback(msg, isError)
 	WelcomeLine1.Text = msg
 	WelcomeLine1.TextColor3 = isError and Color3.fromRGB(220, 220, 225) or Color3.fromRGB(255, 255, 255)
 	PulseKeyCard()
-	BurstKeyBigStar()
+	BurstKeyScreen30()
 	task.delay(2, function()
 		if KeyGui and KeyGui.Parent then
 			WelcomeLine1.Text = "Welcome to The,"
@@ -2620,7 +2608,7 @@ end
 
 MakeMovableButton(KeyStartBadge, function()
 	PulseKeyStart()
-	BurstKeyBigStar()
+	BurstKeyScreen30()
 	if tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$") == "" then
 		KeyInputBox.Text = REQUIRED_KEY
 	end
@@ -2629,7 +2617,7 @@ end)
 
 PasteBtn.MouseButton1Click:Connect(function()
 	PulsePaste()
-	BurstKeyBigStar()
+	BurstKeyScreen30()
 	local pasted = TryGetClipboardText()
 	if pasted and pasted ~= "" then
 		KeyInputBox.Text = pasted
@@ -2642,7 +2630,7 @@ end)
 
 local function VerifyAndSubmitKey()
 	PulseSubmit()
-	BurstKeyBigStar()
+	BurstKeyScreen30()
 	local entered = tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$")
 	if entered == REQUIRED_KEY then
 		SaveVerifiedKey(entered)
