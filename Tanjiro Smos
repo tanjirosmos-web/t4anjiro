@@ -210,7 +210,7 @@ local function AddInsideGuiStarField(containerFrame, count, baseZ)
 					end
 				end
 			end
-			task.wait(0.05)
+			task.wait(0.08)
 		end
 	end)
 
@@ -280,7 +280,7 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 		while targetGuiObj and targetGuiObj.Parent and cornerStar and cornerStar.Parent do
 			local tw1 = TweenService:Create(
 				cornerStar,
-				TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				TweenInfo.new(1.0, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
 				{ Rotation = 28 }
 			)
 			tw1:Play()
@@ -288,7 +288,7 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 			if not (targetGuiObj and targetGuiObj.Parent and cornerStar and cornerStar.Parent) then break end
 			local tw2 = TweenService:Create(
 				cornerStar,
-				TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				TweenInfo.new(1.0, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
 				{ Rotation = -12 }
 			)
 			tw2:Play()
@@ -348,7 +348,7 @@ end
 local GuiParent = GetSafeGuiParent()
 
 pcall(function()
-	for _, guiName in ipairs({"PeakyBlinderKeyGui", "TanjiroPanelGui", "TanjiroFPSGui", "TanjiroFullScreenStars30"}) do
+	for _, guiName in ipairs({"PeakyBlinderKeyGui", "TanjiroPanelGui", "TanjiroFPSGui", "TanjiroFullScreenStars30", "TanjiroDashHudGui"}) do
 		local existing = GuiParent:FindFirstChild(guiName)
 		if existing then existing:Destroy() end
 	end
@@ -695,7 +695,7 @@ local PulseSubmit = AddSmallStarAndLightEffect(SubmitKeyBtn, {
 	Golden = true
 })
 
--- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + 30 INSIDE-GUI STARS) ====================
+-- ==================== TANJIRO HUB ====================
 local HubLoaded = false
 
 local function LaunchTanjiroHub()
@@ -714,26 +714,36 @@ local function LaunchTanjiroHub()
 	keyExitTw.Completed:Wait()
 	if KeyGui then KeyGui:Destroy() end
 
+	-- State variables
 	local ESP_Player = false
 	local ZenithRedESP = false
 	local HitboxEnabled = false
 	local HitboxSize = 20
 	local NormalSpeed = 16
 	local NormalJump = 50
+	local ShiftLockLoaded = false
+	local ShiftLockEnabled = false
 	local AimbotEnabled = false
 	local FullbrightEnabled = false
 	local ShowFPSToggle = false
 	local NoclipEnabled = false
 	local AntiServerShieldEnabled = false
 
+	-- Knife Dash Cooldown (1.5s) + Under-Screen HUD state
+	local KnifeDashCooldownEnabled = false
+	local KNIFE_DASH_COOLDOWN = 1.5
+	local DashCooldownRemaining = 0
+	local LastDashTriggerTick = -10
+
+	-- Fisher tab state (one-by-one execution)
 	local AutoEquipRod = false
 	local AutoCastFish = false
 	local AutoClickReel = false
 	local ClickAllOnSellName = false
 	local SellNameClickDelay = 0.14
 	local BuyRodDurabilityThreshold = 0
-	local AutoBuyRodWalkEnabled = true
-	local AutoRodSlot1Enabled = true
+	local AutoBuyRodWalkEnabled = false
+	local AutoRodSlot1Enabled = false
 	local MarketStandDelaySeconds = 20
 	local SellScrollDurationSeconds = 3.5
 	local MarketCloseDelaySeconds = 20
@@ -741,7 +751,7 @@ local function LaunchTanjiroHub()
 	local MaxInventorySlots = 20
 	local AutoReturnToFish = true
 	local AutoSellWalkEnabled = false
-	local IsBusyWalking = false
+	local FisherStepBusy = false
 
 	local MarketWalkPosition = nil
 	local FisherShopPosition = nil
@@ -848,6 +858,52 @@ local function LaunchTanjiroHub()
 			pcall(function() card:Destroy() end)
 		end)
 	end
+
+	-- ==================== UNDER-SCREEN KNIFE DASH COOLDOWN HUD ====================
+	local DashHudGui = Instance.new("ScreenGui")
+	DashHudGui.Name = "TanjiroDashHudGui"
+	DashHudGui.ResetOnSpawn = false
+	DashHudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	DashHudGui.IgnoreGuiInset = true
+	DashHudGui.DisplayOrder = 15
+	DashHudGui.Parent = GuiParent
+
+	local DashHudFrame = Instance.new("Frame")
+	DashHudFrame.Name = "DashCooldownUnderScreen"
+	DashHudFrame.Size = UDim2.new(0, 196, 0, 34)
+	DashHudFrame.Position = UDim2.new(0.5, -98, 1, -54)
+	DashHudFrame.BorderSizePixel = 0
+	DashHudFrame.Active = false
+	DashHudFrame.Visible = false
+	DashHudFrame.ZIndex = 40
+	DashHudFrame.Parent = DashHudGui
+	Instance.new("UICorner", DashHudFrame).CornerRadius = UDim.new(0, 10)
+	ApplyGlassSurface(DashHudFrame, Color3.fromRGB(16, 16, 20), 0.20, Color3.fromRGB(255, 255, 255), 0.45)
+
+	local DashBarFill = Instance.new("Frame")
+	DashBarFill.Name = "DashCooldownBar"
+	DashBarFill.Size = UDim2.new(1, 0, 1, 0)
+	DashBarFill.Position = UDim2.new(0, 0, 0, 0)
+	DashBarFill.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
+	DashBarFill.BackgroundTransparency = 0.72
+	DashBarFill.BorderSizePixel = 0
+	DashBarFill.Active = false
+	DashBarFill.ZIndex = 41
+	DashBarFill.Parent = DashHudFrame
+	Instance.new("UICorner", DashBarFill).CornerRadius = UDim.new(0, 10)
+
+	local DashHudLabel = Instance.new("TextLabel")
+	DashHudLabel.Name = "DashCooldownText"
+	DashHudLabel.Size = UDim2.new(1, -12, 1, 0)
+	DashHudLabel.Position = UDim2.new(0, 6, 0, 0)
+	DashHudLabel.BackgroundTransparency = 1
+	DashHudLabel.Text = "Knife Dash: READY (1.5s)"
+	DashHudLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	DashHudLabel.Font = Enum.Font.GothamBold
+	DashHudLabel.TextSize = 12
+	DashHudLabel.Active = false
+	DashHudLabel.ZIndex = 42
+	DashHudLabel.Parent = DashHudFrame
 
 	local function GetTargetPanelBounds()
 		local vp = Camera.ViewportSize
@@ -1865,6 +1921,7 @@ local function LaunchTanjiroHub()
 		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
+	-- ==================== SHARED CHARACTER & FISHER HELPERS ====================
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
 		return char and char:FindFirstChild("HumanoidRootPart")
@@ -1874,34 +1931,41 @@ local function LaunchTanjiroHub()
 		local hrp = GetCurrentHRP()
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if not hrp or not hum or typeof(targetPos) ~= "Vector3" then return false end
-		IsBusyWalking = true
 		hum:MoveTo(targetPos)
-		local deadline = os.clock() + 12
+		local deadline = os.clock() + 10
 		while os.clock() < deadline do
 			hrp = GetCurrentHRP()
 			if not hrp or (hrp.Position - targetPos).Magnitude <= 4 then
 				break
 			end
 			hum:MoveTo(targetPos)
-			task.wait(0.25)
+			task.wait(0.35)
 		end
-		IsBusyWalking = false
 		return true
 	end
 
-	local function EquipRodNow()
+	local function IsRodTool(tool)
+		if not tool or not tool:IsA("Tool") then return false end
+		local n = tool.Name:lower()
+		return n:find("rod") or n:find("fish") or n:find("pole")
+	end
+
+	local function EquipRodOneByOne()
 		local char = LocalPlayer.Character
-		local backpack = LocalPlayer:FindFirstChild("Backpack")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not hum then return false end
-		local currentTool = char and char:FindFirstChildOfClass("Tool")
-		if currentTool and (currentTool.Name:lower():find("rod") or currentTool.Name:lower():find("fish") or currentTool.Name:lower():find("pole")) then
+
+		local held = char:FindFirstChildOfClass("Tool")
+		if IsRodTool(held) then
 			return true
 		end
+
+		local backpack = LocalPlayer:FindFirstChild("Backpack")
 		if backpack then
 			for _, item in ipairs(backpack:GetChildren()) do
-				if item:IsA("Tool") and (item.Name:lower():find("rod") or item.Name:lower():find("fish") or item.Name:lower():find("pole")) then
+				if IsRodTool(item) then
 					pcall(function() hum:EquipTool(item) end)
+					task.wait(0.25)
 					return true
 				end
 			end
@@ -1909,90 +1973,77 @@ local function LaunchTanjiroHub()
 		return false
 	end
 
-	local function FireAllSellTargetsOnce()
+	local function ClickFirstMatchingButton(keywords, excludeKeywords)
 		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-		if not pGui then return end
+		if not pGui then return false end
 		for _, desc in ipairs(pGui:GetDescendants()) do
 			if desc:IsA("GuiButton") and desc.Visible then
 				local txt = tostring(desc.Text or ""):upper()
 				local nm = tostring(desc.Name or ""):upper()
-				if (txt:find("SELL") or nm:find("SELL")) and not txt:find("CLOSE") and not nm:find("CLOSE") then
-					if firesignal then
-						pcall(function() firesignal(desc.MouseButton1Click) end)
-						pcall(function() firesignal(desc.Activated) end)
+				local excluded = false
+				if excludeKeywords then
+					for _, ex in ipairs(excludeKeywords) do
+						if txt:find(ex, 1, true) or nm:find(ex, 1, true) then
+							excluded = true
+							break
+						end
+					end
+				end
+				if not excluded then
+					for _, kw in ipairs(keywords) do
+						if txt:find(kw, 1, true) or nm:find(kw, 1, true) then
+							if firesignal then
+								pcall(function() firesignal(desc.MouseButton1Click) end)
+								pcall(function() firesignal(desc.Activated) end)
+								return true
+							end
+						end
 					end
 				end
 			end
 		end
+		return false
+	end
+
+	local function ClickSellOneByOne()
+		return ClickFirstMatchingButton({"SELL"}, {"CLOSE", "EXIT"})
 	end
 
 	local function OpenMarketAction()
-		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-		if not pGui then return end
-		for _, desc in ipairs(pGui:GetDescendants()) do
-			if desc:IsA("GuiButton") and desc.Visible then
-				local txt = tostring(desc.Text or ""):upper()
-				local nm = tostring(desc.Name or ""):upper()
-				if (txt:find("MARKET") or nm:find("MARKET")) and not txt:find("CLOSE") then
-					if firesignal then
-						pcall(function() firesignal(desc.MouseButton1Click) end)
-						pcall(function() firesignal(desc.Activated) end)
-					end
-				end
-			end
-		end
+		return ClickFirstMatchingButton({"MARKET"}, {"CLOSE", "EXIT"})
 	end
 
 	local function CloseMarketAction()
-		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-		if not pGui then return end
-		for _, desc in ipairs(pGui:GetDescendants()) do
-			if desc:IsA("GuiButton") and desc.Visible then
-				local txt = tostring(desc.Text or ""):upper()
-				local nm = tostring(desc.Name or ""):upper()
-				if (txt == "X" or txt == "×" or txt:find("CLOSE") or nm:find("CLOSE")) and (nm:find("MARKET") or txt:find("CLOSE") or txt == "X" or txt == "×") then
-					if firesignal then
-						pcall(function() firesignal(desc.MouseButton1Click) end)
-						pcall(function() firesignal(desc.Activated) end)
-					end
-				end
-			end
-		end
+		return ClickFirstMatchingButton({"CLOSE", "EXIT", "X", "×"}, {"OPEN"})
 	end
 
 	local function BuyRodAction()
-		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-		if not pGui then return end
-		for _, desc in ipairs(pGui:GetDescendants()) do
-			if desc:IsA("GuiButton") and desc.Visible then
-				local txt = tostring(desc.Text or ""):upper()
-				local nm = tostring(desc.Name or ""):upper()
-				if (txt:find("BUY ROD") or (txt:find("BUY") and txt:find("ROD")) or nm:find("BUYROD")) then
-					if firesignal then
-						pcall(function() firesignal(desc.MouseButton1Click) end)
-						pcall(function() firesignal(desc.Activated) end)
-					end
-				end
-			end
-		end
+		return ClickFirstMatchingButton({"BUY ROD", "BUYROD", "ROD"}, {"CLOSE"})
 	end
 
-	FisherTab:CreateSection("Auto Farm Fish")
+	-- ==================== FISHER TAB (FIXED & ONE-BY-ONE) ====================
+	FisherTab:CreateSection("Auto Farm Fish (One-by-One)")
 
 	FisherTab:CreateToggle({
 		Name = "Auto Equip / Hold Rod",
-		Desc = "Equip fishing rod automatically",
+		Desc = "Equip fishing rod one by one without spam",
 		CurrentValue = false,
 		ConfigKey = "AutoEquipRod",
 		Callback = function(v)
 			AutoEquipRod = v
-			if v then task.spawn(EquipRodNow) end
+			if v and not FisherStepBusy then
+				task.spawn(function()
+					FisherStepBusy = true
+					pcall(EquipRodOneByOne)
+					FisherStepBusy = false
+				end)
+			end
 		end
 	})
 
 	FisherTab:CreateToggle({
 		Name = "Auto Cast (No Cancel)",
-		Desc = "Cast fishing line automatically",
+		Desc = "Cast line one fish cycle at a time",
 		CurrentValue = false,
 		ConfigKey = "AutoCastFish",
 		Callback = function(v) AutoCastFish = v end
@@ -2000,17 +2051,17 @@ local function LaunchTanjiroHub()
 
 	FisherTab:CreateToggle({
 		Name = "Auto Click Reel",
-		Desc = "Reel in fish automatically",
+		Desc = "Reel fish one by one cleanly",
 		CurrentValue = false,
 		ConfigKey = "AutoClickReel",
 		Callback = function(v) AutoClickReel = v end
 	})
 
-	FisherTab:CreateSection("Click All on SELL Name")
+	FisherTab:CreateSection("Click All on SELL Name (One-by-One)")
 
 	FisherTab:CreateToggle({
 		Name = "Click All on SELL Name",
-		Desc = "Click visible SELL buttons/labels",
+		Desc = "Click one SELL button per interval",
 		CurrentValue = false,
 		ConfigKey = "ClickAllOnSellName",
 		Callback = function(v) ClickAllOnSellName = v end
@@ -2018,15 +2069,15 @@ local function LaunchTanjiroHub()
 
 	FisherTab:CreateSlider({
 		Name = "SELL Name Click Speed (Sec)",
-		Range = {0.05, 1.0},
-		Increment = 0.02,
+		Range = {0.15, 2.0},
+		Increment = 0.05,
 		Suffix = " sec",
-		CurrentValue = 0.14,
+		CurrentValue = 0.35,
 		ConfigKey = "SellNameClickDelay",
-		Callback = function(v) SellNameClickDelay = v end
+		Callback = function(v) SellNameClickDelay = math.max(0.15, v) end
 	})
 
-	FisherTab:CreateSection("Auto Buy Rod (When Rod Broke / No Rod - Auto Walk)")
+	FisherTab:CreateSection("Auto Buy Rod (When Rod Broke / No Rod)")
 
 	FisherTab:CreateSlider({
 		Name = "Buy Rod When Durability <=",
@@ -2039,24 +2090,27 @@ local function LaunchTanjiroHub()
 	})
 
 	FisherTab:CreateToggle({
-		Name = "Auto Buy Rod When No Rod / Broke (Auto Walk)",
-		Desc = "Walk to rod shop & buy when needed",
-		CurrentValue = true,
+		Name = "Auto Buy Rod When No Rod / Broke",
+		Desc = "Walk to rod shop & buy one rod when missing",
+		CurrentValue = false,
 		ConfigKey = "AutoBuyRodWalkEnabled",
-		Callback = function(v)
-			AutoBuyRodWalkEnabled = v
-			if not v then IsBusyWalking = false end
-		end
+		Callback = function(v) AutoBuyRodWalkEnabled = v end
 	})
 
 	FisherTab:CreateToggle({
 		Name = "Auto Rod Slot 1",
-		Desc = "Keep rod in slot 1",
-		CurrentValue = true,
+		Desc = "Keep rod equipped in slot 1",
+		CurrentValue = false,
 		ConfigKey = "AutoRodSlot1Enabled",
 		Callback = function(v)
 			AutoRodSlot1Enabled = v
-			if v then task.spawn(EquipRodNow) end
+			if v and not FisherStepBusy then
+				task.spawn(function()
+					FisherStepBusy = true
+					pcall(EquipRodOneByOne)
+					FisherStepBusy = false
+				end)
+			end
 		end
 	})
 
@@ -2120,18 +2174,15 @@ local function LaunchTanjiroHub()
 
 	FisherTab:CreateToggle({
 		Name = "Auto Sell on Full Inventory (Auto Walk)",
-		Desc = "Walk to market when inventory is full",
+		Desc = "Walk to market when inventory reaches max slots",
 		CurrentValue = false,
 		ConfigKey = "AutoSellWalkEnabled",
-		Callback = function(v)
-			AutoSellWalkEnabled = v
-			if not v then IsBusyWalking = false end
-		end
+		Callback = function(v) AutoSellWalkEnabled = v end
 	})
 
 	FisherTab:CreateButton({
 		Name = "Open Market Now",
-		Desc = "Trigger market UI open & close timer",
+		Desc = "Open market UI & schedule close timer",
 		Callback = function()
 			OpenMarketAction()
 			if AutoCloseMarketEnabled then
@@ -2142,8 +2193,10 @@ local function LaunchTanjiroHub()
 
 	FisherTab:CreateButton({
 		Name = "Buy Rod Now (Only If No Rod / Broke)",
-		Desc = "Walk to rod shop if set & buy rod",
+		Desc = "Walk to rod shop if set & buy rod once",
 		Callback = function()
+			if FisherStepBusy then return end
+			FisherStepBusy = true
 			if FisherShopPosition then
 				WalkToPosition(FisherShopPosition)
 			end
@@ -2151,6 +2204,7 @@ local function LaunchTanjiroHub()
 			if AutoReturnToFish and FishSpotPosition then
 				WalkToPosition(FishSpotPosition)
 			end
+			FisherStepBusy = false
 		end
 	})
 
@@ -2211,9 +2265,24 @@ local function LaunchTanjiroHub()
 		Golden = true
 	})
 
+	local lastFpsUpdate = 0
 	RunService.RenderStepped:Connect(function(deltaTime)
-		if ShowFPSToggle and deltaTime > 0 then
+		local now = os.clock()
+		if ShowFPSToggle and deltaTime > 0 and (now - lastFpsUpdate) >= 0.2 then
+			lastFpsUpdate = now
 			FPSLabel.Text = "FPS: " .. math.floor(1 / deltaTime)
+		end
+
+		if KnifeDashCooldownEnabled and DashCooldownRemaining > 0 then
+			DashCooldownRemaining = math.max(0, KNIFE_DASH_COOLDOWN - (now - LastDashTriggerTick))
+			local pct = DashCooldownRemaining / KNIFE_DASH_COOLDOWN
+			DashBarFill.Size = UDim2.new(pct, 0, 1, 0)
+			if DashCooldownRemaining > 0 then
+				DashHudLabel.Text = string.format("Knife Dash: %.1fs", DashCooldownRemaining)
+			else
+				DashBarFill.Size = UDim2.new(1, 0, 1, 0)
+				DashHudLabel.Text = "Knife Dash: READY (1.5s)"
+			end
 		end
 	end)
 
@@ -2270,6 +2339,120 @@ local function LaunchTanjiroHub()
 		Callback = function(v) HitboxSize = v end
 	})
 
+	-- ==================== KNIFE DASH COOLDOWN (1.5s) + UNDER-SCREEN HUD ====================
+	local function FindNearestPlayerPos(maxDist)
+		local hrp = GetCurrentHRP()
+		if not hrp then return nil end
+		local bestPos = nil
+		local bestD = maxDist or 35
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LocalPlayer and p.Character then
+				local tHrp = p.Character:FindFirstChild("HumanoidRootPart")
+				local tHum = p.Character:FindFirstChildOfClass("Humanoid")
+				if tHrp and tHum and tHum.Health > 0 then
+					local d = (tHrp.Position - hrp.Position).Magnitude
+					if d <= bestD then
+						bestD = d
+						bestPos = tHrp.Position
+					end
+				end
+			end
+		end
+		return bestPos
+	end
+
+	local function IsHoldingKnife()
+		local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+		if not tool then return false end
+		local n = tool.Name:lower()
+		return n:find("knife") or n:find("dagger") or n:find("blade") or n:find("dash")
+	end
+
+	local function TriggerKnifeDashCooldown()
+		if not KnifeDashCooldownEnabled then return end
+		local now = os.clock()
+		if DashCooldownRemaining > 0 then
+			return
+		end
+
+		LastDashTriggerTick = now
+		DashCooldownRemaining = KNIFE_DASH_COOLDOWN
+		DashBarFill.Size = UDim2.new(1, 0, 1, 0)
+		DashHudLabel.Text = string.format("Knife Dash: %.1fs", DashCooldownRemaining)
+
+		local hrp = GetCurrentHRP()
+		if hrp then
+			local targetPos = FindNearestPlayerPos(38)
+			local dashDir = targetPos and ((targetPos - hrp.Position) * Vector3.new(1, 0, 1)).Unit or (hrp.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+			if dashDir.Magnitude > 0.01 then
+				pcall(function()
+					hrp.AssemblyLinearVelocity = dashDir * 72 + Vector3.new(0, 8, 0)
+				end)
+			end
+		end
+	end
+
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if not KnifeDashCooldownEnabled then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if not gameProcessed and IsHoldingKnife() then
+				TriggerKnifeDashCooldown()
+			end
+		end
+	end)
+
+	AimbotTab:CreateSection("Knife Dash Cooldown (1.5s)")
+
+	AimbotTab:CreateToggle({
+		Name = "Knife Dash Cooldown (1.5s) + Under HUD",
+		Desc = "Dash to nearby player with 1.5s cooldown under screen",
+		CurrentValue = false,
+		ConfigKey = "KnifeDashCooldownEnabled",
+		Callback = function(v)
+			KnifeDashCooldownEnabled = v
+			DashHudFrame.Visible = v
+			if v and DashCooldownRemaining <= 0 then
+				DashBarFill.Size = UDim2.new(1, 0, 1, 0)
+				DashHudLabel.Text = "Knife Dash: READY (1.5s)"
+			end
+		end
+	})
+
+	AimbotTab:CreateButton({
+		Name = "Dash to Player Now (1.5s CD)",
+		Desc = "Trigger knife dash to nearest player & start 1.5s cooldown",
+		Callback = function()
+			if not KnifeDashCooldownEnabled then
+				KnifeDashCooldownEnabled = true
+				DashHudFrame.Visible = true
+				if RegisteredToggles["KnifeDashCooldownEnabled"] then
+					RegisteredToggles["KnifeDashCooldownEnabled"]:Set(true)
+				end
+			end
+			if DashCooldownRemaining > 0 then
+				TanjiroUI:Notify({
+					Title = "Knife Dash",
+					Content = string.format("Cooldown: %.1fs left", DashCooldownRemaining),
+					Duration = 1.5
+				})
+				return
+			end
+			TriggerKnifeDashCooldown()
+		end
+	})
+
+	-- ==================== BOOST SPEED&JUMP + SHIFT LOCK ====================
+	local function LoadShiftLockScript()
+		if ShiftLockLoaded then return true end
+		local ok = pcall(function()
+			loadstring(game:HttpGet("https://scriptblox.com/raw/Universal-Script-Shift-lock-lite-213005"))()
+		end)
+		if ok then
+			ShiftLockLoaded = true
+		end
+		return ok
+	end
+
 	SpeedJumpTab:CreateSlider({
 		Name = "WalkSpeed",
 		Range = {16, 150},
@@ -2294,6 +2477,39 @@ local function LaunchTanjiroHub()
 		CurrentValue = false,
 		ConfigKey = "NoclipEnabled",
 		Callback = function(v) NoclipEnabled = v end
+	})
+	SpeedJumpTab:CreateToggle({
+		Name = "Shift Lock (Lite)",
+		Desc = "Load & enable Universal Shift Lock Lite",
+		CurrentValue = false,
+		ConfigKey = "ShiftLockEnabled",
+		Callback = function(v)
+			ShiftLockEnabled = v
+			if v then
+				local ok = LoadShiftLockScript()
+				TanjiroUI:Notify({
+					Title = "Shift Lock",
+					Content = ok and "Shift Lock Lite loaded!" or "Failed to load Shift Lock Lite",
+					Duration = 2.5
+				})
+			end
+		end
+	})
+	SpeedJumpTab:CreateButton({
+		Name = "Run Shift Lock Script Now",
+		Desc = "Execute Shift Lock Lite directly",
+		Callback = function()
+			ShiftLockEnabled = true
+			if RegisteredToggles["ShiftLockEnabled"] then
+				RegisteredToggles["ShiftLockEnabled"]:Set(true)
+			end
+			local ok = LoadShiftLockScript()
+			TanjiroUI:Notify({
+				Title = "Shift Lock",
+				Content = ok and "Shift Lock Lite executed!" or "Could not fetch Shift Lock script",
+				Duration = 2.5
+			})
+		end
 	})
 
 	BreakShieldTab:CreateToggle({
@@ -2358,7 +2574,9 @@ local function LaunchTanjiroHub()
 				FullbrightEnabled = FullbrightEnabled,
 				AimbotEnabled = AimbotEnabled,
 				HitboxEnabled = HitboxEnabled,
+				KnifeDashCooldownEnabled = KnifeDashCooldownEnabled,
 				NoclipEnabled = NoclipEnabled,
+				ShiftLockEnabled = ShiftLockEnabled,
 				AntiServerShieldEnabled = AntiServerShieldEnabled,
 				AutoEquipRod = AutoEquipRod,
 				AutoCastFish = AutoCastFish,
@@ -2478,116 +2696,158 @@ local function LaunchTanjiroHub()
 		Callback = function() AnimateGuiState(false) end
 	})
 
+	-- ==================== ONE-BY-ONE LOW-LAG LOOPS ====================
+	-- 1) One-by-one SELL button clicker
 	task.spawn(function()
 		while true do
-			task.wait(SellNameClickDelay)
-			if ClickAllOnSellName then
-				FireAllSellTargetsOnce()
+			local delaySec = math.max(0.15, tonumber(SellNameClickDelay) or 0.35)
+			task.wait(delaySec)
+			if ClickAllOnSellName and not FisherStepBusy then
+				ClickSellOneByOne()
 			end
 		end
 	end)
 
+	-- 2) One-by-one Fishing Step Controller (Equip -> Cast -> Reel -> Sell / Buy Rod)
 	task.spawn(function()
 		while true do
-			task.wait(0.8)
-			if AutoEquipRod or AutoRodSlot1Enabled then
-				EquipRodNow()
-			end
-			if AutoCastFish then
-				local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
-				if tool then
-					pcall(function() tool:Activate() end)
-				end
-			end
-			if AutoClickReel then
-				local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-				if pGui then
-					for _, desc in ipairs(pGui:GetDescendants()) do
-						if desc:IsA("GuiButton") and desc.Visible and tostring(desc.Text or ""):upper():find("REEL") then
-							if firesignal then
-								pcall(function() firesignal(desc.MouseButton1Click) end)
-								pcall(function() firesignal(desc.Activated) end)
+			task.wait(1.1)
+			if FisherStepBusy then continue end
+
+			if AutoEquipRod or AutoRodSlot1Enabled or AutoCastFish or AutoClickReel then
+				FisherStepBusy = true
+				pcall(function()
+					local hasRod = EquipRodOneByOne()
+					if not hasRod and AutoBuyRodWalkEnabled then
+						if FisherShopPosition then
+							WalkToPosition(FisherShopPosition)
+						end
+						BuyRodAction()
+						task.wait(0.5)
+						if AutoReturnToFish and FishSpotPosition then
+							WalkToPosition(FishSpotPosition)
+						end
+						hasRod = EquipRodOneByOne()
+					end
+
+					if hasRod and AutoCastFish then
+						local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+						if IsRodTool(tool) then
+							pcall(function() tool:Activate() end)
+							task.wait(0.6)
+						end
+					end
+
+					if AutoClickReel then
+						ClickFirstMatchingButton({"REEL"}, {"CANCEL"})
+					end
+
+					if AutoSellWalkEnabled and MarketWalkPosition then
+						local backpack = LocalPlayer:FindFirstChild("Backpack")
+						local toolCount = backpack and #backpack:GetChildren() or 0
+						if toolCount >= (tonumber(MaxInventorySlots) or 20) then
+							WalkToPosition(MarketWalkPosition)
+							OpenMarketAction()
+							task.wait(math.clamp(tonumber(MarketStandDelaySeconds) or 2, 0.5, 10))
+							ClickSellOneByOne()
+							if AutoCloseMarketEnabled then
+								task.wait(math.min(tonumber(MarketCloseDelaySeconds) or 2, 5))
+								CloseMarketAction()
+							end
+							if AutoReturnToFish and FishSpotPosition then
+								WalkToPosition(FishSpotPosition)
 							end
 						end
 					end
-				end
+				end)
+				FisherStepBusy = false
 			end
 		end
 	end)
 
-	RunService.RenderStepped:Connect(function()
-		for _, p in pairs(Players:GetPlayers()) do
-			if p ~= LocalPlayer and p.Character then
-				local hl = p.Character:FindFirstChild("TanjiroHl")
-				if ESP_Player or ZenithRedESP then
-					if not hl then
-						hl = Instance.new("Highlight", p.Character)
-						hl.Name = "TanjiroHl"
-						hl.FillTransparency = 0.55
-					end
-					hl.FillColor = ZenithRedESP and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(190, 195, 205)
-					hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-				elseif hl then
-					hl:Destroy()
-				end
-			end
-		end
-
-		if AimbotEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-			local myPos = LocalPlayer.Character.HumanoidRootPart.Position
-			local bestHead = nil
-			local bestDist = math.huge
-			for _, p in ipairs(Players:GetPlayers()) do
-				if p ~= LocalPlayer and p.Character then
-					local head = p.Character:FindFirstChild("Head")
-					local hum = p.Character:FindFirstChildOfClass("Humanoid")
-					if head and hum and hum.Health > 0 then
-						local d = (head.Position - myPos).Magnitude
-						if d < bestDist then
-							bestDist = d
-							bestHead = head
+	-- 3) Paced Visual / Aimbot Loop (0.12s step to avoid mobile lag)
+	task.spawn(function()
+		while true do
+			task.wait(0.12)
+			pcall(function()
+				for _, p in ipairs(Players:GetPlayers()) do
+					if p ~= LocalPlayer and p.Character then
+						local hl = p.Character:FindFirstChild("TanjiroHl")
+						if ESP_Player or ZenithRedESP then
+							if not hl then
+								hl = Instance.new("Highlight")
+								hl.Name = "TanjiroHl"
+								hl.FillTransparency = 0.55
+								hl.Parent = p.Character
+							end
+							hl.FillColor = ZenithRedESP and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(190, 195, 205)
+							hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+						elseif hl then
+							hl:Destroy()
 						end
 					end
 				end
-			end
-			if bestHead then
-				Camera.CFrame = CFrame.new(Camera.CFrame.Position, bestHead.Position)
-			end
-		end
 
-		if FullbrightEnabled then
-			Lighting.Ambient = Color3.fromRGB(255, 255, 255)
-			Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
-			Lighting.Brightness = 2
-			Lighting.ClockTime = 14
+				if AimbotEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+					local myPos = LocalPlayer.Character.HumanoidRootPart.Position
+					local bestHead = nil
+					local bestDist = math.huge
+					for _, p in ipairs(Players:GetPlayers()) do
+						if p ~= LocalPlayer and p.Character then
+							local head = p.Character:FindFirstChild("Head")
+							local hum = p.Character:FindFirstChildOfClass("Humanoid")
+							if head and hum and hum.Health > 0 then
+								local d = (head.Position - myPos).Magnitude
+								if d < bestDist then
+									bestDist = d
+									bestHead = head
+								end
+							end
+						end
+					end
+					if bestHead then
+						Camera.CFrame = CFrame.new(Camera.CFrame.Position, bestHead.Position)
+					end
+				end
+
+				if FullbrightEnabled then
+					Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+					Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+					Lighting.Brightness = 2
+					Lighting.ClockTime = 14
+				end
+			end)
 		end
 	end)
 
+	-- 4) Movement & Hitbox Loop
 	task.spawn(function()
 		while true do
-			task.wait(0.25)
-			if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
-				local hum = LocalPlayer.Character.Humanoid
-				hum.WalkSpeed = NormalSpeed
-				hum.UseJumpPower = true
-				hum.JumpPower = NormalJump
-			end
-			if HitboxEnabled then
-				for _, p in pairs(Players:GetPlayers()) do
-					if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-						local hrp = p.Character.HumanoidRootPart
-						hrp.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
-						hrp.Transparency = 0.7
-						hrp.CanCollide = false
+			task.wait(0.35)
+			pcall(function()
+				if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+					local hum = LocalPlayer.Character.Humanoid
+					hum.WalkSpeed = NormalSpeed
+					hum.UseJumpPower = true
+					hum.JumpPower = NormalJump
+				end
+				if HitboxEnabled then
+					for _, p in ipairs(Players:GetPlayers()) do
+						if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+							local hrp = p.Character.HumanoidRootPart
+							hrp.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
+							hrp.Transparency = 0.7
+							hrp.CanCollide = false
+						end
 					end
 				end
-			end
+			end)
 		end
 	end)
 
 	RunService.Stepped:Connect(function()
 		if NoclipEnabled and LocalPlayer.Character then
-			for _, v in pairs(LocalPlayer.Character:GetDescendants()) do
+			for _, v in ipairs(LocalPlayer.Character:GetDescendants()) do
 				if v:IsA("BasePart") then v.CanCollide = false end
 			end
 		end
