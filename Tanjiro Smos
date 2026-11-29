@@ -1,5 +1,5 @@
 -- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
--- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + 30 Full-Screen Phone Stars
+-- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -91,7 +91,7 @@ local function ApplyPanelBackground(parentFrame, rawAssetId, cornerRadius, baseZ
 	return bg
 end
 
--- ==================== FULL-SCREEN PHONE 30-STAR SYSTEM ====================
+-- ==================== INSIDE-GUI 30-STAR + LIGHT SYSTEM ====================
 local function CreateSparkleStarNode(parent, pxSize, posScaleX, posScaleY, zIndex, isGolden)
 	local holder = Instance.new("Frame")
 	holder.Name = "SparkleStarNode"
@@ -141,42 +141,36 @@ local function CreateSparkleStarNode(parent, pxSize, posScaleX, posScaleY, zInde
 	return holder, {vBeam, hBeam, core}
 end
 
-local function MountFullScreenPhoneStars(guiParent, count)
+local function AddInsideGuiStarField(containerFrame, count, baseZ)
 	local starCount = count or 30
-	local existing = guiParent:FindFirstChild("TanjiroFullScreenStars30")
+	containerFrame.ClipsDescendants = true
+
+	local existing = containerFrame:FindFirstChild("InsideGuiStarField30")
 	if existing then existing:Destroy() end
 
-	local starGui = Instance.new("ScreenGui")
-	starGui.Name = "TanjiroFullScreenStars30"
-	starGui.ResetOnSpawn = false
-	starGui.IgnoreGuiInset = true
-	starGui.DisplayOrder = 5
-	starGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	starGui.Parent = guiParent
-
 	local holder = Instance.new("Frame")
-	holder.Name = "PhoneScreenStarField"
+	holder.Name = "InsideGuiStarField30"
 	holder.Size = UDim2.new(1, 0, 1, 0)
 	holder.Position = UDim2.new(0, 0, 0, 0)
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
 	holder.Active = false
-	holder.ZIndex = 1
-	holder.Parent = starGui
+	holder.ZIndex = baseZ or 28
+	holder.Parent = containerFrame
 
-	local rng = Random.new(20261129)
+	local rng = Random.new(1337)
 	local starEntries = {}
 
 	for i = 1, starCount do
-		local sz = rng:NextInteger(10, 20)
-		if i % 5 == 0 then
-			sz = rng:NextInteger(20, 26)
+		local sz = rng:NextInteger(8, 16)
+		if i % 6 == 0 then
+			sz = rng:NextInteger(16, 22)
 		end
-		local sx = rng:NextNumber(0.03, 0.97)
-		local sy = rng:NextNumber(0.04, 0.96)
-		local isGolden = (i % 2 == 0)
+		local sx = rng:NextNumber(0.04, 0.96)
+		local sy = rng:NextNumber(0.05, 0.95)
+		local isGolden = (i % 3 == 0)
 
-		local node, parts = CreateSparkleStarNode(holder, sz, sx, sy, 2, isGolden)
+		local node, parts = CreateSparkleStarNode(holder, sz, sx, sy, (baseZ or 28) + 1, isGolden)
 		table.insert(starEntries, {
 			node = node,
 			parts = parts,
@@ -189,29 +183,30 @@ local function MountFullScreenPhoneStars(guiParent, count)
 	end
 
 	task.spawn(function()
-		while starGui and starGui.Parent and holder and holder.Parent do
-			local t = os.clock()
-			for _, item in ipairs(starEntries) do
-				if not (item.node and item.node.Parent) then break end
-				local wave = (math.sin(t * item.speed + item.phase) + 1) * 0.5
-				local trans = 0.82 - (wave * 0.66)
-				local scale = 0.75 + (wave * 0.42)
-				local curSz = math.max(6, math.floor(item.sz * scale))
-				local driftX = math.cos(t * 0.6 + item.phase) * 0.005
-				local driftY = math.sin(t * 0.5 + item.phase) * 0.004
+		while containerFrame and containerFrame.Parent and holder and holder.Parent do
+			if holder.Visible then
+				local t = os.clock()
+				for _, item in ipairs(starEntries) do
+					if not (item.node and item.node.Parent) then break end
+					local wave = (math.sin(t * item.speed + item.phase) + 1) * 0.5
+					local trans = 0.84 - (wave * 0.66)
+					local scale = 0.72 + (wave * 0.42)
+					local curSz = math.max(5, math.floor(item.sz * scale))
+					local driftX = math.cos(t * 0.6 + item.phase) * 0.004
 
-				item.node.Size = UDim2.new(0, curSz, 0, curSz)
-				item.node.Position = UDim2.new(
-					math.clamp(item.baseX + driftX, 0.01, 0.99),
-					-curSz * 0.5,
-					math.clamp(item.baseY + driftY, 0.01, 0.99),
-					-curSz * 0.5
-				)
-				item.node.Rotation = (wave - 0.5) * 36
+					item.node.Size = UDim2.new(0, curSz, 0, curSz)
+					item.node.Position = UDim2.new(
+						math.clamp(item.baseX + driftX, 0.02, 0.98),
+						-curSz * 0.5,
+						item.baseY,
+						-curSz * 0.5
+					)
+					item.node.Rotation = (wave - 0.5) * 32
 
-				for _, p in ipairs(item.parts) do
-					if p and p.Parent then
-						p.BackgroundTransparency = math.clamp(trans, 0.08, 0.92)
+					for _, p in ipairs(item.parts) do
+						if p and p.Parent then
+							p.BackgroundTransparency = math.clamp(trans, 0.08, 0.95)
+						end
 					end
 				end
 			end
@@ -219,11 +214,11 @@ local function MountFullScreenPhoneStars(guiParent, count)
 		end
 	end)
 
-	return function()
-		if not (starGui and starGui.Parent and holder and holder.Parent) then return end
+	local function BurstStars()
+		if not (holder and holder.Parent) then return end
 		for _, item in ipairs(starEntries) do
 			if item.node and item.node.Parent then
-				local burstSz = item.sz + 8
+				local burstSz = item.sz + 7
 				TweenService:Create(
 					item.node,
 					TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -235,13 +230,21 @@ local function MountFullScreenPhoneStars(guiParent, count)
 						TweenService:Create(
 							p,
 							TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-							{ BackgroundTransparency = 0.52 }
+							{ BackgroundTransparency = 0.55 }
 						):Play()
 					end
 				end
 			end
 		end
 	end
+
+	local function SetVisible(vis)
+		if holder and holder.Parent then
+			holder.Visible = not not vis
+		end
+	end
+
+	return BurstStars, SetVisible
 end
 
 local function AddSmallStarAndLightEffect(targetGuiObj, opts)
@@ -352,8 +355,6 @@ pcall(function()
 	local oldBlur = Lighting:FindFirstChild("PeakyBlinderGlassBlur")
 	if oldBlur then oldBlur:Destroy() end
 end)
-
-local BurstPhoneStars30 = MountFullScreenPhoneStars(GuiParent, 30)
 
 local REQUIRED_KEY = "PEAKY BLINDER TEST"
 local KEY_SAVE_FILE = "peaky_blinder_saved_key.txt"
@@ -505,7 +506,6 @@ KeyGui.Name = "PeakyBlinderKeyGui"
 KeyGui.ResetOnSpawn = false
 KeyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 KeyGui.IgnoreGuiInset = true
-KeyGui.DisplayOrder = 10
 KeyGui.Parent = GuiParent
 
 local KeyCard = Instance.new("Frame")
@@ -519,6 +519,7 @@ KeyCard.Parent = KeyGui
 Instance.new("UICorner", KeyCard).CornerRadius = UDim.new(0, 14)
 ApplyGlassSurface(KeyCard, Color3.fromRGB(24, 24, 27), 0.16, Color3.fromRGB(255, 255, 255), 0.45)
 ApplyPanelBackground(KeyCard, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 21, 0.16, 0.44)
+local BurstKeyInside30, _ = AddInsideGuiStarField(KeyCard, 30, 28)
 local PulseKeyCard = AddSmallStarAndLightEffect(KeyCard, {
 	LightWidth = 0.24,
 	LightAlpha = 0.80,
@@ -548,7 +549,7 @@ do
 	):Play()
 	task.delay(0.18, function()
 		PulseKeyCard()
-		BurstPhoneStars30()
+		BurstKeyInside30()
 	end)
 end
 
@@ -694,7 +695,7 @@ local PulseSubmit = AddSmallStarAndLightEffect(SubmitKeyBtn, {
 	Golden = true
 })
 
--- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + 30 PHONE SCREEN STARS) ====================
+-- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + 30 INSIDE-GUI STARS) ====================
 local HubLoaded = false
 
 local function LaunchTanjiroHub()
@@ -757,7 +758,6 @@ local function LaunchTanjiroHub()
 	PanelGui.ResetOnSpawn = false
 	PanelGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	PanelGui.IgnoreGuiInset = true
-	PanelGui.DisplayOrder = 10
 	PanelGui.Parent = GuiParent
 
 	local NotifyHolder = Instance.new("Frame")
@@ -773,6 +773,26 @@ local function LaunchTanjiroHub()
 	NotifyLayout.VerticalAlignment = Enum.VerticalAlignment.Top
 	NotifyLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	NotifyLayout.Parent = NotifyHolder
+
+	local MainFrame = Instance.new("Frame")
+	MainFrame.Name = "MainPanel"
+	MainFrame.Size = UDim2.new(0, 580, 0, 350)
+	MainFrame.Position = UDim2.new(0.5, -290, 0.5, -175)
+	MainFrame.BorderSizePixel = 0
+	MainFrame.Active = true
+	MainFrame.Visible = true
+	MainFrame.ZIndex = 10
+	MainFrame.Parent = PanelGui
+	Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
+	ApplyGlassSurface(MainFrame, Color3.fromRGB(20, 20, 23), 0.22, Color3.fromRGB(255, 255, 255), 0.42)
+	ApplyPanelBackground(MainFrame, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 11, 0.14, 0.46)
+	local BurstMainInside30, SetMainStarsVisible = AddInsideGuiStarField(MainFrame, 30, 28)
+	local PulseMainPanel = AddSmallStarAndLightEffect(MainFrame, {
+		LightWidth = 0.22,
+		LightAlpha = 0.84,
+		StarSize = 14,
+		Golden = true
+	})
 
 	local TanjiroUI = {}
 
@@ -796,7 +816,7 @@ local function LaunchTanjiroHub()
 		})
 		AnimateItemEntrance(card, 36, 0.22)
 		pulseNotify()
-		BurstPhoneStars30()
+		BurstMainInside30()
 
 		local tLbl = Instance.new("TextLabel")
 		tLbl.Size = UDim2.new(1, -16, 0, 18)
@@ -828,25 +848,6 @@ local function LaunchTanjiroHub()
 			pcall(function() card:Destroy() end)
 		end)
 	end
-
-	local MainFrame = Instance.new("Frame")
-	MainFrame.Name = "MainPanel"
-	MainFrame.Size = UDim2.new(0, 580, 0, 350)
-	MainFrame.Position = UDim2.new(0.5, -290, 0.5, -175)
-	MainFrame.BorderSizePixel = 0
-	MainFrame.Active = true
-	MainFrame.Visible = true
-	MainFrame.ZIndex = 10
-	MainFrame.Parent = PanelGui
-	Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
-	ApplyGlassSurface(MainFrame, Color3.fromRGB(20, 20, 23), 0.22, Color3.fromRGB(255, 255, 255), 0.42)
-	ApplyPanelBackground(MainFrame, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 11, 0.14, 0.46)
-	local PulseMainPanel = AddSmallStarAndLightEffect(MainFrame, {
-		LightWidth = 0.22,
-		LightAlpha = 0.84,
-		StarSize = 14,
-		Golden = true
-	})
 
 	local function GetTargetPanelBounds()
 		local vp = Camera.ViewportSize
@@ -886,6 +887,7 @@ local function LaunchTanjiroHub()
 
 		if isOpen then
 			StartBtn.Visible = false
+			SetMainStarsVisible(true)
 			MainFrame.Size = curSize
 			MainFrame.Position = UDim2.new(
 				curCenterPos.X.Scale,
@@ -904,7 +906,7 @@ local function LaunchTanjiroHub()
 			)
 			tw:Play()
 			PulseMainPanel()
-			BurstPhoneStars30()
+			BurstMainInside30()
 			tw.Completed:Connect(function()
 				isAnimatingGui = false
 			end)
@@ -923,10 +925,10 @@ local function LaunchTanjiroHub()
 			tw:Play()
 			tw.Completed:Connect(function()
 				MainFrame.Visible = false
+				SetMainStarsVisible(false)
 				MainFrame.Position = curCenterPos
 				StartBtn.Visible = true
 				PulseStart()
-				BurstPhoneStars30()
 				isAnimatingGui = false
 			end)
 		end
@@ -946,7 +948,7 @@ local function LaunchTanjiroHub()
 	):Play()
 	task.delay(0.18, function()
 		PulseMainPanel()
-		BurstPhoneStars30()
+		BurstMainInside30()
 	end)
 
 	local HeaderBar = Instance.new("Frame")
@@ -1083,7 +1085,7 @@ local function LaunchTanjiroHub()
 
 	MinimizeBtn.MouseButton1Click:Connect(function()
 		PulseHeader()
-		BurstPhoneStars30()
+		BurstMainInside30()
 		local willHide = BodyFrame.Visible
 		BodyFrame.Visible = not willHide
 		local w = MainFrame.Size.X.Offset
@@ -1197,7 +1199,7 @@ local function LaunchTanjiroHub()
 		if entry.PulseTab then
 			entry.PulseTab()
 		end
-		BurstPhoneStars30()
+		BurstMainInside30()
 		for idx, item in ipairs(entry.Items or {}) do
 			if item and item.Parent then
 				AnimateItemEntrance(item, -18 - math.min(idx * 3, 24), 0.18 + math.min(idx * 0.015, 0.12))
@@ -1540,7 +1542,7 @@ local function LaunchTanjiroHub()
 
 			card.MouseButton1Click:Connect(function()
 				pulseBtn()
-				BurstPhoneStars30()
+				BurstMainInside30()
 				if cb then pcall(cb) end
 			end)
 
@@ -1860,7 +1862,7 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
-		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + 30 Phone Screen Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	local function GetCurrentHRP()
@@ -2606,7 +2608,7 @@ local function SetKeyFeedback(msg, isError)
 	WelcomeLine1.Text = msg
 	WelcomeLine1.TextColor3 = isError and Color3.fromRGB(220, 220, 225) or Color3.fromRGB(255, 255, 255)
 	PulseKeyCard()
-	BurstPhoneStars30()
+	BurstKeyInside30()
 	task.delay(2, function()
 		if KeyGui and KeyGui.Parent then
 			WelcomeLine1.Text = "Welcome to The,"
@@ -2617,7 +2619,7 @@ end
 
 MakeMovableButton(KeyStartBadge, function()
 	PulseKeyStart()
-	BurstPhoneStars30()
+	BurstKeyInside30()
 	if tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$") == "" then
 		KeyInputBox.Text = REQUIRED_KEY
 	end
@@ -2626,7 +2628,7 @@ end)
 
 PasteBtn.MouseButton1Click:Connect(function()
 	PulsePaste()
-	BurstPhoneStars30()
+	BurstKeyInside30()
 	local pasted = TryGetClipboardText()
 	if pasted and pasted ~= "" then
 		KeyInputBox.Text = pasted
@@ -2639,7 +2641,7 @@ end)
 
 local function VerifyAndSubmitKey()
 	PulseSubmit()
-	BurstPhoneStars30()
+	BurstKeyInside30()
 	local entered = tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$")
 	if entered == REQUIRED_KEY then
 		SaveVerifiedKey(entered)
