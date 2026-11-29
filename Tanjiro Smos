@@ -1,5 +1,5 @@
 -- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
--- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + Small Star & Light FX
+-- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + Small & Big Star FX
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -91,7 +91,101 @@ local function ApplyPanelBackground(parentFrame, rawAssetId, cornerRadius, baseZ
 	return bg
 end
 
--- ==================== SMALL STAR + SMALL LIGHT + ANIMATION SYSTEM ====================
+-- ==================== BIG STAR + SMALL STAR + SMALL LIGHT SYSTEM ====================
+local function AddBigStarEffect(targetGuiObj, opts)
+	opts = opts or {}
+	local starSize = opts.StarSize or 44
+	local posX = opts.PosX or 1
+	local posY = opts.PosY or 0
+	local offsetX = opts.OffsetX or (-starSize - 14)
+	local offsetY = opts.OffsetY or 12
+	local baseZ = (targetGuiObj.ZIndex or 10) + 9
+
+	local holder = Instance.new("Frame")
+	holder.Name = "BigStarHolder"
+	holder.Size = UDim2.new(0, starSize, 0, starSize)
+	holder.Position = UDim2.new(posX, offsetX, posY, offsetY)
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.ZIndex = baseZ
+	holder.Parent = targetGuiObj
+
+	local halo = Instance.new("Frame")
+	halo.Name = "BigStarHalo"
+	halo.Size = UDim2.new(0.85, 0, 0.85, 0)
+	halo.Position = UDim2.new(0.075, 0, 0.075, 0)
+	halo.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	halo.BackgroundTransparency = 0.90
+	halo.BorderSizePixel = 0
+	halo.ZIndex = baseZ
+	halo.Parent = holder
+	Instance.new("UICorner", halo).CornerRadius = UDim.new(1, 0)
+
+	local bigStar = Instance.new("TextLabel")
+	bigStar.Name = "BigStarGlyph"
+	bigStar.Size = UDim2.new(1, 0, 1, 0)
+	bigStar.Position = UDim2.new(0, 0, 0, 0)
+	bigStar.BackgroundTransparency = 1
+	bigStar.Text = "✦"
+	bigStar.TextColor3 = Color3.fromRGB(255, 255, 255)
+	bigStar.TextTransparency = 0.42
+	bigStar.Font = Enum.Font.GothamBold
+	bigStar.TextSize = math.floor(starSize * 0.88)
+	bigStar.ZIndex = baseZ + 1
+	bigStar.Parent = holder
+
+	task.spawn(function()
+		while targetGuiObj and targetGuiObj.Parent and holder and holder.Parent do
+			local tw1 = TweenService:Create(
+				bigStar,
+				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ TextTransparency = 0.16, Rotation = 24 }
+			)
+			local twHalo1 = TweenService:Create(
+				halo,
+				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ BackgroundTransparency = 0.78, Size = UDim2.new(1.05, 0, 1.05, 0), Position = UDim2.new(-0.025, 0, -0.025, 0) }
+			)
+			tw1:Play()
+			twHalo1:Play()
+			tw1.Completed:Wait()
+
+			if not (targetGuiObj and targetGuiObj.Parent and holder and holder.Parent) then break end
+
+			local tw2 = TweenService:Create(
+				bigStar,
+				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ TextTransparency = 0.56, Rotation = 0 }
+			)
+			local twHalo2 = TweenService:Create(
+				halo,
+				TweenInfo.new(1.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ BackgroundTransparency = 0.92, Size = UDim2.new(0.82, 0, 0.82, 0), Position = UDim2.new(0.09, 0, 0.09, 0) }
+			)
+			tw2:Play()
+			twHalo2:Play()
+			tw2.Completed:Wait()
+		end
+	end)
+
+	return function()
+		if not (bigStar and bigStar.Parent) then return end
+		bigStar.TextTransparency = 0.05
+		bigStar.TextSize = math.floor(starSize * 1.05)
+		halo.BackgroundTransparency = 0.65
+		TweenService:Create(
+			bigStar,
+			TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+			{ TextTransparency = 0.35, TextSize = math.floor(starSize * 0.88), Rotation = 45 }
+		):Play()
+		TweenService:Create(
+			halo,
+			TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 0.88 }
+		):Play()
+	end
+end
+
 local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 	opts = opts or {}
 	local starCount = opts.StarCount or 3
@@ -102,7 +196,6 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 
 	targetGuiObj.ClipsDescendants = true
 
-	-- Small soft light beam
 	local flash = Instance.new("Frame")
 	flash.Name = "SmallLightPulse"
 	flash.Size = UDim2.new(lightWidth, 0, 1.7, 0)
@@ -121,7 +214,6 @@ local function AddSmallStarAndLightEffect(targetGuiObj, opts)
 		NumberSequenceKeypoint.new(1, 1)
 	})
 
-	-- Small twinkling stars
 	local stars = {}
 	local presets = {
 		{x = 0.84, y = 0.18, delay = 0.0},
@@ -412,6 +504,13 @@ local PulseKeyCard = AddSmallStarAndLightEffect(KeyCard, {
 	LightAlpha = 0.80,
 	StarSize = 9
 })
+local BurstKeyBigStar = AddBigStarEffect(KeyCard, {
+	StarSize = 46,
+	PosX = 1,
+	PosY = 0,
+	OffsetX = -62,
+	OffsetY = 46
+})
 
 local function RefreshKeyCardSize()
 	local vp = Camera.ViewportSize
@@ -433,7 +532,10 @@ do
 		TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
 		{ Position = endPos, BackgroundTransparency = 0.16 }
 	):Play()
-	task.delay(0.18, PulseKeyCard)
+	task.delay(0.18, function()
+		PulseKeyCard()
+		BurstKeyBigStar()
+	end)
 end
 
 do
@@ -579,7 +681,7 @@ local PulseSubmit = AddSmallStarAndLightEffect(SubmitKeyBtn, {
 	StarSize = 9
 })
 
--- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + SMALL STAR/LIGHT FX) ====================
+-- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG + SMALL & BIG STAR FX) ====================
 local HubLoaded = false
 
 local function LaunchTanjiroHub()
@@ -730,6 +832,13 @@ local function LaunchTanjiroHub()
 		LightAlpha = 0.84,
 		StarSize = 9
 	})
+	local BurstMainBigStar = AddBigStarEffect(MainFrame, {
+		StarSize = 52,
+		PosX = 1,
+		PosY = 1,
+		OffsetX = -68,
+		OffsetY = -68
+	})
 
 	local function GetTargetPanelBounds()
 		local vp = Camera.ViewportSize
@@ -787,6 +896,7 @@ local function LaunchTanjiroHub()
 			)
 			tw:Play()
 			PulseMainPanel()
+			BurstMainBigStar()
 			tw.Completed:Connect(function()
 				isAnimatingGui = false
 			end)
@@ -825,7 +935,10 @@ local function LaunchTanjiroHub()
 		TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
 		{ Position = targetPos, BackgroundTransparency = 0.22 }
 	):Play()
-	task.delay(0.18, PulseMainPanel)
+	task.delay(0.18, function()
+		PulseMainPanel()
+		BurstMainBigStar()
+	end)
 
 	local HeaderBar = Instance.new("Frame")
 	HeaderBar.Name = "HeaderBar"
@@ -962,6 +1075,7 @@ local function LaunchTanjiroHub()
 
 	MinimizeBtn.MouseButton1Click:Connect(function()
 		PulseHeader()
+		BurstMainBigStar()
 		local willHide = BodyFrame.Visible
 		BodyFrame.Visible = not willHide
 		local w = MainFrame.Size.X.Offset
@@ -1075,6 +1189,7 @@ local function LaunchTanjiroHub()
 		if entry.PulseTab then
 			entry.PulseTab()
 		end
+		BurstMainBigStar()
 		for idx, item in ipairs(entry.Items or {}) do
 			if item and item.Parent then
 				AnimateItemEntrance(item, -18 - math.min(idx * 3, 24), 0.18 + math.min(idx * 0.015, 0.12))
@@ -1218,6 +1333,13 @@ local function LaunchTanjiroHub()
 				LightWidth = 0.26,
 				LightAlpha = 0.78,
 				StarSize = 9
+			})
+			AddBigStarEffect(card, {
+				StarSize = 38,
+				PosX = 1,
+				PosY = 0,
+				OffsetX = -48,
+				OffsetY = 8
 			})
 
 			local avatarRing = Instance.new("Frame")
@@ -1386,7 +1508,7 @@ local function LaunchTanjiroHub()
 			iconTxt.Text = "✦"
 			iconTxt.TextColor3 = Color3.fromRGB(15, 15, 17)
 			iconTxt.Font = Enum.Font.GothamBlack
-			iconTxt.TextSize = 12
+			iconTxt.TextSize = 14
 			iconTxt.ZIndex = 21
 			iconTxt.Parent = iconBox
 
@@ -1418,6 +1540,7 @@ local function LaunchTanjiroHub()
 
 			card.MouseButton1Click:Connect(function()
 				pulseBtn()
+				BurstMainBigStar()
 				if cb then pcall(cb) end
 			end)
 
@@ -1740,7 +1863,7 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
-		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + Small Star/Light\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + Small & Big Star FX\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	local function GetCurrentHRP()
@@ -2486,6 +2609,7 @@ local function SetKeyFeedback(msg, isError)
 	WelcomeLine1.Text = msg
 	WelcomeLine1.TextColor3 = isError and Color3.fromRGB(220, 220, 225) or Color3.fromRGB(255, 255, 255)
 	PulseKeyCard()
+	BurstKeyBigStar()
 	task.delay(2, function()
 		if KeyGui and KeyGui.Parent then
 			WelcomeLine1.Text = "Welcome to The,"
@@ -2496,6 +2620,7 @@ end
 
 MakeMovableButton(KeyStartBadge, function()
 	PulseKeyStart()
+	BurstKeyBigStar()
 	if tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$") == "" then
 		KeyInputBox.Text = REQUIRED_KEY
 	end
@@ -2504,6 +2629,7 @@ end)
 
 PasteBtn.MouseButton1Click:Connect(function()
 	PulsePaste()
+	BurstKeyBigStar()
 	local pasted = TryGetClipboardText()
 	if pasted and pasted ~= "" then
 		KeyInputBox.Text = pasted
@@ -2516,6 +2642,7 @@ end)
 
 local function VerifyAndSubmitKey()
 	PulseSubmit()
+	BurstKeyBigStar()
 	local entered = tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$")
 	if entered == REQUIRED_KEY then
 		SaveVerifiedKey(entered)
