@@ -1,5 +1,5 @@
 -- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
--- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Night Ocean BG | Slide Right --> Open / Slide Left <-- Close
+-- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG | Slide Right --> Open / Slide Left <-- Close
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -17,7 +17,7 @@ pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 local PRIMARY_LOGO_ID = "80714113600942"
 local FALLBACK_LOGO_ID = "80714113600942"
 
-local BACKGROUND_IMAGE_ID = "109260404850542"
+local BACKGROUND_IMAGE_ID = "134172510606126"
 
 local function NormalizeAssetId(rawId)
 	local s = tostring(rawId or "")
@@ -81,8 +81,8 @@ local function ApplyPanelBackground(parentFrame, rawAssetId, cornerRadius, baseZ
 	tint.Name = "BGDarkTint"
 	tint.Size = UDim2.new(1, 0, 1, 0)
 	tint.Position = UDim2.new(0, 0, 0, 0)
-	tint.BackgroundColor3 = Color3.fromRGB(10, 14, 24)
-	tint.BackgroundTransparency = tintTransparency or 0.42
+	tint.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+	tint.BackgroundTransparency = tintTransparency or 0.44
 	tint.BorderSizePixel = 0
 	tint.ZIndex = bgZ + 1
 	tint.Parent = bg
@@ -296,7 +296,7 @@ KeyCard.ZIndex = 20
 KeyCard.Parent = KeyGui
 Instance.new("UICorner", KeyCard).CornerRadius = UDim.new(0, 14)
 ApplyGlassSurface(KeyCard, Color3.fromRGB(24, 24, 27), 0.16, Color3.fromRGB(255, 255, 255), 0.45)
-ApplyPanelBackground(KeyCard, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 21, 0.18, 0.45)
+ApplyPanelBackground(KeyCard, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 21, 0.16, 0.44)
 
 local function RefreshKeyCardSize()
 	local vp = Camera.ViewportSize
@@ -589,7 +589,7 @@ local function LaunchTanjiroHub()
 	MainFrame.Parent = PanelGui
 	Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
 	ApplyGlassSurface(MainFrame, Color3.fromRGB(20, 20, 23), 0.22, Color3.fromRGB(255, 255, 255), 0.42)
-	ApplyPanelBackground(MainFrame, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 11, 0.16, 0.46)
+	ApplyPanelBackground(MainFrame, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 11, 0.14, 0.46)
 
 	local function GetTargetPanelBounds()
 		local vp = Camera.ViewportSize
@@ -870,7 +870,7 @@ local function LaunchTanjiroHub()
 	ContentArea.ClipsDescendants = true
 	ContentArea.ZIndex = 15
 	ContentArea.Parent = BodyFrame
-	ApplyPanelBackground(ContentArea, BACKGROUND_IMAGE_ID, UDim.new(0, 0), 16, 0.22, 0.52)
+	ApplyPanelBackground(ContentArea, BACKGROUND_IMAGE_ID, UDim.new(0, 0), 16, 0.20, 0.52)
 
 	local TabEntries = {}
 	local ActiveTabEntry = nil
@@ -1523,7 +1523,7 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
-		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Night Ocean BG\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	local function GetCurrentHRP()
