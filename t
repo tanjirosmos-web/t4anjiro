@@ -1,5 +1,5 @@
 -- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
--- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass (No Blur) | Slide Right --> Open / Slide Left <-- Close
+-- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Night Ocean BG | Slide Right --> Open / Slide Left <-- Close
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -14,8 +14,10 @@ local HttpService = game:GetService("HttpService")
 local VirtualUser = nil
 pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
-local PRIMARY_LOGO_ID = "107829471647437"
-local FALLBACK_LOGO_ID = "107829471647437" -- Replace with direct Image ID from Creator Hub if needed
+local PRIMARY_LOGO_ID = "80714113600942"
+local FALLBACK_LOGO_ID = "80714113600942"
+
+local BACKGROUND_IMAGE_ID = "109260404850542"
 
 local function NormalizeAssetId(rawId)
 	local s = tostring(rawId or "")
@@ -50,6 +52,43 @@ local function ApplyLogoImage(parent, size, position, zIndex)
 	end)
 
 	return img
+end
+
+local function ApplyPanelBackground(parentFrame, rawAssetId, cornerRadius, baseZ, imageTransparency, tintTransparency)
+	local assetStr = NormalizeAssetId(rawAssetId)
+	if assetStr == "" then return nil end
+
+	local existing = parentFrame:FindFirstChild("PanelArtworkBG")
+	if existing then existing:Destroy() end
+
+	local bgZ = baseZ or ((parentFrame.ZIndex or 10) + 1)
+
+	local bg = Instance.new("ImageLabel")
+	bg.Name = "PanelArtworkBG"
+	bg.Size = UDim2.new(1, 0, 1, 0)
+	bg.Position = UDim2.new(0, 0, 0, 0)
+	bg.BackgroundTransparency = 1
+	bg.Image = assetStr
+	bg.ImageColor3 = Color3.fromRGB(255, 255, 255)
+	bg.ImageTransparency = imageTransparency or 0.14
+	bg.ScaleType = Enum.ScaleType.Crop
+	bg.BorderSizePixel = 0
+	bg.ZIndex = bgZ
+	bg.Parent = parentFrame
+	Instance.new("UICorner", bg).CornerRadius = cornerRadius or UDim.new(0, 14)
+
+	local tint = Instance.new("Frame")
+	tint.Name = "BGDarkTint"
+	tint.Size = UDim2.new(1, 0, 1, 0)
+	tint.Position = UDim2.new(0, 0, 0, 0)
+	tint.BackgroundColor3 = Color3.fromRGB(10, 14, 24)
+	tint.BackgroundTransparency = tintTransparency or 0.42
+	tint.BorderSizePixel = 0
+	tint.ZIndex = bgZ + 1
+	tint.Parent = bg
+	Instance.new("UICorner", tint).CornerRadius = cornerRadius or UDim.new(0, 14)
+
+	return bg
 end
 
 local function GetSafeGuiParent()
@@ -257,6 +296,7 @@ KeyCard.ZIndex = 20
 KeyCard.Parent = KeyGui
 Instance.new("UICorner", KeyCard).CornerRadius = UDim.new(0, 14)
 ApplyGlassSurface(KeyCard, Color3.fromRGB(24, 24, 27), 0.16, Color3.fromRGB(255, 255, 255), 0.45)
+ApplyPanelBackground(KeyCard, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 21, 0.18, 0.45)
 
 local function RefreshKeyCardSize()
 	local vp = Camera.ViewportSize
@@ -313,7 +353,7 @@ do
 	end)
 end
 
-local KeyStartBadge, PulseKeyStart = CreateCrestLogoButton(KeyCard, "KeyCrestLogoBtn", UDim2.new(0, 36, 0, 36), UDim2.new(0, 16, 0, 8), 22)
+local KeyStartBadge, PulseKeyStart = CreateCrestLogoButton(KeyCard, "KeyCrestLogoBtn", UDim2.new(0, 36, 0, 36), UDim2.new(0, 16, 0, 8), 24)
 
 local KeySystemTitle = Instance.new("TextLabel")
 KeySystemTitle.Size = UDim2.new(0, 180, 0, 24)
@@ -324,7 +364,7 @@ KeySystemTitle.TextColor3 = Color3.fromRGB(240, 242, 246)
 KeySystemTitle.Font = Enum.Font.GothamBold
 KeySystemTitle.TextSize = 13
 KeySystemTitle.TextXAlignment = Enum.TextXAlignment.Left
-KeySystemTitle.ZIndex = 22
+KeySystemTitle.ZIndex = 24
 KeySystemTitle.Parent = KeyCard
 
 local KeyCloseBtn = Instance.new("TextButton")
@@ -336,7 +376,7 @@ KeyCloseBtn.Text = "X"
 KeyCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 KeyCloseBtn.Font = Enum.Font.GothamBold
 KeyCloseBtn.TextSize = 15
-KeyCloseBtn.ZIndex = 23
+KeyCloseBtn.ZIndex = 25
 KeyCloseBtn.Parent = KeyCard
 Instance.new("UICorner", KeyCloseBtn).CornerRadius = UDim.new(0, 10)
 
@@ -349,7 +389,7 @@ WelcomeLine1.TextColor3 = Color3.fromRGB(255, 255, 255)
 WelcomeLine1.Font = Enum.Font.GothamBold
 WelcomeLine1.TextSize = 23
 WelcomeLine1.TextXAlignment = Enum.TextXAlignment.Left
-WelcomeLine1.ZIndex = 22
+WelcomeLine1.ZIndex = 24
 WelcomeLine1.Parent = KeyCard
 
 local WelcomeLine2 = Instance.new("TextLabel")
@@ -361,7 +401,7 @@ WelcomeLine2.TextColor3 = Color3.fromRGB(215, 218, 224)
 WelcomeLine2.Font = Enum.Font.GothamBold
 WelcomeLine2.TextSize = 25
 WelcomeLine2.TextXAlignment = Enum.TextXAlignment.Left
-WelcomeLine2.ZIndex = 22
+WelcomeLine2.ZIndex = 24
 WelcomeLine2.Parent = KeyCard
 
 local PasteBtn = Instance.new("TextButton")
@@ -372,7 +412,7 @@ PasteBtn.Text = "Paste"
 PasteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 PasteBtn.Font = Enum.Font.GothamBold
 PasteBtn.TextSize = 14
-PasteBtn.ZIndex = 22
+PasteBtn.ZIndex = 24
 PasteBtn.Parent = KeyCard
 Instance.new("UICorner", PasteBtn).CornerRadius = UDim.new(0, 9)
 ApplyGlassSurface(PasteBtn, Color3.fromRGB(255, 255, 255), 0.78, Color3.fromRGB(255, 255, 255), 0.45)
@@ -390,7 +430,7 @@ KeyInputBox.Font = Enum.Font.GothamMedium
 KeyInputBox.TextSize = 14
 KeyInputBox.ClearTextOnFocus = false
 KeyInputBox.TextXAlignment = Enum.TextXAlignment.Left
-KeyInputBox.ZIndex = 22
+KeyInputBox.ZIndex = 24
 KeyInputBox.Parent = KeyCard
 Instance.new("UICorner", KeyInputBox).CornerRadius = UDim.new(0, 9)
 ApplyGlassSurface(KeyInputBox, Color3.fromRGB(16, 16, 18), 0.35, Color3.fromRGB(255, 255, 255), 0.45)
@@ -407,13 +447,13 @@ SubmitKeyBtn.Text = "Submit Key  >"
 SubmitKeyBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
 SubmitKeyBtn.Font = Enum.Font.GothamBold
 SubmitKeyBtn.TextSize = 15
-SubmitKeyBtn.ZIndex = 22
+SubmitKeyBtn.ZIndex = 24
 SubmitKeyBtn.Parent = KeyCard
 Instance.new("UICorner", SubmitKeyBtn).CornerRadius = UDim.new(0, 10)
 ApplyGlassSurface(SubmitKeyBtn, Color3.fromRGB(255, 255, 255), 0.12, Color3.fromRGB(255, 255, 255), 0.35)
 local PulseSubmit = AddClickLightEffect(SubmitKeyBtn)
 
--- ==================== TANJIRO HUB (WHITE + BLACK GLASS, SLIDE --> OPEN / <-- CLOSE) ====================
+-- ==================== TANJIRO HUB (WHITE + BLACK GLASS + BG, SLIDE --> OPEN / <-- CLOSE) ====================
 local HubLoaded = false
 
 local function LaunchTanjiroHub()
@@ -549,6 +589,7 @@ local function LaunchTanjiroHub()
 	MainFrame.Parent = PanelGui
 	Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
 	ApplyGlassSurface(MainFrame, Color3.fromRGB(20, 20, 23), 0.22, Color3.fromRGB(255, 255, 255), 0.42)
+	ApplyPanelBackground(MainFrame, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 11, 0.16, 0.46)
 
 	local function GetTargetPanelBounds()
 		local vp = Camera.ViewportSize
@@ -575,7 +616,7 @@ local function LaunchTanjiroHub()
 	BodyFrame.Size = UDim2.new(1, 0, 1, -57)
 	BodyFrame.Position = UDim2.new(0, 0, 0, 57)
 	BodyFrame.BackgroundTransparency = 1
-	BodyFrame.ZIndex = 11
+	BodyFrame.ZIndex = 14
 	BodyFrame.Parent = MainFrame
 
 	local isAnimatingGui = false
@@ -647,7 +688,7 @@ local function LaunchTanjiroHub()
 	HeaderBar.Name = "HeaderBar"
 	HeaderBar.Size = UDim2.new(1, 0, 0, 56)
 	HeaderBar.BorderSizePixel = 0
-	HeaderBar.ZIndex = 12
+	HeaderBar.ZIndex = 15
 	HeaderBar.Parent = MainFrame
 	Instance.new("UICorner", HeaderBar).CornerRadius = UDim.new(0, 14)
 	ApplyGlassSurface(HeaderBar, Color3.fromRGB(16, 16, 19), 0.24, Color3.fromRGB(255, 255, 255), 0.55)
@@ -659,14 +700,14 @@ local function LaunchTanjiroHub()
 	HeaderDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	HeaderDivider.BackgroundTransparency = 0.72
 	HeaderDivider.BorderSizePixel = 0
-	HeaderDivider.ZIndex = 13
+	HeaderDivider.ZIndex = 16
 	HeaderDivider.Parent = HeaderBar
 
 	ApplyLogoImage(
 		HeaderBar,
 		UDim2.new(0, 42, 0, 42),
 		UDim2.new(0, 10, 0.5, -21),
-		18
+		21
 	)
 
 	local TitleLabel = Instance.new("TextLabel")
@@ -678,14 +719,14 @@ local function LaunchTanjiroHub()
 	TitleLabel.Font = Enum.Font.GothamBold
 	TitleLabel.TextSize = 15
 	TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	TitleLabel.ZIndex = 14
+	TitleLabel.ZIndex = 17
 	TitleLabel.Parent = HeaderBar
 
 	local VersionBadge = Instance.new("Frame")
 	VersionBadge.Size = UDim2.new(0, 136, 0, 18)
 	VersionBadge.Position = UDim2.new(0, 132, 0, 9)
 	VersionBadge.BorderSizePixel = 0
-	VersionBadge.ZIndex = 14
+	VersionBadge.ZIndex = 17
 	VersionBadge.Parent = HeaderBar
 	Instance.new("UICorner", VersionBadge).CornerRadius = UDim.new(0, 5)
 	ApplyGlassSurface(VersionBadge, Color3.fromRGB(255, 255, 255), 0.78, Color3.fromRGB(255, 255, 255), 0.45)
@@ -697,7 +738,7 @@ local function LaunchTanjiroHub()
 	VersionText.TextColor3 = Color3.fromRGB(255, 255, 255)
 	VersionText.Font = Enum.Font.GothamBold
 	VersionText.TextSize = 9
-	VersionText.ZIndex = 15
+	VersionText.ZIndex = 18
 	VersionText.Parent = VersionBadge
 
 	local SubTitleLabel = Instance.new("TextLabel")
@@ -709,7 +750,7 @@ local function LaunchTanjiroHub()
 	SubTitleLabel.Font = Enum.Font.GothamMedium
 	SubTitleLabel.TextSize = 10
 	SubTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	SubTitleLabel.ZIndex = 14
+	SubTitleLabel.ZIndex = 17
 	SubTitleLabel.Parent = HeaderBar
 
 	local MinimizeBtn = Instance.new("TextButton")
@@ -721,7 +762,7 @@ local function LaunchTanjiroHub()
 	MinimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	MinimizeBtn.Font = Enum.Font.GothamBold
 	MinimizeBtn.TextSize = 13
-	MinimizeBtn.ZIndex = 14
+	MinimizeBtn.ZIndex = 17
 	MinimizeBtn.Parent = HeaderBar
 	Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 7)
 
@@ -734,7 +775,7 @@ local function LaunchTanjiroHub()
 	CloseBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
 	CloseBtn.Font = Enum.Font.GothamBold
 	CloseBtn.TextSize = 11
-	CloseBtn.ZIndex = 14
+	CloseBtn.ZIndex = 17
 	CloseBtn.Parent = HeaderBar
 	Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
 
@@ -791,13 +832,13 @@ local function LaunchTanjiroHub()
 	SidebarScroll.Size = UDim2.new(0, 148, 1, 0)
 	SidebarScroll.Position = UDim2.new(0, 0, 0, 0)
 	SidebarScroll.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
-	SidebarScroll.BackgroundTransparency = 0.35
+	SidebarScroll.BackgroundTransparency = 0.42
 	SidebarScroll.BorderSizePixel = 0
 	SidebarScroll.ScrollBarThickness = 2
 	SidebarScroll.ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255)
 	SidebarScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	SidebarScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	SidebarScroll.ZIndex = 12
+	SidebarScroll.ZIndex = 15
 	SidebarScroll.Parent = BodyFrame
 
 	local SidebarPad = Instance.new("UIPadding", SidebarScroll)
@@ -816,7 +857,7 @@ local function LaunchTanjiroHub()
 	SidebarLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	SidebarLine.BackgroundTransparency = 0.72
 	SidebarLine.BorderSizePixel = 0
-	SidebarLine.ZIndex = 13
+	SidebarLine.ZIndex = 16
 	SidebarLine.Parent = BodyFrame
 
 	local ContentArea = Instance.new("Frame")
@@ -824,11 +865,12 @@ local function LaunchTanjiroHub()
 	ContentArea.Size = UDim2.new(1, -149, 1, 0)
 	ContentArea.Position = UDim2.new(0, 149, 0, 0)
 	ContentArea.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
-	ContentArea.BackgroundTransparency = 0.45
+	ContentArea.BackgroundTransparency = 0.55
 	ContentArea.BorderSizePixel = 0
 	ContentArea.ClipsDescendants = true
-	ContentArea.ZIndex = 12
+	ContentArea.ZIndex = 15
 	ContentArea.Parent = BodyFrame
+	ApplyPanelBackground(ContentArea, BACKGROUND_IMAGE_ID, UDim.new(0, 0), 16, 0.22, 0.52)
 
 	local TabEntries = {}
 	local ActiveTabEntry = nil
@@ -891,7 +933,7 @@ local function LaunchTanjiroHub()
 		tabBtn.BorderSizePixel = 0
 		tabBtn.Text = ""
 		tabBtn.LayoutOrder = tabIndex
-		tabBtn.ZIndex = 13
+		tabBtn.ZIndex = 18
 		tabBtn.Parent = SidebarScroll
 
 		Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 8)
@@ -910,7 +952,7 @@ local function LaunchTanjiroHub()
 		iconLbl.TextColor3 = Color3.fromRGB(185, 188, 194)
 		iconLbl.Font = Enum.Font.GothamBold
 		iconLbl.TextSize = 11
-		iconLbl.ZIndex = 14
+		iconLbl.ZIndex = 19
 		iconLbl.Parent = tabBtn
 
 		local nameLbl = Instance.new("TextLabel")
@@ -923,7 +965,7 @@ local function LaunchTanjiroHub()
 		nameLbl.TextSize = 11
 		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.ZIndex = 14
+		nameLbl.ZIndex = 19
 		nameLbl.Parent = tabBtn
 
 		local page = Instance.new("ScrollingFrame")
@@ -937,7 +979,7 @@ local function LaunchTanjiroHub()
 		page.CanvasSize = UDim2.new(0, 0, 0, 0)
 		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 		page.Visible = false
-		page.ZIndex = 13
+		page.ZIndex = 18
 		page.Parent = ContentArea
 
 		local pagePad = Instance.new("UIPadding", page)
@@ -986,7 +1028,7 @@ local function LaunchTanjiroHub()
 			secLbl.TextSize = 11
 			secLbl.TextXAlignment = Enum.TextXAlignment.Left
 			secLbl.LayoutOrder = NextOrder()
-			secLbl.ZIndex = 14
+			secLbl.ZIndex = 19
 			secLbl.Parent = page
 			return secLbl
 		end
@@ -997,7 +1039,7 @@ local function LaunchTanjiroHub()
 			card.Size = UDim2.new(1, 0, 0, 104)
 			card.BorderSizePixel = 0
 			card.LayoutOrder = NextOrder()
-			card.ZIndex = 14
+			card.ZIndex = 19
 			card.Parent = page
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.48)
@@ -1007,7 +1049,7 @@ local function LaunchTanjiroHub()
 			avatarRing.Position = UDim2.new(0, 12, 0.5, -37)
 			avatarRing.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
 			avatarRing.BorderSizePixel = 0
-			avatarRing.ZIndex = 15
+			avatarRing.ZIndex = 20
 			avatarRing.Parent = card
 			Instance.new("UICorner", avatarRing).CornerRadius = UDim.new(1, 0)
 			local ringStroke = Instance.new("UIStroke", avatarRing)
@@ -1019,7 +1061,7 @@ local function LaunchTanjiroHub()
 			avatarImg.Position = UDim2.new(0, 3, 0, 3)
 			avatarImg.BackgroundTransparency = 1
 			avatarImg.Image = ""
-			avatarImg.ZIndex = 16
+			avatarImg.ZIndex = 21
 			avatarImg.Parent = avatarRing
 			Instance.new("UICorner", avatarImg).CornerRadius = UDim.new(1, 0)
 
@@ -1038,7 +1080,7 @@ local function LaunchTanjiroHub()
 			nameLine.TextSize = 13
 			nameLine.TextTruncate = Enum.TextTruncate.AtEnd
 			nameLine.TextXAlignment = Enum.TextXAlignment.Left
-			nameLine.ZIndex = 15
+			nameLine.ZIndex = 20
 			nameLine.Parent = card
 
 			local uidLine = Instance.new("TextLabel")
@@ -1050,7 +1092,7 @@ local function LaunchTanjiroHub()
 			uidLine.Font = Enum.Font.GothamMedium
 			uidLine.TextSize = 11
 			uidLine.TextXAlignment = Enum.TextXAlignment.Left
-			uidLine.ZIndex = 15
+			uidLine.ZIndex = 20
 			uidLine.Parent = card
 
 			local accAge = tonumber(LocalPlayer.AccountAge) or 0
@@ -1063,7 +1105,7 @@ local function LaunchTanjiroHub()
 			ageLine.Font = Enum.Font.GothamMedium
 			ageLine.TextSize = 11
 			ageLine.TextXAlignment = Enum.TextXAlignment.Left
-			ageLine.ZIndex = 15
+			ageLine.ZIndex = 20
 			ageLine.Parent = card
 
 			local premLine = Instance.new("TextLabel")
@@ -1076,7 +1118,7 @@ local function LaunchTanjiroHub()
 			premLine.TextSize = 11
 			premLine.TextTruncate = Enum.TextTruncate.AtEnd
 			premLine.TextXAlignment = Enum.TextXAlignment.Left
-			premLine.ZIndex = 15
+			premLine.ZIndex = 20
 			premLine.Parent = card
 
 			return card
@@ -1091,7 +1133,7 @@ local function LaunchTanjiroHub()
 			box.AutomaticSize = Enum.AutomaticSize.Y
 			box.BorderSizePixel = 0
 			box.LayoutOrder = NextOrder()
-			box.ZIndex = 14
+			box.ZIndex = 19
 			box.Parent = page
 			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(box, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
@@ -1105,7 +1147,7 @@ local function LaunchTanjiroHub()
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextSize = 12
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
-			tLbl.ZIndex = 15
+			tLbl.ZIndex = 20
 			tLbl.Parent = box
 
 			local cLbl = Instance.new("TextLabel")
@@ -1119,7 +1161,7 @@ local function LaunchTanjiroHub()
 			cLbl.TextWrapped = true
 			cLbl.TextXAlignment = Enum.TextXAlignment.Left
 			cLbl.TextYAlignment = Enum.TextYAlignment.Top
-			cLbl.ZIndex = 15
+			cLbl.ZIndex = 20
 			cLbl.Parent = box
 
 			return box
@@ -1135,7 +1177,7 @@ local function LaunchTanjiroHub()
 			card.BorderSizePixel = 0
 			card.Text = ""
 			card.LayoutOrder = NextOrder()
-			card.ZIndex = 14
+			card.ZIndex = 19
 			card.Parent = page
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
@@ -1147,7 +1189,7 @@ local function LaunchTanjiroHub()
 			iconBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			iconBox.BackgroundTransparency = 0.14
 			iconBox.BorderSizePixel = 0
-			iconBox.ZIndex = 15
+			iconBox.ZIndex = 20
 			iconBox.Parent = card
 			Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 7)
 
@@ -1158,7 +1200,7 @@ local function LaunchTanjiroHub()
 			iconTxt.TextColor3 = Color3.fromRGB(15, 15, 17)
 			iconTxt.Font = Enum.Font.GothamBlack
 			iconTxt.TextSize = 12
-			iconTxt.ZIndex = 16
+			iconTxt.ZIndex = 21
 			iconTxt.Parent = iconBox
 
 			local nLbl = Instance.new("TextLabel")
@@ -1171,7 +1213,7 @@ local function LaunchTanjiroHub()
 			nLbl.TextSize = 12
 			nLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			nLbl.TextXAlignment = Enum.TextXAlignment.Left
-			nLbl.ZIndex = 15
+			nLbl.ZIndex = 20
 			nLbl.Parent = card
 
 			local dLbl = Instance.new("TextLabel")
@@ -1184,7 +1226,7 @@ local function LaunchTanjiroHub()
 			dLbl.TextSize = 10
 			dLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			dLbl.TextXAlignment = Enum.TextXAlignment.Left
-			dLbl.ZIndex = 15
+			dLbl.ZIndex = 20
 			dLbl.Parent = card
 
 			card.MouseButton1Click:Connect(function()
@@ -1206,7 +1248,7 @@ local function LaunchTanjiroHub()
 			card.Size = UDim2.new(1, 0, 0, 50)
 			card.BorderSizePixel = 0
 			card.LayoutOrder = NextOrder()
-			card.ZIndex = 14
+			card.ZIndex = 19
 			card.Parent = page
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
@@ -1222,7 +1264,7 @@ local function LaunchTanjiroHub()
 			nLbl.TextSize = 12
 			nLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			nLbl.TextXAlignment = Enum.TextXAlignment.Left
-			nLbl.ZIndex = 15
+			nLbl.ZIndex = 20
 			nLbl.Parent = card
 
 			local dLbl = Instance.new("TextLabel")
@@ -1235,7 +1277,7 @@ local function LaunchTanjiroHub()
 			dLbl.TextSize = 10
 			dLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			dLbl.TextXAlignment = Enum.TextXAlignment.Left
-			dLbl.ZIndex = 15
+			dLbl.ZIndex = 20
 			dLbl.Parent = card
 
 			local pillBtn = Instance.new("TextButton")
@@ -1243,7 +1285,7 @@ local function LaunchTanjiroHub()
 			pillBtn.Position = UDim2.new(1, -52, 0.5, -11)
 			pillBtn.BorderSizePixel = 0
 			pillBtn.Text = ""
-			pillBtn.ZIndex = 15
+			pillBtn.ZIndex = 20
 			pillBtn.Parent = card
 			Instance.new("UICorner", pillBtn).CornerRadius = UDim.new(1, 0)
 
@@ -1251,7 +1293,7 @@ local function LaunchTanjiroHub()
 			knob.Size = UDim2.new(0, 16, 0, 16)
 			knob.Position = UDim2.new(0, 3, 0.5, -8)
 			knob.BorderSizePixel = 0
-			knob.ZIndex = 16
+			knob.ZIndex = 21
 			knob.Parent = pillBtn
 			Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
@@ -1311,7 +1353,7 @@ local function LaunchTanjiroHub()
 			card.Size = UDim2.new(1, 0, 0, 54)
 			card.BorderSizePixel = 0
 			card.LayoutOrder = NextOrder()
-			card.ZIndex = 14
+			card.ZIndex = 19
 			card.Parent = page
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
@@ -1326,7 +1368,7 @@ local function LaunchTanjiroHub()
 			nLbl.TextSize = 11
 			nLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			nLbl.TextXAlignment = Enum.TextXAlignment.Left
-			nLbl.ZIndex = 15
+			nLbl.ZIndex = 20
 			nLbl.Parent = card
 
 			local vLbl = Instance.new("TextLabel")
@@ -1338,7 +1380,7 @@ local function LaunchTanjiroHub()
 			vLbl.Font = Enum.Font.GothamBold
 			vLbl.TextSize = 11
 			vLbl.TextXAlignment = Enum.TextXAlignment.Right
-			vLbl.ZIndex = 15
+			vLbl.ZIndex = 20
 			vLbl.Parent = card
 
 			local track = Instance.new("Frame")
@@ -1346,7 +1388,7 @@ local function LaunchTanjiroHub()
 			track.Position = UDim2.new(0, 10, 0, 32)
 			track.BackgroundColor3 = Color3.fromRGB(42, 42, 48)
 			track.BorderSizePixel = 0
-			track.ZIndex = 15
+			track.ZIndex = 20
 			track.Parent = card
 			Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
@@ -1354,7 +1396,7 @@ local function LaunchTanjiroHub()
 			fill.Size = UDim2.new(0, 0, 1, 0)
 			fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			fill.BorderSizePixel = 0
-			fill.ZIndex = 16
+			fill.ZIndex = 21
 			fill.Parent = track
 			Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
@@ -1418,7 +1460,7 @@ local function LaunchTanjiroHub()
 			card.Size = UDim2.new(1, 0, 0, 50)
 			card.BorderSizePixel = 0
 			card.LayoutOrder = NextOrder()
-			card.ZIndex = 14
+			card.ZIndex = 19
 			card.Parent = page
 			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 			ApplyGlassSurface(card, Color3.fromRGB(24, 24, 28), 0.25, Color3.fromRGB(255, 255, 255), 0.55)
@@ -1432,7 +1474,7 @@ local function LaunchTanjiroHub()
 			nLbl.Font = Enum.Font.GothamBold
 			nLbl.TextSize = 11
 			nLbl.TextXAlignment = Enum.TextXAlignment.Left
-			nLbl.ZIndex = 15
+			nLbl.ZIndex = 20
 			nLbl.Parent = card
 
 			local box = Instance.new("TextBox")
@@ -1447,7 +1489,7 @@ local function LaunchTanjiroHub()
 			box.Font = Enum.Font.Gotham
 			box.TextSize = 11
 			box.ClearTextOnFocus = false
-			box.ZIndex = 15
+			box.ZIndex = 20
 			box.Parent = card
 			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 7)
 
@@ -1481,7 +1523,7 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
-		Content = "Made by: TANJIRO\nTheme: White + Black Glass (No Blur)\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Night Ocean BG\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	local function GetCurrentHRP()
