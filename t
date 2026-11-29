@@ -14,7 +14,17 @@ local HttpService = game:GetService("HttpService")
 local VirtualUser = nil
 pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
-local LOGO_ASSET_ID = "rbxassetid://107829471647437"
+local PRIMARY_LOGO_ID = "107829471647437"
+local FALLBACK_LOGO_ID = "107829471647437" -- Replace with direct Image ID from Creator Hub if needed
+
+local function NormalizeAssetId(rawId)
+	local s = tostring(rawId or "")
+	if s:find("rbxassetid://", 1, true) or s:find("rbxthumb://", 1, true) then
+		return s
+	end
+	local digits = s:match("%d+")
+	return digits and ("rbxassetid://" .. digits) or ""
+end
 
 local function ApplyLogoImage(parent, size, position, zIndex)
 	local img = Instance.new("ImageLabel")
@@ -22,13 +32,23 @@ local function ApplyLogoImage(parent, size, position, zIndex)
 	img.Size = size or UDim2.new(0, 42, 0, 42)
 	img.Position = position or UDim2.new(0, 10, 0.5, -21)
 	img.BackgroundTransparency = 1
-	img.Image = LOGO_ASSET_ID
+	img.Image = NormalizeAssetId(PRIMARY_LOGO_ID)
 	img.ImageColor3 = Color3.fromRGB(255, 255, 255)
 	img.ImageTransparency = 0
 	img.ScaleType = Enum.ScaleType.Fit
 	img.ZIndex = zIndex or 25
 	img.Parent = parent
 	Instance.new("UICorner", img).CornerRadius = UDim.new(0, 8)
+
+	task.delay(2.5, function()
+		if img and img.Parent and (img.IsLoaded == false or img.ImageContent.Uri == "") then
+			local fb = NormalizeAssetId(FALLBACK_LOGO_ID)
+			if fb ~= "" and img.Image ~= fb then
+				img.Image = fb
+			end
+		end
+	end)
+
 	return img
 end
 
@@ -249,7 +269,6 @@ local function RefreshKeyCardSize()
 end
 RefreshKeyCardSize()
 
--- Slide Right (-->) entrance effect on Key Card open
 do
 	local endPos = KeyCard.Position
 	KeyCard.Position = UDim2.new(endPos.X.Scale, endPos.X.Offset - 120, endPos.Y.Scale, endPos.Y.Offset)
@@ -401,7 +420,6 @@ local function LaunchTanjiroHub()
 	if HubLoaded then return end
 	HubLoaded = true
 
-	-- Slide Left (<--) close animation on KeyCard before launching Hub
 	local keyExitTw = TweenService:Create(
 		KeyCard,
 		TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
@@ -543,7 +561,6 @@ local function LaunchTanjiroHub()
 	MainFrame.Size = targetSize
 	MainFrame.Position = targetPos
 
-	-- Movable Crest Logo button shown when closed
 	local StartBtn, PulseStart = CreateCrestLogoButton(
 		PanelGui,
 		"PeakyBlinderCrestBtn",
@@ -561,7 +578,6 @@ local function LaunchTanjiroHub()
 	BodyFrame.ZIndex = 11
 	BodyFrame.Parent = MainFrame
 
-	-- Open effect = Slide Right (-->) | Close effect = Slide Left (<-- back)
 	local isAnimatingGui = false
 	local function AnimateGuiState(isOpen)
 		if isAnimatingGui then return end
@@ -619,7 +635,6 @@ local function LaunchTanjiroHub()
 		AnimateGuiState(true)
 	end)
 
-	-- Initial open Slide Right (-->) animation when script unlocks
 	MainFrame.Position = UDim2.new(targetPos.X.Scale, targetPos.X.Offset - 150, targetPos.Y.Scale, targetPos.Y.Offset)
 	MainFrame.BackgroundTransparency = 0.85
 	TweenService:Create(
@@ -841,7 +856,6 @@ local function LaunchTanjiroHub()
 			end
 		end
 
-		-- Slide Left (<-- back) on old tab, Slide Right (-->) on newly opened tab
 		if prevEntry and prevEntry.Page then
 			local oldPage = prevEntry.Page
 			TweenService:Create(
@@ -1455,7 +1469,6 @@ local function LaunchTanjiroHub()
 		return TabObj
 	end
 
-	-- ==================== 8 TABS IN REQUESTED ORDER (NO NUMBERS) ====================
 	local HomeTab = TanjiroUI:CreateTab("HOME", "✦")
 	local FisherTab = TanjiroUI:CreateTab("Fisher", "❖")
 	local SetPosTab = TanjiroUI:CreateTab("Set Pos", "◎")
@@ -1465,14 +1478,12 @@ local function LaunchTanjiroHub()
 	local BreakShieldTab = TanjiroUI:CreateTab("break sheid server", "◈")
 	local ConfigTab = TanjiroUI:CreateTab("config", "❖")
 
-	-- 1. HOME
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
 		Content = "Made by: TANJIRO\nTheme: White + Black Glass (No Blur)\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
-	-- 2. Fisher
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
 		return char and char:FindFirstChild("HumanoidRootPart")
@@ -1762,7 +1773,6 @@ local function LaunchTanjiroHub()
 		end
 	})
 
-	-- 3. Set Pos (no numbers in button names)
 	SetPosTab:CreateButton({
 		Name = "Set Market Pos (Current)",
 		Desc = "Save market position",
@@ -1797,7 +1807,6 @@ local function LaunchTanjiroHub()
 		end
 	})
 
-	-- 4. Esp
 	local FPSGui = Instance.new("ScreenGui")
 	FPSGui.Name = "TanjiroFPSGui"
 	FPSGui.ResetOnSpawn = false
@@ -1850,7 +1859,6 @@ local function LaunchTanjiroHub()
 		Callback = function(v) FullbrightEnabled = v end
 	})
 
-	-- 5. AIMBOT
 	AimbotTab:CreateToggle({
 		Name = "Aimbot",
 		Desc = "Camera lock onto nearest player",
@@ -1875,7 +1883,6 @@ local function LaunchTanjiroHub()
 		Callback = function(v) HitboxSize = v end
 	})
 
-	-- 6. boost speed&jump
 	SpeedJumpTab:CreateSlider({
 		Name = "WalkSpeed",
 		Range = {16, 150},
@@ -1902,7 +1909,6 @@ local function LaunchTanjiroHub()
 		Callback = function(v) NoclipEnabled = v end
 	})
 
-	-- 7. break sheid server
 	BreakShieldTab:CreateToggle({
 		Name = "Break Shield / Anti-AFK Protection",
 		Desc = "Bypass idle kick & client shield locks",
@@ -1933,7 +1939,6 @@ local function LaunchTanjiroHub()
 		end
 	})
 
-	-- 8. config
 	local function SanitizeConfigName(rawName)
 		local cleaned = tostring(rawName or ""):gsub("[^%w_%-]", "_")
 		if cleaned == "" or cleaned:match("^_+$") then return "default" end
@@ -2086,7 +2091,6 @@ local function LaunchTanjiroHub()
 		Callback = function() AnimateGuiState(false) end
 	})
 
-	-- ==================== BACKGROUND RUNTIME LOOPS ====================
 	task.spawn(function()
 		while true do
 			task.wait(SellNameClickDelay)
@@ -2262,7 +2266,6 @@ KeyInputBox.FocusLost:Connect(function(enterPressed)
 	end
 end)
 
--- Slide Left (<-- back) on Key Card close
 KeyCloseBtn.MouseButton1Click:Connect(function()
 	local closeTw = TweenService:Create(
 		KeyCard,
