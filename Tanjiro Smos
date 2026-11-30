@@ -1,5 +1,5 @@
 -- [[ TANJIRO SMOS — COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS HUB FOR DELTA ]]
--- Key: "VIP" | Theme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars
+-- Theme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -359,7 +359,7 @@ pcall(function()
 	if oldBlur then oldBlur:Destroy() end
 end)
 
-local REQUIRED_KEY = "VIP"
+local REQUIRED_KEY = "free123"
 local KEY_SAVE_FILE = "tanjiro_smos_saved_key.txt"
 
 local function ReadSavedKey()
@@ -664,12 +664,26 @@ local PulsePaste = AddSmallStarAndLightEffect(PasteBtn, {
 	StarSize = 10
 })
 
+local ActualKeyText = ReadSavedKey()
+local IsSyncingMask = false
+
+local function MaskKeyString(str)
+	return string.rep("*", #tostring(str or ""))
+end
+
+local function SetActualKeyValue(newVal)
+	ActualKeyText = tostring(newVal or "")
+	IsSyncingMask = true
+	KeyInputBox.Text = MaskKeyString(ActualKeyText)
+	IsSyncingMask = false
+end
+
 local KeyInputBox = Instance.new("TextBox")
 KeyInputBox.Name = "KeyInputBox"
 KeyInputBox.Size = UDim2.new(1, -122, 0, 46)
 KeyInputBox.Position = UDim2.new(0, 106, 0, 110)
-KeyInputBox.Text = ReadSavedKey()
-KeyInputBox.PlaceholderText = "Enter key: VIP"
+KeyInputBox.Text = MaskKeyString(ActualKeyText)
+KeyInputBox.PlaceholderText = "Enter key"
 KeyInputBox.PlaceholderColor3 = Color3.fromRGB(190, 194, 200)
 KeyInputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 KeyInputBox.Font = Enum.Font.GothamMedium
@@ -680,6 +694,23 @@ KeyInputBox.ZIndex = 24
 KeyInputBox.Parent = KeyCard
 Instance.new("UICorner", KeyInputBox).CornerRadius = UDim.new(0, 9)
 ApplyGlassSurface(KeyInputBox, Color3.fromRGB(16, 16, 18), 0.35, Color3.fromRGB(255, 255, 255), 0.45)
+
+KeyInputBox:GetPropertyChangedSignal("Text"):Connect(function()
+	if IsSyncingMask then return end
+	local raw = KeyInputBox.Text
+	local starCount = select(2, raw:gsub("%*", ""))
+	if #raw > 0 and starCount == #raw then
+		ActualKeyText = string.sub(ActualKeyText, 1, math.min(#ActualKeyText, #raw))
+	else
+		local typedPart = raw:gsub("%*", "")
+		if typedPart ~= "" then
+			ActualKeyText = ActualKeyText .. typedPart
+		elseif #raw < #ActualKeyText then
+			ActualKeyText = string.sub(ActualKeyText, 1, #raw)
+		end
+	end
+	SetActualKeyValue(ActualKeyText)
+end)
 
 local InputPad = Instance.new("UIPadding", KeyInputBox)
 InputPad.PaddingLeft = UDim.new(0, 12)
@@ -1475,7 +1506,7 @@ local function LaunchTanjiroHub()
 			premLine.Size = UDim2.new(1, -100, 0, 18)
 			premLine.Position = UDim2.new(0, 96, 0, 68)
 			premLine.BackgroundTransparency = 1
-			premLine.Text = "Key Verified: " .. REQUIRED_KEY
+			premLine.Text = "Status: Key Verified"
 			premLine.TextColor3 = Color3.fromRGB(255, 255, 255)
 			premLine.Font = Enum.Font.GothamBold
 			premLine.TextSize = 11
@@ -2926,10 +2957,8 @@ end
 MakeMovableButton(KeyStartBadge, function()
 	PulseKeyStart()
 	BurstKeyInside30()
-	if tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$") == "" then
-		KeyInputBox.Text = REQUIRED_KEY
-	end
-	SetKeyFeedback("Key: " .. REQUIRED_KEY, false)
+	KeyInputBox:CaptureFocus()
+	SetKeyFeedback("Enter your key", false)
 end)
 
 PasteBtn.MouseButton1Click:Connect(function()
@@ -2937,7 +2966,7 @@ PasteBtn.MouseButton1Click:Connect(function()
 	BurstKeyInside30()
 	local pasted = TryGetClipboardText()
 	if pasted and pasted ~= "" then
-		KeyInputBox.Text = pasted
+		SetActualKeyValue(pasted)
 		SetKeyFeedback("Pasted key!", false)
 	else
 		KeyInputBox:CaptureFocus()
@@ -2949,7 +2978,7 @@ local function VerifyAndSubmitKey()
 	if HubLoaded then return end
 	PulseSubmit()
 	BurstKeyInside30()
-	local entered = tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$")
+	local entered = tostring(ActualKeyText or ""):match("^%s*(.-)%s*$")
 
 	if entered == REQUIRED_KEY then
 		WrongKeyWarnings = 0
