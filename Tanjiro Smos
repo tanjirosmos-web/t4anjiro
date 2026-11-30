@@ -11,7 +11,6 @@ local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
-local TextChatService = game:GetService("TextChatService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VirtualUser = nil
@@ -46,11 +45,10 @@ local function IsOwnerAccount(plr)
 	return OWNER_USERNAMES[uname] == true
 end
 
--- Optional HTTP JSON relay URL for cross-server requests/approvals/kicks:
+-- Optional HTTP JSON relay URL for cross-server / cross-device requests/approvals/kicks:
 local RELAY_BASE_URL = ""
 
 -- Tracks ONLY players who used the script / entered the key (123123123)
--- Entry format: { userId = number, name = string, displayName = string, waitingAccept = bool, accepted = bool, kicked = bool }
 local ScriptPlayersRegistry = {}
 
 local function EnsureRegistryEntry(userId, name, displayName)
@@ -138,7 +136,7 @@ local function SyncRelayFromServer()
 	end
 end
 
--- Same-server signal bus via a StringValue in ReplicatedStorage (works across clients in the same server)
+-- Multi-channel same-server bus (StringValue + ReplicatedStorage Attribute + Player Attributes)
 local SignalTag = "TSMOS_SIG:"
 local SameServerBus = ReplicatedStorage:FindFirstChild("TanjiroSmosSignalBus")
 if not SameServerBus then
@@ -148,57 +146,17 @@ if not SameServerBus then
 	pcall(function() SameServerBus.Parent = ReplicatedStorage end)
 end
 
-local function BroadcastSameServerSignal(actionName, targetUserId, extraName, extraDisplay)
-	local payload = {
-		nonce = tostring(math.random(100000, 999999)) .. "_" .. tostring(os.clock()),
-		action = actionName,
-		actorId = LocalPlayer.UserId,
-		targetId = tonumber(targetUserId) or 0,
-		name = tostring(extraName or ""),
-		displayName = tostring(extraDisplay or ""),
-		scriptKey = CurrentScriptKey
-	}
-	local okEnc, enc = pcall(function() return HttpService:JSONEncode(payload) end)
-	if okEnc and enc and SameServerBus and SameServerBus.Parent then
-		pcall(function()
-			SameServerBus.Value = SignalTag .. enc
-		end)
-	end
-end
-
-local function PushRelayAction(actionName, payload)
-	payload = payload or {}
-	payload.action = actionName
-	BroadcastSameServerSignal(actionName, payload.userId, payload.name, payload.displayName)
-
-	if RELAY_BASE_URL == "" then return end
-	local okEnc, body = pcall(function()
-		return HttpService:JSONEncode(payload)
-	end)
-	if okEnc and body then
-		HttpRequestCompat({
-			Url = RELAY_BASE_URL .. "/action",
-			Method = "POST",
-			Headers = { ["Content-Type"] = "application/json" },
-			Body = body
-		})
-	end
-end
-
 local RefreshOwnerListsCallback = nil
 local DestroyAllTanjiroGuis = nil
 
-local function HandleIncomingSignal(rawVal)
-	if type(rawVal) ~= "string" then return end
-	local sPos = rawVal:find(SignalTag, 1, true)
-	if not sPos then return end
-	local jsonPart = rawVal:sub(sPos + #SignalTag)
-	local okDec, data = pcall(function() return HttpService:JSONDecode(jsonPart) end)
-	if not okDec or type(data) ~= "table" then return end
+local function ProcessDecodedSignalData(data)
+	if type(data) ~= "table" then return end
 
 	local act = tostring(data.action or "")
 	local tId = tonumber(data.targetId) or 0
-	local tKey = tostring(tId)
+	if tId <= 0 and data.userId then
+		tId = tonumber(data.userId) or 0
+	end
 
 	if act == "request_key" and tId > 0 then
 		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
@@ -230,9 +188,127 @@ local function HandleIncomingSignal(rawVal)
 	end
 end
 
+local function HandleIncomingSignal(rawVal)
+	if type(rawVal) ~= "string" or rawVal == "" then return end
+	local sPos = rawVal:find(SignalTag, 1, true)
+	local jsonPart = sPos and rawVal:sub(sPos + #SignalTag) or rawVal
+	local okDec, data = pcall(function() return HttpService:JSONDecode(jsonPart) end)
+	if okDec and type(data) == "table" then
+		ProcessDecodedSignalData(data)
+	end
+end
+
+-- Scan player attributes in the server (catches players who requested key before or after Owner tab opened)
+local function ScanPlayerScriptAttributes()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local okAttr, stateJson = pcall(function()
+			return plr:GetAttribute("TSMOS_PlayerState")
+		end)
+		if okAttr and type(stateJson) == "string" and stateJson ~= "" then
+			local okDec, st = pcall(function() return HttpService:JSONDecode(stateJson) end)
+			if okDec and type(st) == "table" then
+				local uid = tonumber(st.userId) or plr.UserId
+				local e = EnsureRegistryEntry(uid, st.name or plr.Name, st.displayName or plr.DisplayName)
+				if st.kicked == true then
+					e.waitingAccept = false
+					e.accepted = false
+					e.kicked = true
+				elseif st.accepted == true then
+					e.waitingAccept = false
+					e.accepted = true
+					e.kicked = false
+				elseif st.waitingAccept == true then
+					if not e.accepted and not e.kicked then
+						e.waitingAccept = true
+					end
+				end
+			end
+		end
+	end
+end
+
+local function WriteLocalPlayerScriptAttribute(waitingVal, acceptedVal, kickedVal)
+	local stateTbl = {
+		userId = LocalPlayer.UserId,
+		name = LocalPlayer.Name,
+		displayName = LocalPlayer.DisplayName,
+		waitingAccept = not not waitingVal,
+		accepted = not not acceptedVal,
+		kicked = not not kickedVal,
+		updatedAt = os.clock()
+	}
+	local okEnc, enc = pcall(function() return HttpService:JSONEncode(stateTbl) end)
+	if okEnc and enc then
+		pcall(function()
+			LocalPlayer:SetAttribute("TSMOS_PlayerState", enc)
+		end)
+	end
+end
+
+local function BroadcastSameServerSignal(actionName, targetUserId, extraName, extraDisplay)
+	local payload = {
+		nonce = tostring(math.random(100000, 999999)) .. "_" .. tostring(os.clock()),
+		action = actionName,
+		actorId = LocalPlayer.UserId,
+		targetId = tonumber(targetUserId) or 0,
+		name = tostring(extraName or ""),
+		displayName = tostring(extraDisplay or ""),
+		scriptKey = CurrentScriptKey
+	}
+	local okEnc, enc = pcall(function() return HttpService:JSONEncode(payload) end)
+	if okEnc and enc then
+		if SameServerBus and SameServerBus.Parent then
+			pcall(function()
+				SameServerBus.Value = SignalTag .. enc
+			end)
+		end
+		pcall(function()
+			ReplicatedStorage:SetAttribute("TSMOS_LastSignal", enc)
+		end)
+	end
+end
+
+local function PushRelayAction(actionName, payload)
+	payload = payload or {}
+	payload.action = actionName
+	BroadcastSameServerSignal(actionName, payload.userId, payload.name, payload.displayName)
+
+	if RELAY_BASE_URL == "" then return end
+	local okEnc, body = pcall(function()
+		return HttpService:JSONEncode(payload)
+	end)
+	if okEnc and body then
+		HttpRequestCompat({
+			Url = RELAY_BASE_URL .. "/action",
+			Method = "POST",
+			Headers = { ["Content-Type"] = "application/json" },
+			Body = body
+		})
+	end
+end
+
 if SameServerBus then
 	SameServerBus:GetPropertyChangedSignal("Value"):Connect(function()
 		HandleIncomingSignal(SameServerBus.Value)
+	end)
+end
+
+ReplicatedStorage:GetAttributeChangedSignal("TSMOS_LastSignal"):Connect(function()
+	local raw = ReplicatedStorage:GetAttribute("TSMOS_LastSignal")
+	HandleIncomingSignal(raw)
+end)
+
+Players.PlayerAdded:Connect(function(plr)
+	plr:GetAttributeChangedSignal("TSMOS_PlayerState"):Connect(function()
+		ScanPlayerScriptAttributes()
+		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+	end)
+end)
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	plr:GetAttributeChangedSignal("TSMOS_PlayerState"):Connect(function()
+		ScanPlayerScriptAttributes()
+		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
 	end)
 end
 
@@ -1495,6 +1571,10 @@ local function LaunchTanjiroHub()
 				AnimateItemEntrance(item, -18 - math.min(idx * 3, 24), 0.18 + math.min(idx * 0.015, 0.12))
 			end
 		end
+
+		if entry.OnOpen then
+			pcall(entry.OnOpen)
+		end
 	end
 
 	function TanjiroUI:CreateTab(tabName, iconGlyph)
@@ -1580,7 +1660,8 @@ local function LaunchTanjiroHub()
 			Page = page,
 			PulseTab = pulseTab,
 			Items = {},
-			Order = 0
+			Order = 0,
+			OnOpen = nil
 		}
 		table.insert(TabEntries, entry)
 
@@ -1593,7 +1674,7 @@ local function LaunchTanjiroHub()
 			SelectTab(entry)
 		end
 
-		local TabObj = { Page = page }
+		local TabObj = { Page = page, _entry = entry }
 
 		local function NextOrder(itemGui)
 			entry.Order += 1
@@ -2444,7 +2525,21 @@ local function LaunchTanjiroHub()
 			end
 		end)
 
-		-- 2. Only Players Who Entered 123123123 & Need ACCEPT
+		-- 2. Refresh Requests Button (Instant Scan Without Rejoining)
+		local refreshBtn = Instance.new("TextButton")
+		refreshBtn.Size = UDim2.new(1, 0, 0, 34)
+		refreshBtn.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
+		refreshBtn.BackgroundTransparency = 0.12
+		refreshBtn.Text = "🔄 Refresh Key Requests Now"
+		refreshBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
+		refreshBtn.Font = Enum.Font.GothamBold
+		refreshBtn.TextSize = 11
+		refreshBtn.LayoutOrder = 2
+		refreshBtn.ZIndex = 20
+		refreshBtn.Parent = OwnerDashboardFrame
+		Instance.new("UICorner", refreshBtn).CornerRadius = UDim.new(0, 8)
+
+		-- 3. Only Players Who Entered 123123123 & Need ACCEPT
 		local reqTitle = Instance.new("TextLabel")
 		reqTitle.Size = UDim2.new(1, 0, 0, 20)
 		reqTitle.BackgroundTransparency = 1
@@ -2453,7 +2548,7 @@ local function LaunchTanjiroHub()
 		reqTitle.Font = Enum.Font.GothamBold
 		reqTitle.TextSize = 11
 		reqTitle.TextXAlignment = Enum.TextXAlignment.Left
-		reqTitle.LayoutOrder = 2
+		reqTitle.LayoutOrder = 3
 		reqTitle.ZIndex = 20
 		reqTitle.Parent = OwnerDashboardFrame
 
@@ -2461,14 +2556,14 @@ local function LaunchTanjiroHub()
 		pendingContainer.Size = UDim2.new(1, 0, 0, 10)
 		pendingContainer.AutomaticSize = Enum.AutomaticSize.Y
 		pendingContainer.BackgroundTransparency = 1
-		pendingContainer.LayoutOrder = 3
+		pendingContainer.LayoutOrder = 4
 		pendingContainer.ZIndex = 20
 		pendingContainer.Parent = OwnerDashboardFrame
 		local pLayout = Instance.new("UIListLayout", pendingContainer)
 		pLayout.Padding = UDim.new(0, 6)
 		pLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-		-- 3. Only Players Accepted / Using Your Script (NOT random players who didn't use it)
+		-- 4. Only Players Accepted / Using Your Script
 		local activeTitle = Instance.new("TextLabel")
 		activeTitle.Size = UDim2.new(1, 0, 0, 20)
 		activeTitle.BackgroundTransparency = 1
@@ -2477,7 +2572,7 @@ local function LaunchTanjiroHub()
 		activeTitle.Font = Enum.Font.GothamBold
 		activeTitle.TextSize = 11
 		activeTitle.TextXAlignment = Enum.TextXAlignment.Left
-		activeTitle.LayoutOrder = 4
+		activeTitle.LayoutOrder = 5
 		activeTitle.ZIndex = 20
 		activeTitle.Parent = OwnerDashboardFrame
 
@@ -2485,7 +2580,7 @@ local function LaunchTanjiroHub()
 		activeContainer.Size = UDim2.new(1, 0, 0, 10)
 		activeContainer.AutomaticSize = Enum.AutomaticSize.Y
 		activeContainer.BackgroundTransparency = 1
-		activeContainer.LayoutOrder = 5
+		activeContainer.LayoutOrder = 6
 		activeContainer.ZIndex = 20
 		activeContainer.Parent = OwnerDashboardFrame
 		local aLayout = Instance.new("UIListLayout", activeContainer)
@@ -2494,6 +2589,15 @@ local function LaunchTanjiroHub()
 
 		RefreshOwnerListsCallback = function()
 			if not OwnerUnlocked or not OwnerDashboardFrame.Parent then return end
+			ScanPlayerScriptAttributes()
+			if SameServerBus and SameServerBus.Value ~= "" then
+				HandleIncomingSignal(SameServerBus.Value)
+			end
+			local lastSig = ReplicatedStorage:GetAttribute("TSMOS_LastSignal")
+			if type(lastSig) == "string" and lastSig ~= "" then
+				HandleIncomingSignal(lastSig)
+			end
+
 			for _, c in ipairs(pendingContainer:GetChildren()) do
 				if not c:IsA("UIListLayout") then c:Destroy() end
 			end
@@ -2541,7 +2645,20 @@ local function LaunchTanjiroHub()
 			end
 		end
 
+		refreshBtn.MouseButton1Click:Connect(function()
+			SyncRelayFromServer()
+			if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+			TanjiroUI:Notify({ Title = "OWNER", Content = "Refreshed key requests!", Duration = 1.8 })
+		end)
+
 		RefreshOwnerListsCallback()
+	end
+
+	OwnerTab._entry.OnOpen = function()
+		if OwnerUnlocked and RefreshOwnerListsCallback then
+			SyncRelayFromServer()
+			pcall(RefreshOwnerListsCallback)
+		end
 	end
 
 	local function UnlockOwnerPanel(silent)
@@ -2573,8 +2690,9 @@ local function LaunchTanjiroHub()
 	-- Background poll for Owner updates and remote Owner kick enforcement
 	task.spawn(function()
 		while PanelGui and PanelGui.Parent do
-			task.wait(2.5)
+			task.wait(1.5)
 			SyncRelayFromServer()
+			ScanPlayerScriptAttributes()
 			local myIdKey = tostring(LocalPlayer.UserId)
 			local me = ScriptPlayersRegistry[myIdKey]
 			if me and me.kicked and not IsOwnerAccount(LocalPlayer) and not OwnerUnlocked then
@@ -3511,6 +3629,7 @@ local function BeginOwnerApprovalWait()
 	meEntry.waitingAccept = true
 	meEntry.accepted = false
 	meEntry.kicked = false
+	WriteLocalPlayerScriptAttribute(true, false, false)
 
 	PushRelayAction("request_key", {
 		userId = LocalPlayer.UserId,
@@ -3521,8 +3640,18 @@ local function BeginOwnerApprovalWait()
 	SetKeyFeedback("PASSWORD OK — WAITING OWNER ACCEPT...", false, true)
 
 	task.spawn(function()
+		local rebroadcastTimer = 0
 		while WaitingForOwnerApproval and not HubLoaded and KeyGui and KeyGui.Parent do
 			SyncRelayFromServer()
+			ScanPlayerScriptAttributes()
+
+			rebroadcastTimer += 1.2
+			if rebroadcastTimer >= 3.6 then
+				rebroadcastTimer = 0
+				WriteLocalPlayerScriptAttribute(true, false, false)
+				BroadcastSameServerSignal("request_key", LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
+			end
+
 			local curEntry = ScriptPlayersRegistry[myIdKey]
 			if curEntry and curEntry.kicked and not IsOwnerAccount(LocalPlayer) then
 				WaitingForOwnerApproval = false
@@ -3539,6 +3668,7 @@ local function BeginOwnerApprovalWait()
 					curEntry.waitingAccept = false
 					curEntry.accepted = true
 				end
+				WriteLocalPlayerScriptAttribute(false, true, false)
 				local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
 				SetKeyFeedback("CONGRATULATIONS " .. playerUser .. " HAPPY TO USE", false, true)
 				task.delay(1.0, function()
@@ -3546,7 +3676,7 @@ local function BeginOwnerApprovalWait()
 				end)
 				break
 			end
-			task.wait(1.5)
+			task.wait(1.2)
 		end
 	end)
 end
@@ -3565,6 +3695,7 @@ local function VerifyAndSubmitKey()
 		local me = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
 		me.waitingAccept = false
 		me.accepted = true
+		WriteLocalPlayerScriptAttribute(false, true, false)
 		local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
 		SetKeyFeedback("WELCOME OWNER " .. playerUser, false, true)
 		task.delay(0.6, function()
@@ -3621,6 +3752,7 @@ if IsOwnerAccount(LocalPlayer) then
 	local me = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
 	me.waitingAccept = false
 	me.accepted = true
+	WriteLocalPlayerScriptAttribute(false, true, false)
 	SetKeyFeedback("WELCOME OWNER " .. tostring(LocalPlayer.Name), false, true)
 	task.delay(0.45, function()
 		LaunchTanjiroHub()
