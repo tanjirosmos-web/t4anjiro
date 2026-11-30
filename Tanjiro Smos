@@ -1,5 +1,5 @@
 -- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
--- Key: "PEAKY BLINDER TEST" | Theme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars
+-- Key: "VIP" | Theme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -356,7 +356,7 @@ pcall(function()
 	if oldBlur then oldBlur:Destroy() end
 end)
 
-local REQUIRED_KEY = "PEAKY BLINDER TEST"
+local REQUIRED_KEY = "VIP"
 local KEY_SAVE_FILE = "peaky_blinder_saved_key.txt"
 
 local function ReadSavedKey()
@@ -517,7 +517,7 @@ KeyCard.Active = true
 KeyCard.ZIndex = 20
 KeyCard.Parent = KeyGui
 Instance.new("UICorner", KeyCard).CornerRadius = UDim.new(0, 14)
-ApplyGlassSurface(KeyCard, Color3.fromRGB(24, 24, 27), 0.16, Color3.fromRGB(255, 255, 255), 0.45)
+local KeyCardStroke = ApplyGlassSurface(KeyCard, Color3.fromRGB(24, 24, 27), 0.16, Color3.fromRGB(255, 255, 255), 0.45)
 ApplyPanelBackground(KeyCard, BACKGROUND_IMAGE_ID, UDim.new(0, 14), 21, 0.16, 0.44)
 local BurstKeyInside30, _ = AddInsideGuiStarField(KeyCard, 30, 28)
 local PulseKeyCard = AddSmallStarAndLightEffect(KeyCard, {
@@ -576,7 +576,7 @@ do
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			dragInput = input
 		end
-	end)
+	end
 
 	UserInputService.InputChanged:Connect(function(input)
 		if input == dragInput and dragging then
@@ -620,10 +620,16 @@ WelcomeLine1.BackgroundTransparency = 1
 WelcomeLine1.Text = "Welcome to The,"
 WelcomeLine1.TextColor3 = Color3.fromRGB(255, 255, 255)
 WelcomeLine1.Font = Enum.Font.GothamBold
-WelcomeLine1.TextSize = 23
+WelcomeLine1.TextSize = 21
+WelcomeLine1.TextScaled = true
 WelcomeLine1.TextXAlignment = Enum.TextXAlignment.Left
 WelcomeLine1.ZIndex = 24
 WelcomeLine1.Parent = KeyCard
+
+local WelcomeLine1Constraint = Instance.new("UITextSizeConstraint")
+WelcomeLine1Constraint.MinTextSize = 11
+WelcomeLine1Constraint.MaxTextSize = 21
+WelcomeLine1Constraint.Parent = WelcomeLine1
 
 local WelcomeLine2 = Instance.new("TextLabel")
 WelcomeLine2.Size = UDim2.new(1, -32, 0, 30)
@@ -660,7 +666,7 @@ KeyInputBox.Name = "KeyInputBox"
 KeyInputBox.Size = UDim2.new(1, -122, 0, 46)
 KeyInputBox.Position = UDim2.new(0, 106, 0, 110)
 KeyInputBox.Text = ReadSavedKey()
-KeyInputBox.PlaceholderText = "Enter your key here..."
+KeyInputBox.PlaceholderText = "Enter key: VIP"
 KeyInputBox.PlaceholderColor3 = Color3.fromRGB(190, 194, 200)
 KeyInputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 KeyInputBox.Font = Enum.Font.GothamMedium
@@ -714,7 +720,6 @@ local function LaunchTanjiroHub()
 	keyExitTw.Completed:Wait()
 	if KeyGui then KeyGui:Destroy() end
 
-	-- State variables
 	local ESP_Player = false
 	local ZenithRedESP = false
 	local HitboxEnabled = false
@@ -729,18 +734,16 @@ local function LaunchTanjiroHub()
 	local NoclipEnabled = false
 	local AntiServerShieldEnabled = false
 
-	-- Knife Dash Cooldown (1.5s) + Under-Screen HUD state
 	local KnifeDashCooldownEnabled = false
 	local KNIFE_DASH_COOLDOWN = 1.5
 	local DashCooldownRemaining = 0
 	local LastDashTriggerTick = -10
 
-	-- Fisher tab state (one-by-one execution)
 	local AutoEquipRod = false
 	local AutoCastFish = false
 	local AutoClickReel = false
 	local ClickAllOnSellName = false
-	local SellNameClickDelay = 0.14
+	local SellNameClickDelay = 0.35
 	local BuyRodDurabilityThreshold = 0
 	local AutoBuyRodWalkEnabled = false
 	local AutoRodSlot1Enabled = false
@@ -1921,7 +1924,6 @@ local function LaunchTanjiroHub()
 		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
-	-- ==================== SHARED CHARACTER & FISHER HELPERS ====================
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
 		return char and char:FindFirstChild("HumanoidRootPart")
@@ -2021,7 +2023,6 @@ local function LaunchTanjiroHub()
 		return ClickFirstMatchingButton({"BUY ROD", "BUYROD", "ROD"}, {"CLOSE"})
 	end
 
-	-- ==================== FISHER TAB (FIXED & ONE-BY-ONE) ====================
 	FisherTab:CreateSection("Auto Farm Fish (One-by-One)")
 
 	FisherTab:CreateToggle({
@@ -2339,7 +2340,6 @@ local function LaunchTanjiroHub()
 		Callback = function(v) HitboxSize = v end
 	})
 
-	-- ==================== KNIFE DASH COOLDOWN (1.5s) + UNDER-SCREEN HUD ====================
 	local function FindNearestPlayerPos(maxDist)
 		local hrp = GetCurrentHRP()
 		if not hrp then return nil end
@@ -2441,7 +2441,6 @@ local function LaunchTanjiroHub()
 		end
 	})
 
-	-- ==================== BOOST SPEED&JUMP + SHIFT LOCK ====================
 	local function LoadShiftLockScript()
 		if ShiftLockLoaded then return true end
 		local ok = pcall(function()
@@ -2696,8 +2695,6 @@ local function LaunchTanjiroHub()
 		Callback = function() AnimateGuiState(false) end
 	})
 
-	-- ==================== ONE-BY-ONE LOW-LAG LOOPS ====================
-	-- 1) One-by-one SELL button clicker
 	task.spawn(function()
 		while true do
 			local delaySec = math.max(0.15, tonumber(SellNameClickDelay) or 0.35)
@@ -2708,7 +2705,6 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- 2) One-by-one Fishing Step Controller (Equip -> Cast -> Reel -> Sell / Buy Rod)
 	task.spawn(function()
 		while true do
 			task.wait(1.1)
@@ -2765,7 +2761,6 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- 3) Paced Visual / Aimbot Loop (0.12s step to avoid mobile lag)
 	task.spawn(function()
 		while true do
 			task.wait(0.12)
@@ -2820,7 +2815,6 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- 4) Movement & Hitbox Loop
 	task.spawn(function()
 		while true do
 			task.wait(0.35)
@@ -2863,14 +2857,63 @@ local function LaunchTanjiroHub()
 	end)
 end
 
--- ==================== KEY SUBMIT & PASTE LOGIC ====================
+-- ==================== KEY SUBMIT + 3-WARNING RED SHAKE + AUTO KICK ====================
+local WrongKeyWarnings = 0
+local IsShakingKeyCard = false
+
+local function ShakeKeyCardRed()
+	if IsShakingKeyCard or not (KeyCard and KeyCard.Parent) then return end
+	IsShakingKeyCard = true
+
+	local basePos = KeyCard.Position
+	local prevStrokeColor = KeyCardStroke and KeyCardStroke.Color or Color3.fromRGB(255, 255, 255)
+	if KeyCardStroke then
+		KeyCardStroke.Color = Color3.fromRGB(255, 50, 50)
+		KeyCardStroke.Transparency = 0.1
+	end
+
+	local offsets = {-14, 14, -11, 11, -7, 7, 0}
+	for _, dx in ipairs(offsets) do
+		if not (KeyCard and KeyCard.Parent) then break end
+		local tw = TweenService:Create(
+			KeyCard,
+			TweenInfo.new(0.045, Enum.EasingStyle.Linear),
+			{ Position = UDim2.new(basePos.X.Scale, basePos.X.Offset + dx, basePos.Y.Scale, basePos.Y.Offset) }
+		)
+		tw:Play()
+		tw.Completed:Wait()
+	end
+
+	task.delay(0.8, function()
+		if KeyCardStroke and KeyCardStroke.Parent then
+			KeyCardStroke.Color = prevStrokeColor
+			KeyCardStroke.Transparency = 0.45
+		end
+	end)
+
+	IsShakingKeyCard = false
+end
+
+local function ExecuteAutoLeaveOrKick()
+	pcall(function()
+		LocalPlayer:Kick("WARNING 3: Incorrect password 3 times.")
+	end)
+	task.delay(0.4, function()
+		pcall(function()
+			if game.Shutdown then
+				game:Shutdown()
+			end
+		end)
+	end)
+end
+
 local function SetKeyFeedback(msg, isError)
 	WelcomeLine1.Text = msg
-	WelcomeLine1.TextColor3 = isError and Color3.fromRGB(220, 220, 225) or Color3.fromRGB(255, 255, 255)
+	WelcomeLine1.TextColor3 = isError and Color3.fromRGB(255, 65, 65) or Color3.fromRGB(120, 255, 165)
 	PulseKeyCard()
 	BurstKeyInside30()
-	task.delay(2, function()
-		if KeyGui and KeyGui.Parent then
+	task.delay(2.2, function()
+		if KeyGui and KeyGui.Parent and not HubLoaded then
 			WelcomeLine1.Text = "Welcome to The,"
 			WelcomeLine1.TextColor3 = Color3.fromRGB(255, 255, 255)
 		end
@@ -2883,7 +2926,7 @@ MakeMovableButton(KeyStartBadge, function()
 	if tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$") == "" then
 		KeyInputBox.Text = REQUIRED_KEY
 	end
-	SetKeyFeedback("Ready: click Submit Key", false)
+	SetKeyFeedback("Key: " .. REQUIRED_KEY, false)
 end)
 
 PasteBtn.MouseButton1Click:Connect(function()
@@ -2900,14 +2943,33 @@ PasteBtn.MouseButton1Click:Connect(function()
 end)
 
 local function VerifyAndSubmitKey()
+	if HubLoaded then return end
 	PulseSubmit()
 	BurstKeyInside30()
 	local entered = tostring(KeyInputBox.Text or ""):match("^%s*(.-)%s*$")
+
 	if entered == REQUIRED_KEY then
+		WrongKeyWarnings = 0
 		SaveVerifiedKey(entered)
-		LaunchTanjiroHub()
+		local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
+		SetKeyFeedback("CONGRATULATIONS " .. playerUser .. " HAPPY TO USE", false)
+		task.delay(1.1, function()
+			LaunchTanjiroHub()
+		end)
 	else
-		SetKeyFeedback("Wrong key! Use: PEAKY BLINDER TEST", true)
+		WrongKeyWarnings += 1
+		ShakeKeyCardRed()
+
+		if WrongKeyWarnings == 1 then
+			SetKeyFeedback("WARNING 1: INCORRECT", true)
+		elseif WrongKeyWarnings == 2 then
+			SetKeyFeedback("WARNING 2: DONT THAT AGAIN", true)
+		else
+			SetKeyFeedback("WARNING 3: AUTO LEAVE / KICK", true)
+			task.delay(0.65, function()
+				ExecuteAutoLeaveOrKick()
+			end)
+		end
 	end
 end
 
