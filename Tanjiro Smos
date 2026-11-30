@@ -1,4 +1,5 @@
--- [[ TANJIRO SMOS — KEY APPROVAL SYSTEM + OWNER TAB (6767) + WHITE/BLACK GLASS HUB ]]
+-- [[ TANJIRO SMOS — OWNER AUTO-ACCESS (tanjiro_kamado10273) + KEY APPROVAL SYSTEM + OWNER TAB (6767) ]]
+-- Owner Account: "tanjiro_kamado10273" (Instant free access + auto-unlocked OWNER tab)
 -- Script Key: "123123123" (changeable by Owner) | Owner Tab Password: "6767"
 
 local Players = game:GetService("Players")
@@ -22,12 +23,26 @@ local PRIMARY_LOGO_ID = "80714113600942"
 local FALLBACK_LOGO_ID = "80714113600942"
 local BACKGROUND_IMAGE_ID = "134172510606126"
 
--- ==================== SECURITY & RELAY CONFIG ====================
+-- ==================== OWNER & SECURITY CONFIG ====================
 local CurrentScriptKey = "123123123"
 local OWNER_TAB_PASSWORD = "6767"
-local OWNER_USER_IDS = {
-	-- Add your Roblox UserId here (e.g. [123456789] = true) to auto-detect owner if desired
+
+local OWNER_USERNAMES = {
+	["tanjiro_kamado10273"] = true,
 }
+
+local OWNER_USER_IDS = {
+	-- Optional: Add numeric UserId(s) here as backup (e.g. [123456789] = true)
+}
+
+local function IsOwnerAccount(plr)
+	if not plr then return false end
+	if OWNER_USER_IDS[plr.UserId] == true then
+		return true
+	end
+	local uname = tostring(plr.Name or ""):lower()
+	return OWNER_USERNAMES[uname] == true
+end
 
 -- Optional HTTP JSON relay URL for cross-client requests/approvals/kicks:
 -- Expected GET <RELAY_BASE_URL>/state -> JSON:
@@ -799,16 +814,18 @@ local function LaunchTanjiroHub()
 	if HubLoaded then return end
 	HubLoaded = true
 
-	local keyExitTw = TweenService:Create(
-		KeyCard,
-		TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
-		{
-			Position = UDim2.new(KeyCard.Position.X.Scale, KeyCard.Position.X.Offset - 130, KeyCard.Position.Y.Scale, KeyCard.Position.Y.Offset),
-			BackgroundTransparency = 0.9
-		}
-	)
-	keyExitTw:Play()
-	keyExitTw.Completed:Wait()
+	if KeyCard and KeyCard.Parent then
+		local keyExitTw = TweenService:Create(
+			KeyCard,
+			TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
+			{
+				Position = UDim2.new(KeyCard.Position.X.Scale, KeyCard.Position.X.Offset - 130, KeyCard.Position.Y.Scale, KeyCard.Position.Y.Offset),
+				BackgroundTransparency = 0.9
+			}
+		)
+		keyExitTw:Play()
+		keyExitTw.Completed:Wait()
+	end
 	if KeyGui then KeyGui:Destroy() end
 
 	local ESP_Player = false
@@ -1563,12 +1580,13 @@ local function LaunchTanjiroHub()
 			ageLine.ZIndex = 20
 			ageLine.Parent = card
 
+			local isOwner = IsOwnerAccount(LocalPlayer)
 			local premLine = Instance.new("TextLabel")
 			premLine.Size = UDim2.new(1, -100, 0, 18)
 			premLine.Position = UDim2.new(0, 96, 0, 68)
 			premLine.BackgroundTransparency = 1
-			premLine.Text = "Access: Owner Approved"
-			premLine.TextColor3 = Color3.fromRGB(120, 255, 165)
+			premLine.Text = isOwner and "Rank: OWNER (Free Unlimited Access)" or "Rank: Owner Approved Member"
+			premLine.TextColor3 = isOwner and Color3.fromRGB(255, 224, 120) or Color3.fromRGB(120, 255, 165)
 			premLine.Font = Enum.Font.GothamBold
 			premLine.TextSize = 11
 			premLine.TextTruncate = Enum.TextTruncate.AtEnd
@@ -2017,10 +2035,10 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = HUB_TITLE .. " — " .. HUB_VERSION,
-		Content = "Hub: " .. HUB_TITLE .. "\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Owner: tanjiro_kamado10273 (Free Instant Access)\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
-	-- ==================== OWNER TAB (LOCKED BY PASSWORD 6767) ====================
+	-- ==================== OWNER TAB (AUTO-UNLOCKED FOR tanjiro_kamado10273) ====================
 	local OwnerLockContainer = Instance.new("Frame")
 	OwnerLockContainer.Name = "OwnerLockCard"
 	OwnerLockContainer.Size = UDim2.new(1, 0, 0, 134)
@@ -2186,36 +2204,41 @@ local function LaunchTanjiroHub()
 			end)
 		end
 
-		local kickBtn = Instance.new("TextButton")
-		kickBtn.Size = UDim2.new(0, 54, 0, 28)
-		kickBtn.Position = UDim2.new(1, -60, 0.5, -14)
-		kickBtn.BackgroundColor3 = Color3.fromRGB(235, 75, 75)
-		kickBtn.Text = "KICK"
-		kickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		kickBtn.Font = Enum.Font.GothamBold
-		kickBtn.TextSize = 10
-		kickBtn.ZIndex = 21
-		kickBtn.Parent = row
-		Instance.new("UICorner", kickBtn).CornerRadius = UDim.new(0, 7)
+		local isSelfOwner = (tostring(username):lower() == "tanjiro_kamado10273") or (tonumber(userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer))
+		if not isSelfOwner then
+			local kickBtn = Instance.new("TextButton")
+			kickBtn.Size = UDim2.new(0, 54, 0, 28)
+			kickBtn.Position = UDim2.new(1, -60, 0.5, -14)
+			kickBtn.BackgroundColor3 = Color3.fromRGB(235, 75, 75)
+			kickBtn.Text = "KICK"
+			kickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			kickBtn.Font = Enum.Font.GothamBold
+			kickBtn.TextSize = 10
+			kickBtn.ZIndex = 21
+			kickBtn.Parent = row
+			Instance.new("UICorner", kickBtn).CornerRadius = UDim.new(0, 7)
 
-		kickBtn.MouseButton1Click:Connect(function()
-			local idKey = tostring(userId)
-			SharedRelayState.pending[idKey] = nil
-			SharedRelayState.approved[idKey] = nil
-			SharedRelayState.kicked[idKey] = true
-			PushRelayAction("kick", { userId = tonumber(userId), name = username })
-
-			if tonumber(userId) == LocalPlayer.UserId then
-				DestroyAllTanjiroGuis()
-				pcall(function()
-					LocalPlayer:Kick("Kicked from script by Owner.")
-				end)
-				return
-			end
-
-			TanjiroUI:Notify({ Title = "OWNER", Content = "Kicked " .. tostring(username) .. " from script!", Duration = 2.5 })
-			if RefreshOwnerListsCallback then RefreshOwnerListsCallback() end
-		end)
+			kickBtn.MouseButton1Click:Connect(function()
+				local idKey = tostring(userId)
+				SharedRelayState.pending[idKey] = nil
+				SharedRelayState.approved[idKey] = nil
+				SharedRelayState.kicked[idKey] = true
+				PushRelayAction("kick", { userId = tonumber(userId), name = username })
+				TanjiroUI:Notify({ Title = "OWNER", Content = "Kicked " .. tostring(username) .. " from script!", Duration = 2.5 })
+				if RefreshOwnerListsCallback then RefreshOwnerListsCallback() end
+			end)
+		else
+			local ownerBadge = Instance.new("TextLabel")
+			ownerBadge.Size = UDim2.new(0, 56, 0, 26)
+			ownerBadge.Position = UDim2.new(1, -62, 0.5, -13)
+			ownerBadge.BackgroundTransparency = 1
+			ownerBadge.Text = "OWNER"
+			ownerBadge.TextColor3 = Color3.fromRGB(255, 224, 120)
+			ownerBadge.Font = Enum.Font.GothamBold
+			ownerBadge.TextSize = 10
+			ownerBadge.ZIndex = 21
+			ownerBadge.Parent = row
+		end
 
 		return row
 	end
@@ -2386,18 +2409,20 @@ local function LaunchTanjiroHub()
 		RefreshOwnerListsCallback()
 	end
 
-	local function UnlockOwnerPanel()
+	local function UnlockOwnerPanel(silent)
 		OwnerUnlocked = true
 		OwnerLockContainer.Visible = false
 		OwnerDashboardFrame.Visible = true
 		BuildOwnerDashboard()
-		TanjiroUI:Notify({ Title = "OWNER", Content = "Owner panel unlocked!", Duration = 2.5 })
+		if not silent then
+			TanjiroUI:Notify({ Title = "OWNER", Content = "Owner panel unlocked!", Duration = 2.5 })
+		end
 	end
 
 	OwnerUnlockBtn.MouseButton1Click:Connect(function()
 		local typed = tostring(ActualOwnerPassText or ""):match("^%s*(.-)%s*$")
 		if typed == OWNER_TAB_PASSWORD then
-			UnlockOwnerPanel()
+			UnlockOwnerPanel(false)
 		else
 			OwnerLockTitle.Text = "WRONG OWNER PASSWORD!"
 			OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 70, 70)
@@ -2416,7 +2441,7 @@ local function LaunchTanjiroHub()
 			task.wait(3)
 			SyncRelayFromServer()
 			local myIdKey = tostring(LocalPlayer.UserId)
-			if SharedRelayState.kicked[myIdKey] and not OwnerUnlocked then
+			if SharedRelayState.kicked[myIdKey] and not IsOwnerAccount(LocalPlayer) and not OwnerUnlocked then
 				DestroyAllTanjiroGuis()
 				pcall(function()
 					LocalPlayer:Kick("You have been kicked from the script by the Owner.")
@@ -3251,9 +3276,9 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- Auto-unlock Owner tab if UserId is listed in OWNER_USER_IDS
-	if OWNER_USER_IDS[LocalPlayer.UserId] then
-		UnlockOwnerPanel()
+	-- Auto-unlock Owner tab for tanjiro_kamado10273 or if unlocked via 6767
+	if IsOwnerAccount(LocalPlayer) or OwnerUnlocked then
+		UnlockOwnerPanel(true)
 	end
 end
 
@@ -3362,7 +3387,7 @@ local function BeginOwnerApprovalWait()
 	task.spawn(function()
 		while WaitingForOwnerApproval and not HubLoaded and KeyGui and KeyGui.Parent do
 			SyncRelayFromServer()
-			if SharedRelayState.kicked[myIdKey] then
+			if SharedRelayState.kicked[myIdKey] and not IsOwnerAccount(LocalPlayer) then
 				WaitingForOwnerApproval = false
 				ShakeKeyCardRed()
 				SetKeyFeedback("REJECTED / KICKED BY OWNER", true, true)
@@ -3371,7 +3396,7 @@ local function BeginOwnerApprovalWait()
 					pcall(function() LocalPlayer:Kick("Kicked from script by Owner.") end)
 				end)
 				break
-			elseif SharedRelayState.approved[myIdKey] or OWNER_USER_IDS[LocalPlayer.UserId] then
+			elseif SharedRelayState.approved[myIdKey] or IsOwnerAccount(LocalPlayer) then
 				WaitingForOwnerApproval = false
 				local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
 				SetKeyFeedback("CONGRATULATIONS " .. playerUser .. " HAPPY TO USE", false, true)
@@ -3393,19 +3418,14 @@ local function VerifyAndSubmitKey()
 
 	local entered = tostring(ActualKeyText or ""):match("^%s*(.-)%s*$")
 
-	-- Allow Owner password (6767) directly or Owner UserId to bypass wait
-	if entered == OWNER_TAB_PASSWORD or OWNER_USER_IDS[LocalPlayer.UserId] then
+	-- Instant free access for tanjiro_kamado10273 or Owner password (6767)
+	if IsOwnerAccount(LocalPlayer) or entered == OWNER_TAB_PASSWORD then
 		WrongKeyWarnings = 0
-		if entered == OWNER_TAB_PASSWORD then
-			OwnerUnlocked = true
-		end
+		OwnerUnlocked = true
 		local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
-		SetKeyFeedback("CONGRATULATIONS " .. playerUser .. " HAPPY TO USE", false, true)
-		task.delay(0.9, function()
+		SetKeyFeedback("WELCOME OWNER " .. playerUser, false, true)
+		task.delay(0.6, function()
 			LaunchTanjiroHub()
-			if entered == OWNER_TAB_PASSWORD and not OwnerUnlocked then
-				OwnerUnlocked = true
-			end
 		end)
 		return
 	end
@@ -3451,3 +3471,12 @@ KeyCloseBtn.MouseButton1Click:Connect(function()
 		if KeyGui then KeyGui:Destroy() end
 	end)
 end)
+
+-- ==================== AUTO-LOGIN & UNLOCK OWNER TAB FOR tanjiro_kamado10273 ====================
+if IsOwnerAccount(LocalPlayer) then
+	OwnerUnlocked = true
+	SetKeyFeedback("WELCOME OWNER " .. tostring(LocalPlayer.Name), false, true)
+	task.delay(0.45, function()
+		LaunchTanjiroHub()
+	end)
+end
