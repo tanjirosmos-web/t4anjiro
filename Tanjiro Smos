@@ -198,7 +198,6 @@ local function HandleIncomingSignal(rawVal)
 	end
 end
 
--- Scan player attributes in the server (catches players who requested key before or after Owner tab opened)
 local function ScanPlayerScriptAttributes()
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local okAttr, stateJson = pcall(function()
@@ -303,6 +302,11 @@ Players.PlayerAdded:Connect(function(plr)
 		ScanPlayerScriptAttributes()
 		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
 	end)
+	if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+end)
+
+Players.PlayerRemoving:Connect(function()
+	if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
 end)
 
 for _, plr in ipairs(Players:GetPlayers()) do
@@ -2242,7 +2246,7 @@ local function LaunchTanjiroHub()
 		Content = "Owner: tanjiro_kamado10273 (Free Instant Access)\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
-	-- ==================== OWNER TAB (ONLY PLAYERS WHO USED SCRIPT / ENTERED 123123123) ====================
+	-- ==================== OWNER TAB (SEARCH ALL ROBLOX PLAYERS + ACCEPT / KICK) ====================
 	local OwnerLockContainer = Instance.new("Frame")
 	OwnerLockContainer.Name = "OwnerLockCard"
 	OwnerLockContainer.Size = UDim2.new(1, 0, 0, 134)
@@ -2330,13 +2334,71 @@ local function LaunchTanjiroHub()
 	OwnerDashLayout.Padding = UDim.new(0, 8)
 	OwnerDashLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-	local function CreateOwnerPlayerRow(parentList, orderIdx, entry)
+	local OwnerSearchQuery = ""
+	local LookupRobloxUserEntry = nil
+
+	local function LookupRobloxPlayerByQuery(rawQuery)
+		local cleaned = tostring(rawQuery or ""):match("^%s*(.-)%s*$")
+		if cleaned:sub(1, 1) == "@" then
+			cleaned = cleaned:sub(2)
+		end
+		if cleaned == "" then return nil end
+
+		-- 1. Check current server players first (partial match on username or display name)
+		local lowerQ = cleaned:lower()
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if tostring(plr.Name):lower() == lowerQ or tostring(plr.DisplayName):lower() == lowerQ or tostring(plr.UserId) == cleaned then
+				return EnsureRegistryEntry(plr.UserId, plr.Name, plr.DisplayName)
+			end
+		end
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if tostring(plr.Name):lower():find(lowerQ, 1, true) or tostring(plr.DisplayName):lower():find(lowerQ, 1, true) then
+				return EnsureRegistryEntry(plr.UserId, plr.Name, plr.DisplayName)
+			end
+		end
+
+		-- 2. Check existing registry
+		for _, entry in pairs(ScriptPlayersRegistry) do
+			if tostring(entry.name):lower() == lowerQ or tostring(entry.displayName):lower() == lowerQ or tostring(entry.userId) == cleaned then
+				return entry
+			end
+		end
+
+		-- 3. Lookup across ALL Roblox accounts by UserId or Username
+		local numericId = tonumber(cleaned)
+		if numericId and numericId > 0 then
+			local okName, fetchedName = pcall(function()
+				return Players:GetNameFromUserIdAsync(numericId)
+			end)
+			if okName and fetchedName and fetchedName ~= "" then
+				return EnsureRegistryEntry(numericId, fetchedName, fetchedName)
+			end
+			return EnsureRegistryEntry(numericId, "User_" .. tostring(numericId), "User_" .. tostring(numericId))
+		else
+			local okId, fetchedId = pcall(function()
+				return Players:GetUserIdFromNameAsync(cleaned)
+			end)
+			if okId and tonumber(fetchedId) and tonumber(fetchedId) > 0 then
+				local uid = tonumber(fetchedId)
+				local resolvedName = cleaned
+				pcall(function()
+					local n = Players:GetNameFromUserIdAsync(uid)
+					if n and n ~= "" then resolvedName = n end
+				end)
+				return EnsureRegistryEntry(uid, resolvedName, resolvedName)
+			end
+		end
+
+		return nil
+	end
+
+	local function CreateOwnerPlayerRow(parentList, orderIdx, entry, forceAcceptButton)
 		local userId = entry.userId
 		local username = entry.name
 		local displayName = entry.displayName
-		local showAccept = (entry.waitingAccept == true) and (entry.accepted ~= true)
+		local showAccept = forceAcceptButton or ((entry.waitingAccept == true) and (entry.accepted ~= true))
 		local statusText = entry.waitingAccept and "Entered Key — Waiting ACCEPT"
-			or (entry.accepted and "Accepted — Using Script" or "Script User")
+			or (entry.accepted and "Accepted — Using Script" or "Roblox Player")
 
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 62)
@@ -2525,21 +2587,81 @@ local function LaunchTanjiroHub()
 			end
 		end)
 
-		-- 2. Refresh Requests Button (Instant Scan Without Rejoining)
-		local refreshBtn = Instance.new("TextButton")
-		refreshBtn.Size = UDim2.new(1, 0, 0, 34)
-		refreshBtn.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
-		refreshBtn.BackgroundTransparency = 0.12
-		refreshBtn.Text = "🔄 Refresh Key Requests Now"
-		refreshBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
-		refreshBtn.Font = Enum.Font.GothamBold
-		refreshBtn.TextSize = 11
-		refreshBtn.LayoutOrder = 2
-		refreshBtn.ZIndex = 20
-		refreshBtn.Parent = OwnerDashboardFrame
-		Instance.new("UICorner", refreshBtn).CornerRadius = UDim.new(0, 8)
+		-- 2. Search Any Roblox Player (Username / DisplayName / UserId) + ACCEPT / KICK
+		local searchCard = Instance.new("Frame")
+		searchCard.Size = UDim2.new(1, 0, 0, 88)
+		searchCard.BorderSizePixel = 0
+		searchCard.LayoutOrder = 2
+		searchCard.ZIndex = 20
+		searchCard.Parent = OwnerDashboardFrame
+		Instance.new("UICorner", searchCard).CornerRadius = UDim.new(0, 10)
+		ApplyGlassSurface(searchCard, Color3.fromRGB(24, 24, 28), 0.22, Color3.fromRGB(120, 255, 165), 0.45)
 
-		-- 3. Only Players Who Entered 123123123 & Need ACCEPT
+		local searchTitle = Instance.new("TextLabel")
+		searchTitle.Size = UDim2.new(1, -20, 0, 20)
+		searchTitle.Position = UDim2.new(0, 10, 0, 8)
+		searchTitle.BackgroundTransparency = 1
+		searchTitle.Text = "🔍 SEARCH ALL ROBLOX PLAYERS (NAME / ID)"
+		searchTitle.TextColor3 = Color3.fromRGB(120, 255, 165)
+		searchTitle.Font = Enum.Font.GothamBold
+		searchTitle.TextSize = 11
+		searchTitle.TextXAlignment = Enum.TextXAlignment.Left
+		searchTitle.ZIndex = 21
+		searchTitle.Parent = searchCard
+
+		local searchBox = Instance.new("TextBox")
+		searchBox.Size = UDim2.new(0.68, -12, 0, 34)
+		searchBox.Position = UDim2.new(0, 10, 0, 38)
+		searchBox.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+		searchBox.BackgroundTransparency = 0.25
+		searchBox.Text = OwnerSearchQuery
+		searchBox.PlaceholderText = "Search Roblox name or UserId..."
+		searchBox.PlaceholderColor3 = Color3.fromRGB(175, 178, 185)
+		searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+		searchBox.Font = Enum.Font.GothamMedium
+		searchBox.TextSize = 12
+		searchBox.ClearTextOnFocus = false
+		searchBox.ZIndex = 21
+		searchBox.Parent = searchCard
+		Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 7)
+
+		local searchBtn = Instance.new("TextButton")
+		searchBtn.Size = UDim2.new(0.32, -12, 0, 34)
+		searchBtn.Position = UDim2.new(0.68, 2, 0, 38)
+		searchBtn.BackgroundColor3 = Color3.fromRGB(120, 255, 165)
+		searchBtn.BackgroundTransparency = 0.12
+		searchBtn.Text = "Search"
+		searchBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
+		searchBtn.Font = Enum.Font.GothamBold
+		searchBtn.TextSize = 11
+		searchBtn.ZIndex = 21
+		searchBtn.Parent = searchCard
+		Instance.new("UICorner", searchBtn).CornerRadius = UDim.new(0, 7)
+
+		local searchResultsTitle = Instance.new("TextLabel")
+		searchResultsTitle.Size = UDim2.new(1, 0, 0, 20)
+		searchResultsTitle.BackgroundTransparency = 1
+		searchResultsTitle.Text = "★ SEARCH RESULTS (ACCEPT / KICK) ★"
+		searchResultsTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+		searchResultsTitle.Font = Enum.Font.GothamBold
+		searchResultsTitle.TextSize = 11
+		searchResultsTitle.TextXAlignment = Enum.TextXAlignment.Left
+		searchResultsTitle.LayoutOrder = 3
+		searchResultsTitle.ZIndex = 20
+		searchResultsTitle.Parent = OwnerDashboardFrame
+
+		local searchResultsContainer = Instance.new("Frame")
+		searchResultsContainer.Size = UDim2.new(1, 0, 0, 10)
+		searchResultsContainer.AutomaticSize = Enum.AutomaticSize.Y
+		searchResultsContainer.BackgroundTransparency = 1
+		searchResultsContainer.LayoutOrder = 4
+		searchResultsContainer.ZIndex = 20
+		searchResultsContainer.Parent = OwnerDashboardFrame
+		local sLayout = Instance.new("UIListLayout", searchResultsContainer)
+		sLayout.Padding = UDim.new(0, 6)
+		sLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+		-- 3. Key Requests + Accepted Users
 		local reqTitle = Instance.new("TextLabel")
 		reqTitle.Size = UDim2.new(1, 0, 0, 20)
 		reqTitle.BackgroundTransparency = 1
@@ -2548,7 +2670,7 @@ local function LaunchTanjiroHub()
 		reqTitle.Font = Enum.Font.GothamBold
 		reqTitle.TextSize = 11
 		reqTitle.TextXAlignment = Enum.TextXAlignment.Left
-		reqTitle.LayoutOrder = 3
+		reqTitle.LayoutOrder = 5
 		reqTitle.ZIndex = 20
 		reqTitle.Parent = OwnerDashboardFrame
 
@@ -2556,14 +2678,13 @@ local function LaunchTanjiroHub()
 		pendingContainer.Size = UDim2.new(1, 0, 0, 10)
 		pendingContainer.AutomaticSize = Enum.AutomaticSize.Y
 		pendingContainer.BackgroundTransparency = 1
-		pendingContainer.LayoutOrder = 4
+		pendingContainer.LayoutOrder = 6
 		pendingContainer.ZIndex = 20
 		pendingContainer.Parent = OwnerDashboardFrame
 		local pLayout = Instance.new("UIListLayout", pendingContainer)
 		pLayout.Padding = UDim.new(0, 6)
 		pLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-		-- 4. Only Players Accepted / Using Your Script
 		local activeTitle = Instance.new("TextLabel")
 		activeTitle.Size = UDim2.new(1, 0, 0, 20)
 		activeTitle.BackgroundTransparency = 1
@@ -2572,7 +2693,7 @@ local function LaunchTanjiroHub()
 		activeTitle.Font = Enum.Font.GothamBold
 		activeTitle.TextSize = 11
 		activeTitle.TextXAlignment = Enum.TextXAlignment.Left
-		activeTitle.LayoutOrder = 5
+		activeTitle.LayoutOrder = 7
 		activeTitle.ZIndex = 20
 		activeTitle.Parent = OwnerDashboardFrame
 
@@ -2580,7 +2701,7 @@ local function LaunchTanjiroHub()
 		activeContainer.Size = UDim2.new(1, 0, 0, 10)
 		activeContainer.AutomaticSize = Enum.AutomaticSize.Y
 		activeContainer.BackgroundTransparency = 1
-		activeContainer.LayoutOrder = 6
+		activeContainer.LayoutOrder = 8
 		activeContainer.ZIndex = 20
 		activeContainer.Parent = OwnerDashboardFrame
 		local aLayout = Instance.new("UIListLayout", activeContainer)
@@ -2598,11 +2719,59 @@ local function LaunchTanjiroHub()
 				HandleIncomingSignal(lastSig)
 			end
 
+			for _, c in ipairs(searchResultsContainer:GetChildren()) do
+				if not c:IsA("UIListLayout") then c:Destroy() end
+			end
 			for _, c in ipairs(pendingContainer:GetChildren()) do
 				if not c:IsA("UIListLayout") then c:Destroy() end
 			end
 			for _, c in ipairs(activeContainer:GetChildren()) do
 				if not c:IsA("UIListLayout") then c:Destroy() end
+			end
+
+			local qTrim = tostring(OwnerSearchQuery or ""):match("^%s*(.-)%s*$")
+			if qTrim:sub(1, 1) == "@" then qTrim = qTrim:sub(2) end
+			local qLower = qTrim:lower()
+
+			local matches = {}
+			local seenIds = {}
+
+			for _, plr in ipairs(Players:GetPlayers()) do
+				local uName = tostring(plr.Name or "")
+				local dName = tostring(plr.DisplayName or uName)
+				local uIdStr = tostring(plr.UserId or "")
+				if qLower == "" or uName:lower():find(qLower, 1, true) or dName:lower():find(qLower, 1, true) or uIdStr:find(qLower, 1, true) then
+					local e = EnsureRegistryEntry(plr.UserId, uName, dName)
+					table.insert(matches, e)
+					seenIds[tostring(plr.UserId)] = true
+				end
+			end
+
+			if LookupRobloxUserEntry and not seenIds[tostring(LookupRobloxUserEntry.userId)] then
+				local lName = tostring(LookupRobloxUserEntry.name or "")
+				local lDisp = tostring(LookupRobloxUserEntry.displayName or lName)
+				local lId = tostring(LookupRobloxUserEntry.userId or "")
+				if qLower == "" or lName:lower():find(qLower, 1, true) or lDisp:lower():find(qLower, 1, true) or lId:find(qLower, 1, true) then
+					table.insert(matches, LookupRobloxUserEntry)
+					seenIds[lId] = true
+				end
+			end
+
+			if #matches == 0 then
+				local emptySearch = Instance.new("TextLabel")
+				emptySearch.Size = UDim2.new(1, 0, 0, 26)
+				emptySearch.BackgroundTransparency = 1
+				emptySearch.Text = (qTrim == "") and "No players found." or ("No player found for \"" .. qTrim .. "\". Tap Search for full Roblox lookup.")
+				emptySearch.TextColor3 = Color3.fromRGB(175, 178, 185)
+				emptySearch.Font = Enum.Font.Gotham
+				emptySearch.TextSize = 10
+				emptySearch.TextWrapped = true
+				emptySearch.ZIndex = 21
+				emptySearch.Parent = searchResultsContainer
+			else
+				for idx, mEntry in ipairs(matches) do
+					CreateOwnerPlayerRow(searchResultsContainer, idx, mEntry, true)
+				end
 			end
 
 			local pCount = 0
@@ -2612,10 +2781,10 @@ local function LaunchTanjiroHub()
 				if entry and not entry.kicked then
 					if entry.waitingAccept and not entry.accepted then
 						pCount += 1
-						CreateOwnerPlayerRow(pendingContainer, pCount, entry)
+						CreateOwnerPlayerRow(pendingContainer, pCount, entry, false)
 					elseif entry.accepted then
 						aCount += 1
-						CreateOwnerPlayerRow(activeContainer, aCount, entry)
+						CreateOwnerPlayerRow(activeContainer, aCount, entry, false)
 					end
 				end
 			end
@@ -2645,10 +2814,35 @@ local function LaunchTanjiroHub()
 			end
 		end
 
-		refreshBtn.MouseButton1Click:Connect(function()
-			SyncRelayFromServer()
+		local function TriggerPlayerSearch()
+			OwnerSearchQuery = tostring(searchBox.Text or "")
+			local trimmed = OwnerSearchQuery:match("^%s*(.-)%s*$")
+			if trimmed and trimmed ~= "" then
+				task.spawn(function()
+					local found = LookupRobloxPlayerByQuery(trimmed)
+					if found then
+						LookupRobloxUserEntry = found
+					end
+					if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+				end)
+			else
+				LookupRobloxUserEntry = nil
+				if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+			end
+		end
+
+		searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+			OwnerSearchQuery = tostring(searchBox.Text or "")
 			if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
-			TanjiroUI:Notify({ Title = "OWNER", Content = "Refreshed key requests!", Duration = 1.8 })
+		end)
+
+		searchBtn.MouseButton1Click:Connect(function()
+			TriggerPlayerSearch()
+			TanjiroUI:Notify({ Title = "OWNER", Content = "Searching Roblox players...", Duration = 1.8 })
+		end)
+
+		searchBox.FocusLost:Connect(function()
+			TriggerPlayerSearch()
 		end)
 
 		RefreshOwnerListsCallback()
@@ -3530,7 +3724,6 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- Auto-unlock Owner tab for tanjiro_kamado10273 or if unlocked via 6767
 	if IsOwnerAccount(LocalPlayer) or OwnerUnlocked then
 		UnlockOwnerPanel(true)
 	end
