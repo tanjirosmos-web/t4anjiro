@@ -1,4 +1,4 @@
--- [[ COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS TANJIRO HUB FOR DELTA ]]
+-- [[ TANJIRO SMOS — COMPLETE PEAKY BLINDER KEY SYSTEM + WHITE/BLACK GLASS HUB FOR DELTA ]]
 -- Key: "VIP" | Theme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars
 
 local Players = game:GetService("Players")
@@ -14,9 +14,12 @@ local HttpService = game:GetService("HttpService")
 local VirtualUser = nil
 pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
+local HUB_TITLE = "TANJIRO SMOS"
+local HUB_VERSION = "PEAKY BLINDER 1.25.7"
+local HUB_SUBTITLE = "tanjiro smos  •  White & Black Glass"
+
 local PRIMARY_LOGO_ID = "80714113600942"
 local FALLBACK_LOGO_ID = "80714113600942"
-
 local BACKGROUND_IMAGE_ID = "134172510606126"
 
 local function NormalizeAssetId(rawId)
@@ -30,7 +33,7 @@ end
 
 local function ApplyLogoImage(parent, size, position, zIndex)
 	local img = Instance.new("ImageLabel")
-	img.Name = "TanjiroCrestLogo"
+	img.Name = "TanjiroSmosCrestLogo"
 	img.Size = size or UDim2.new(0, 42, 0, 42)
 	img.Position = position or UDim2.new(0, 10, 0.5, -21)
 	img.BackgroundTransparency = 1
@@ -43,7 +46,7 @@ local function ApplyLogoImage(parent, size, position, zIndex)
 	Instance.new("UICorner", img).CornerRadius = UDim.new(0, 8)
 
 	task.delay(2.5, function()
-		if img and img.Parent and (img.IsLoaded == false or img.ImageContent.Uri == "") then
+		if img and img.Parent and (img.IsLoaded == false or img.Image == "") then
 			local fb = NormalizeAssetId(FALLBACK_LOGO_ID)
 			if fb ~= "" and img.Image ~= fb then
 				img.Image = fb
@@ -348,7 +351,7 @@ end
 local GuiParent = GetSafeGuiParent()
 
 pcall(function()
-	for _, guiName in ipairs({"PeakyBlinderKeyGui", "TanjiroPanelGui", "TanjiroFPSGui", "TanjiroFullScreenStars30", "TanjiroDashHudGui"}) do
+	for _, guiName in ipairs({"PeakyBlinderKeyGui", "TanjiroSmosPanelGui", "TanjiroSmosFPSGui", "TanjiroSmosDashHudGui"}) do
 		local existing = GuiParent:FindFirstChild(guiName)
 		if existing then existing:Destroy() end
 	end
@@ -357,7 +360,7 @@ pcall(function()
 end)
 
 local REQUIRED_KEY = "VIP"
-local KEY_SAVE_FILE = "peaky_blinder_saved_key.txt"
+local KEY_SAVE_FILE = "tanjiro_smos_saved_key.txt"
 
 local function ReadSavedKey()
 	if isfile and readfile then
@@ -576,7 +579,7 @@ do
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			dragInput = input
 		end
-	end
+	end)
 
 	UserInputService.InputChanged:Connect(function(input)
 		if input == dragInput and dragging then
@@ -589,10 +592,10 @@ end
 local KeyStartBadge, PulseKeyStart = CreateCrestLogoButton(KeyCard, "KeyCrestLogoBtn", UDim2.new(0, 36, 0, 36), UDim2.new(0, 16, 0, 8), 24)
 
 local KeySystemTitle = Instance.new("TextLabel")
-KeySystemTitle.Size = UDim2.new(0, 180, 0, 24)
+KeySystemTitle.Size = UDim2.new(0, 220, 0, 24)
 KeySystemTitle.Position = UDim2.new(0, 60, 0, 14)
 KeySystemTitle.BackgroundTransparency = 1
-KeySystemTitle.Text = "KEY SYSTEM"
+KeySystemTitle.Text = HUB_TITLE .. " KEY SYSTEM"
 KeySystemTitle.TextColor3 = Color3.fromRGB(240, 242, 246)
 KeySystemTitle.Font = Enum.Font.GothamBold
 KeySystemTitle.TextSize = 13
@@ -701,7 +704,7 @@ local PulseSubmit = AddSmallStarAndLightEffect(SubmitKeyBtn, {
 	Golden = true
 })
 
--- ==================== TANJIRO HUB ====================
+-- ==================== TANJIRO SMOS HUB ====================
 local HubLoaded = false
 
 local function LaunchTanjiroHub()
@@ -767,14 +770,14 @@ local function LaunchTanjiroHub()
 	local RegisteredInputs = {}
 
 	local PanelGui = Instance.new("ScreenGui")
-	PanelGui.Name = "TanjiroPanelGui"
+	PanelGui.Name = "TanjiroSmosPanelGui"
 	PanelGui.ResetOnSpawn = false
 	PanelGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	PanelGui.IgnoreGuiInset = true
 	PanelGui.Parent = GuiParent
 
 	local NotifyHolder = Instance.new("Frame")
-	NotifyHolder.Name = "TanjiroNotifyHolder"
+	NotifyHolder.Name = "TanjiroSmosNotifyHolder"
 	NotifyHolder.Size = UDim2.new(0, 260, 1, -20)
 	NotifyHolder.Position = UDim2.new(1, -272, 0, 10)
 	NotifyHolder.BackgroundTransparency = 1
@@ -810,7 +813,7 @@ local function LaunchTanjiroHub()
 	local TanjiroUI = {}
 
 	function TanjiroUI:Notify(opts)
-		local title = (opts and opts.Title) or "TANJIRO"
+		local title = (opts and opts.Title) or HUB_TITLE
 		local content = (opts and opts.Content) or ""
 		local duration = (opts and opts.Duration) or 3
 
@@ -864,7 +867,7 @@ local function LaunchTanjiroHub()
 
 	-- ==================== UNDER-SCREEN KNIFE DASH COOLDOWN HUD ====================
 	local DashHudGui = Instance.new("ScreenGui")
-	DashHudGui.Name = "TanjiroDashHudGui"
+	DashHudGui.Name = "TanjiroSmosDashHudGui"
 	DashHudGui.ResetOnSpawn = false
 	DashHudGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	DashHudGui.IgnoreGuiInset = true
@@ -921,7 +924,7 @@ local function LaunchTanjiroHub()
 
 	local StartBtn, PulseStart = CreateCrestLogoButton(
 		PanelGui,
-		"PeakyBlinderCrestBtn",
+		"TanjiroSmosCrestBtn",
 		UDim2.new(0, 54, 0, 54),
 		UDim2.new(0.025, 0, 0.31, 0),
 		40
@@ -1041,20 +1044,20 @@ local function LaunchTanjiroHub()
 	)
 
 	local TitleLabel = Instance.new("TextLabel")
-	TitleLabel.Size = UDim2.new(0, 96, 0, 20)
+	TitleLabel.Size = UDim2.new(0, 140, 0, 20)
 	TitleLabel.Position = UDim2.new(0, 60, 0, 8)
 	TitleLabel.BackgroundTransparency = 1
-	TitleLabel.Text = "TANJIRO"
+	TitleLabel.Text = HUB_TITLE
 	TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	TitleLabel.Font = Enum.Font.GothamBold
-	TitleLabel.TextSize = 15
+	TitleLabel.TextSize = 14
 	TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	TitleLabel.ZIndex = 17
 	TitleLabel.Parent = HeaderBar
 
 	local VersionBadge = Instance.new("Frame")
 	VersionBadge.Size = UDim2.new(0, 136, 0, 18)
-	VersionBadge.Position = UDim2.new(0, 132, 0, 9)
+	VersionBadge.Position = UDim2.new(0, 188, 0, 9)
 	VersionBadge.BorderSizePixel = 0
 	VersionBadge.ZIndex = 17
 	VersionBadge.Parent = HeaderBar
@@ -1064,7 +1067,7 @@ local function LaunchTanjiroHub()
 	local VersionText = Instance.new("TextLabel")
 	VersionText.Size = UDim2.new(1, 0, 1, 0)
 	VersionText.BackgroundTransparency = 1
-	VersionText.Text = "PEAKY BLINDER 1.25.7"
+	VersionText.Text = HUB_VERSION
 	VersionText.TextColor3 = Color3.fromRGB(255, 255, 255)
 	VersionText.Font = Enum.Font.GothamBold
 	VersionText.TextSize = 9
@@ -1072,10 +1075,10 @@ local function LaunchTanjiroHub()
 	VersionText.Parent = VersionBadge
 
 	local SubTitleLabel = Instance.new("TextLabel")
-	SubTitleLabel.Size = UDim2.new(0, 230, 0, 15)
+	SubTitleLabel.Size = UDim2.new(0, 250, 0, 15)
 	SubTitleLabel.Position = UDim2.new(0, 60, 0, 29)
 	SubTitleLabel.BackgroundTransparency = 1
-	SubTitleLabel.Text = "made by tanjiro  •  White & Black Glass"
+	SubTitleLabel.Text = HUB_SUBTITLE
 	SubTitleLabel.TextColor3 = Color3.fromRGB(210, 213, 219)
 	SubTitleLabel.Font = Enum.Font.GothamMedium
 	SubTitleLabel.TextSize = 10
@@ -1920,8 +1923,8 @@ local function LaunchTanjiroHub()
 
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
-		Title = "PEAKY BLINDER 1.25.7 — made by tanjiro",
-		Content = "Made by: TANJIRO\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Title = HUB_TITLE .. " — " .. HUB_VERSION,
+		Content = "Hub: " .. HUB_TITLE .. "\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	local function GetCurrentHRP()
@@ -2244,7 +2247,7 @@ local function LaunchTanjiroHub()
 	})
 
 	local FPSGui = Instance.new("ScreenGui")
-	FPSGui.Name = "TanjiroFPSGui"
+	FPSGui.Name = "TanjiroSmosFPSGui"
 	FPSGui.ResetOnSpawn = false
 	FPSGui.Parent = GuiParent
 
@@ -2548,7 +2551,7 @@ local function LaunchTanjiroHub()
 	end
 
 	local function GetConfigFilePath(cfgName)
-		return "tanjiro_peaky_cfg_" .. SanitizeConfigName(cfgName) .. ".json"
+		return "tanjiro_smos_cfg_" .. SanitizeConfigName(cfgName) .. ".json"
 	end
 
 	local function SerializeVec3(v)
@@ -2565,7 +2568,7 @@ local function LaunchTanjiroHub()
 
 	local function BuildCurrentConfigSnapshot()
 		return {
-			version = "PEAKY BLINDER 1.25.7",
+			version = HUB_VERSION,
 			toggles = {
 				ESP_Player = ESP_Player,
 				ZenithRedESP = ZenithRedESP,
