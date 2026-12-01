@@ -1,6 +1,7 @@
--- [[ TANJIRO SMOS — OWNER AUTO-ACCESS (tanjiro_kamado10273) + KEY APPROVAL SYSTEM + OWNER TAB (6767) ]]
--- Owner Account: "tanjiro_kamado10273" (Instant free access + auto-unlocked OWNER tab)
--- Script Key: "123123123" (changeable by Owner) | Owner Tab Password: "6767"
+-- [[ TANJIRO SMOS — OWNER #8 + PHOTO LOCK (OWNER ONLY) + BROTHER MEMBER (peterforyou) ]]
+-- Owner #8: "tanjiro_kamado10273" (Owner Only: Photo Lock + Owner Panel)
+-- Member (Brother): "peterforyou" (Normal Member — enters key & joins when Owner clicks ACCEPT)
+-- Script Key: "123123123" | Owner Tab Password: "6767"
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -24,7 +25,11 @@ local PRIMARY_LOGO_ID = "80714113600942"
 local FALLBACK_LOGO_ID = "80714113600942"
 local BACKGROUND_IMAGE_ID = "134172510606126"
 
--- ==================== OWNER & SECURITY CONFIG ====================
+-- ==================== OWNER #8, PHOTO LOCK & MEMBER CONFIG ====================
+local OWNER_NUMBER = 8
+local PHOTO_LOCK_ENABLED = true
+local PHOTO_LOCK_ASSET_ID = "134172510606126"
+
 local CurrentScriptKey = "123123123"
 local OWNER_TAB_PASSWORD = "6767"
 
@@ -34,6 +39,11 @@ local OWNER_USERNAMES = {
 
 local OWNER_USER_IDS = {
 	-- Optional: Add numeric UserId(s) here as backup (e.g. [123456789] = true)
+}
+
+-- Regular Member list (no owner perks, uses normal key + Owner ACCEPT)
+local MEMBER_USERNAMES = {
+	["peterforyou"] = true,
 }
 
 local OwnerUnlocked = false
@@ -48,6 +58,16 @@ local function IsOwnerAccount(plr)
 	end
 	local uname = tostring(plr.Name or ""):lower()
 	return OWNER_USERNAMES[uname] == true
+end
+
+local function IsRegisteredMember(plrOrName)
+	if type(plrOrName) == "string" then
+		return MEMBER_USERNAMES[plrOrName:lower()] == true
+	end
+	if plrOrName and plrOrName.Name then
+		return MEMBER_USERNAMES[tostring(plrOrName.Name):lower()] == true
+	end
+	return false
 end
 
 -- Optional HTTP JSON relay URL for cross-server / cross-device requests/approvals/kicks:
@@ -80,13 +100,19 @@ local function EnsureRegistryEntry(userId, name, displayName)
 		if name and name ~= "" then entry.name = tostring(name) end
 		if displayName and displayName ~= "" then entry.displayName = tostring(displayName) end
 	end
-	if tostring(entry.name):lower() == "tanjiro_kamado10273" or (tonumber(entry.userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer)) then
+
+	local lowerName = tostring(entry.name or ""):lower()
+	if lowerName == "tanjiro_kamado10273" or (tonumber(entry.userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer)) then
 		entry.kicked = false
 		entry.waitingAccept = false
 		entry.accepted = true
 	end
+
 	return entry
 end
+
+-- Pre-register brother as a Member in the list so he is easy to see & accept
+EnsureRegistryEntry(0, "peterforyou", "peterforyou")
 
 local function HttpRequestCompat(req)
 	if not RELAY_BASE_URL or RELAY_BASE_URL == "" then
@@ -146,7 +172,8 @@ local function SyncRelayFromServer()
 				for idKey, isK in pairs(decoded.kicked) do
 					if isK then
 						local e = EnsureRegistryEntry(idKey)
-						if tostring(e.name):lower() ~= "tanjiro_kamado10273" and tonumber(e.userId) ~= LocalPlayer.UserId then
+						local lName = tostring(e.name or ""):lower()
+						if lName ~= "tanjiro_kamado10273" and tonumber(e.userId) ~= LocalPlayer.UserId then
 							e.waitingAccept = false
 							e.accepted = false
 							e.kicked = true
@@ -175,25 +202,36 @@ local function ProcessDecodedSignalData(data)
 	if tId <= 0 and data.userId then
 		tId = tonumber(data.userId) or 0
 	end
+	local tName = tostring(data.name or "")
 
-	if act == "request_key" and tId > 0 then
-		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
+	if act == "request_key" and (tId > 0 or tName ~= "") then
+		local e = EnsureRegistryEntry(tId, tName, data.displayName)
 		if not e.accepted and not e.kicked then
 			e.waitingAccept = true
 		end
 		QueueOwnerRefresh()
-	elseif act == "approve" and tId > 0 then
-		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
+	elseif act == "approve" and (tId > 0 or tName ~= "") then
+		local e = EnsureRegistryEntry(tId, tName, data.displayName)
 		e.waitingAccept = false
 		e.accepted = true
 		e.kicked = false
+		if tName ~= "" then
+			for _, reg in pairs(ScriptPlayersRegistry) do
+				if tostring(reg.name or ""):lower() == tName:lower() then
+					reg.waitingAccept = false
+					reg.accepted = true
+					reg.kicked = false
+				end
+			end
+		end
 		QueueOwnerRefresh()
 	elseif act == "kick" and tId > 0 then
 		if tId == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer) then
 			return
 		end
-		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
-		if tostring(e.name):lower() == "tanjiro_kamado10273" then
+		local e = EnsureRegistryEntry(tId, tName, data.displayName)
+		local lName = tostring(e.name or ""):lower()
+		if lName == "tanjiro_kamado10273" then
 			return
 		end
 		e.waitingAccept = false
@@ -232,7 +270,8 @@ local function ScanPlayerScriptAttributes()
 			if okDec and type(st) == "table" then
 				local uid = tonumber(st.userId) or plr.UserId
 				local e = EnsureRegistryEntry(uid, st.name or plr.Name, st.displayName or plr.DisplayName)
-				if st.kicked == true and tostring(e.name):lower() ~= "tanjiro_kamado10273" and tonumber(e.userId) ~= LocalPlayer.UserId then
+				local lName = tostring(e.name or ""):lower()
+				if st.kicked == true and lName ~= "tanjiro_kamado10273" and tonumber(e.userId) ~= LocalPlayer.UserId then
 					e.waitingAccept = false
 					e.accepted = false
 					e.kicked = true
@@ -1077,27 +1116,6 @@ local function LaunchTanjiroHub()
 	local DashCooldownRemaining = 0
 	local LastDashTriggerTick = -10
 
-	local AutoEquipRod = false
-	local AutoCastFish = false
-	local AutoClickReel = false
-	local ClickAllOnSellName = false
-	local SellNameClickDelay = 0.35
-	local BuyRodDurabilityThreshold = 0
-	local AutoBuyRodWalkEnabled = false
-	local AutoRodSlot1Enabled = false
-	local MarketStandDelaySeconds = 20
-	local SellScrollDurationSeconds = 3.5
-	local MarketCloseDelaySeconds = 20
-	local AutoCloseMarketEnabled = true
-	local MaxInventorySlots = 20
-	local AutoReturnToFish = true
-	local AutoSellWalkEnabled = false
-	local FisherStepBusy = false
-
-	local MarketWalkPosition = nil
-	local FisherShopPosition = nil
-	local FishSpotPosition = nil
-
 	local SelectedConfigName = "default"
 	local MemoryConfigStore = {}
 	local RegisteredToggles = {}
@@ -1816,11 +1834,13 @@ local function LaunchTanjiroHub()
 			ageLine.Parent = card
 
 			local isOwner = IsOwnerAccount(LocalPlayer)
+			local isMember = IsRegisteredMember(LocalPlayer)
 			local premLine = Instance.new("TextLabel")
 			premLine.Size = UDim2.new(1, -100, 0, 18)
 			premLine.Position = UDim2.new(0, 96, 0, 68)
 			premLine.BackgroundTransparency = 1
-			premLine.Text = isOwner and "Rank: OWNER (Free Unlimited Access)" or "Rank: Owner Approved Member"
+			premLine.Text = isOwner and ("Rank: OWNER #" .. tostring(OWNER_NUMBER) .. " (Free Unlimited Access)")
+				or (isMember and "Rank: Member (Brother)" or "Rank: Member")
 			premLine.TextColor3 = isOwner and Color3.fromRGB(255, 224, 120) or Color3.fromRGB(120, 255, 165)
 			premLine.Font = Enum.Font.GothamBold
 			premLine.TextSize = 11
@@ -2259,8 +2279,6 @@ local function LaunchTanjiroHub()
 
 	local HomeTab = TanjiroUI:CreateTab("HOME", "★")
 	local OwnerTab = TanjiroUI:CreateTab("OWNER", "👑")
-	local FisherTab = TanjiroUI:CreateTab("Fisher", "❖")
-	local SetPosTab = TanjiroUI:CreateTab("Set Pos", "◎")
 	local EspTab = TanjiroUI:CreateTab("Esp", "◐")
 	local AimbotTab = TanjiroUI:CreateTab("AIMBOT", "★")
 	local SpeedJumpTab = TanjiroUI:CreateTab("boost speed&jump", "⚡")
@@ -2270,10 +2288,10 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = HUB_TITLE .. " — " .. HUB_VERSION,
-		Content = "Owner: tanjiro_kamado10273 (Free Instant Access)\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Owner #" .. tostring(OWNER_NUMBER) .. ": tanjiro_kamado10273 | Member: peterforyou\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
-	-- ==================== OWNER TAB (CRASH-SAFE SEARCH + ACCEPT / KICK) ====================
+	-- ==================== OWNER TAB (OWNER #8 + PHOTO LOCK + SEARCH + ACCEPT / KICK) ====================
 	local OwnerLockContainer = Instance.new("Frame")
 	OwnerLockContainer.Name = "OwnerLockCard"
 	OwnerLockContainer.Size = UDim2.new(1, 0, 0, 134)
@@ -2288,7 +2306,7 @@ local function LaunchTanjiroHub()
 	OwnerLockTitle.Size = UDim2.new(1, -20, 0, 22)
 	OwnerLockTitle.Position = UDim2.new(0, 10, 0, 10)
 	OwnerLockTitle.BackgroundTransparency = 1
-	OwnerLockTitle.Text = "OWNER ACCESS ONLY — ENTER OWNER PASSWORD"
+	OwnerLockTitle.Text = "OWNER #" .. tostring(OWNER_NUMBER) .. " ONLY — ENTER OWNER PASSWORD"
 	OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 224, 120)
 	OwnerLockTitle.Font = Enum.Font.GothamBold
 	OwnerLockTitle.TextSize = 11
@@ -2339,7 +2357,7 @@ local function LaunchTanjiroHub()
 	OwnerUnlockBtn.Position = UDim2.new(0, 10, 0, 84)
 	OwnerUnlockBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	OwnerUnlockBtn.BackgroundTransparency = 0.14
-	OwnerUnlockBtn.Text = "Unlock Owner Panel"
+	OwnerUnlockBtn.Text = "Unlock Owner #" .. tostring(OWNER_NUMBER) .. " Panel"
 	OwnerUnlockBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
 	OwnerUnlockBtn.Font = Enum.Font.GothamBold
 	OwnerUnlockBtn.TextSize = 12
@@ -2421,11 +2439,14 @@ local function LaunchTanjiroHub()
 		local userId = tonumber(entry.userId) or 0
 		local username = tostring(entry.name or "Player")
 		local displayName = tostring(entry.displayName or username)
-		local isSelfOwner = (username:lower() == "tanjiro_kamado10273") or (userId == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer))
+		local lowerU = username:lower()
+		local isSelfOwner = (lowerU == "tanjiro_kamado10273") or (userId == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer))
+		local isMember = MEMBER_USERNAMES[lowerU] == true
 		local showAccept = (not isSelfOwner) and (forceAcceptButton or ((entry.waitingAccept == true) and (entry.accepted ~= true)))
-		local statusText = isSelfOwner and "OWNER (Always Accepted)"
-			or (entry.waitingAccept and "Entered Key — Waiting ACCEPT"
-			or (entry.accepted and "Accepted — Using Script" or "Roblox Player"))
+		local statusText = isSelfOwner and ("OWNER #" .. tostring(OWNER_NUMBER) .. " (Always Accepted)")
+			or (entry.waitingAccept and (isMember and "Member (Brother) — Waiting ACCEPT" or "Entered Key — Waiting ACCEPT")
+			or (entry.accepted and (isMember and "Member (Brother) — Accepted" or "Accepted — Using Script")
+			or (isMember and "Member (Brother)" or "Roblox Player")))
 
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 62)
@@ -2514,7 +2535,7 @@ local function LaunchTanjiroHub()
 				QueueOwnerRefresh()
 				task.delay(0.15, function()
 					pcall(function()
-						TanjiroUI:Notify({ Title = "OWNER", Content = "Accepted " .. username .. " (" .. tostring(userId) .. ")", Duration = 2.5 })
+						TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Accepted Member " .. username .. "!", Duration = 2.5 })
 					end)
 				end)
 			end)
@@ -2546,16 +2567,16 @@ local function LaunchTanjiroHub()
 				QueueOwnerRefresh()
 				task.delay(0.15, function()
 					pcall(function()
-						TanjiroUI:Notify({ Title = "OWNER", Content = "Kicked " .. username .. " from script!", Duration = 2.5 })
+						TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Kicked " .. username .. " from script!", Duration = 2.5 })
 					end)
 				end)
 			end)
 		else
 			local ownerBadge = Instance.new("TextLabel")
-			ownerBadge.Size = UDim2.new(0, 56, 0, 26)
-			ownerBadge.Position = UDim2.new(1, -62, 0.5, -13)
+			ownerBadge.Size = UDim2.new(0, 58, 0, 26)
+			ownerBadge.Position = UDim2.new(1, -64, 0.5, -13)
 			ownerBadge.BackgroundTransparency = 1
-			ownerBadge.Text = "OWNER"
+			ownerBadge.Text = "OWNER #8"
 			ownerBadge.TextColor3 = Color3.fromRGB(255, 224, 120)
 			ownerBadge.Font = Enum.Font.GothamBold
 			ownerBadge.TextSize = 10
@@ -2578,6 +2599,75 @@ local function LaunchTanjiroHub()
 				child:Destroy()
 			end
 		end
+
+		-- 0. Owner #8 Photo Lock Card (Owner Only)
+		local photoLockCard = Instance.new("Frame")
+		photoLockCard.Size = UDim2.new(1, 0, 0, 96)
+		photoLockCard.BorderSizePixel = 0
+		photoLockCard.LayoutOrder = 0
+		photoLockCard.ZIndex = 20
+		photoLockCard.Parent = OwnerDashboardFrame
+		Instance.new("UICorner", photoLockCard).CornerRadius = UDim.new(0, 10)
+		ApplyGlassSurface(photoLockCard, Color3.fromRGB(24, 24, 28), 0.22, Color3.fromRGB(255, 224, 120), 0.45)
+
+		local lockThumb = Instance.new("ImageLabel")
+		lockThumb.Size = UDim2.new(0, 56, 0, 56)
+		lockThumb.Position = UDim2.new(0, 10, 0.5, -28)
+		lockThumb.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+		lockThumb.Image = NormalizeAssetId(PHOTO_LOCK_ASSET_ID)
+		lockThumb.ScaleType = Enum.ScaleType.Crop
+		lockThumb.ZIndex = 21
+		lockThumb.Parent = photoLockCard
+		Instance.new("UICorner", lockThumb).CornerRadius = UDim.new(0, 8)
+
+		local lockHeader = Instance.new("TextLabel")
+		lockHeader.Size = UDim2.new(1, -172, 0, 20)
+		lockHeader.Position = UDim2.new(0, 74, 0, 12)
+		lockHeader.BackgroundTransparency = 1
+		lockHeader.Text = "🔒 OWNER #" .. tostring(OWNER_NUMBER) .. " PHOTO LOCK"
+		lockHeader.TextColor3 = Color3.fromRGB(255, 224, 120)
+		lockHeader.Font = Enum.Font.GothamBold
+		lockHeader.TextSize = 11
+		lockHeader.TextXAlignment = Enum.TextXAlignment.Left
+		lockHeader.ZIndex = 21
+		lockHeader.Parent = photoLockCard
+
+		local lockSub = Instance.new("TextLabel")
+		lockSub.Size = UDim2.new(1, -172, 0, 34)
+		lockSub.Position = UDim2.new(0, 74, 0, 32)
+		lockSub.BackgroundTransparency = 1
+		lockSub.Text = "Owner #8 only • Member: peterforyou\nPhoto Lock: " .. (PHOTO_LOCK_ENABLED and "ACTIVE (Protected)" or "OFF")
+		lockSub.TextColor3 = Color3.fromRGB(210, 213, 219)
+		lockSub.Font = Enum.Font.Gotham
+		lockSub.TextSize = 10
+		lockSub.TextWrapped = true
+		lockSub.TextXAlignment = Enum.TextXAlignment.Left
+		lockSub.ZIndex = 21
+		lockSub.Parent = photoLockCard
+
+		local togglePhotoLockBtn = Instance.new("TextButton")
+		togglePhotoLockBtn.Size = UDim2.new(0, 86, 0, 32)
+		togglePhotoLockBtn.Position = UDim2.new(1, -96, 0.5, -16)
+		togglePhotoLockBtn.BackgroundColor3 = PHOTO_LOCK_ENABLED and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(235, 75, 75)
+		togglePhotoLockBtn.Text = PHOTO_LOCK_ENABLED and "LOCKED: ON" or "LOCKED: OFF"
+		togglePhotoLockBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
+		togglePhotoLockBtn.Font = Enum.Font.GothamBold
+		togglePhotoLockBtn.TextSize = 10
+		togglePhotoLockBtn.ZIndex = 21
+		togglePhotoLockBtn.Parent = photoLockCard
+		Instance.new("UICorner", togglePhotoLockBtn).CornerRadius = UDim.new(0, 7)
+
+		togglePhotoLockBtn.MouseButton1Click:Connect(function()
+			if not IsOwnerAccount(LocalPlayer) then
+				TanjiroUI:Notify({ Title = "PHOTO LOCK", Content = "Only Owner #" .. tostring(OWNER_NUMBER) .. " can change Photo Lock!", Duration = 2.5 })
+				return
+			end
+			PHOTO_LOCK_ENABLED = not PHOTO_LOCK_ENABLED
+			togglePhotoLockBtn.Text = PHOTO_LOCK_ENABLED and "LOCKED: ON" or "LOCKED: OFF"
+			togglePhotoLockBtn.BackgroundColor3 = PHOTO_LOCK_ENABLED and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(235, 75, 75)
+			lockSub.Text = "Owner #8 only • Member: peterforyou\nPhoto Lock: " .. (PHOTO_LOCK_ENABLED and "ACTIVE (Protected)" or "OFF")
+			TanjiroUI:Notify({ Title = "PHOTO LOCK", Content = "Photo Lock " .. (PHOTO_LOCK_ENABLED and "ENABLED" or "DISABLED"), Duration = 2.0 })
+		end)
 
 		-- 1. Change Script Password Card
 		local passCard = Instance.new("Frame")
@@ -2637,7 +2727,7 @@ local function LaunchTanjiroHub()
 				pcall(function()
 					PushRelayAction("set_key", { scriptKey = CurrentScriptKey })
 				end)
-				TanjiroUI:Notify({ Title = "OWNER", Content = "Script password updated!", Duration = 2.5 })
+				TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Script password updated!", Duration = 2.5 })
 			end
 		end)
 
@@ -2669,7 +2759,7 @@ local function LaunchTanjiroHub()
 		searchBox.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
 		searchBox.BackgroundTransparency = 0.25
 		searchBox.Text = OwnerSearchQuery
-		searchBox.PlaceholderText = "Search Roblox name or UserId..."
+		searchBox.PlaceholderText = "Search peterforyou or any name..."
 		searchBox.PlaceholderColor3 = Color3.fromRGB(175, 178, 185)
 		searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 		searchBox.Font = Enum.Font.GothamMedium
@@ -2695,7 +2785,7 @@ local function LaunchTanjiroHub()
 		local searchResultsTitle = Instance.new("TextLabel")
 		searchResultsTitle.Size = UDim2.new(1, 0, 0, 20)
 		searchResultsTitle.BackgroundTransparency = 1
-		searchResultsTitle.Text = "★ SEARCH RESULTS (ACCEPT / KICK) ★"
+		searchResultsTitle.Text = "★ MEMBERS & SEARCH RESULTS (ACCEPT / KICK) ★"
 		searchResultsTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 		searchResultsTitle.Font = Enum.Font.GothamBold
 		searchResultsTitle.TextSize = 11
@@ -2802,6 +2892,21 @@ local function LaunchTanjiroHub()
 				end
 			end
 
+			-- Always keep member peterforyou listed so you can ACCEPT him anytime
+			local peterInServer = false
+			for _, m in ipairs(matches) do
+				if tostring(m.name or ""):lower() == "peterforyou" then
+					peterInServer = true
+					break
+				end
+			end
+			if not peterInServer then
+				local peterEntry = EnsureRegistryEntry(0, "peterforyou", "peterforyou")
+				if qLower == "" or "peterforyou":find(qLower, 1, true) then
+					table.insert(matches, peterEntry)
+				end
+			end
+
 			if LookupRobloxUserEntry and not seenIds[tostring(LookupRobloxUserEntry.userId)] then
 				local lName = tostring(LookupRobloxUserEntry.name or "")
 				local lDisp = tostring(LookupRobloxUserEntry.displayName or lName)
@@ -2816,7 +2921,7 @@ local function LaunchTanjiroHub()
 				local emptySearch = Instance.new("TextLabel")
 				emptySearch.Size = UDim2.new(1, 0, 0, 26)
 				emptySearch.BackgroundTransparency = 1
-				emptySearch.Text = (qTrim == "") and "No players found." or ("No player found for \"" .. qTrim .. "\". Tap Search for full Roblox lookup.")
+				emptySearch.Text = "No player found for \"" .. qTrim .. "\". Tap Search for full Roblox lookup."
 				emptySearch.TextColor3 = Color3.fromRGB(175, 178, 185)
 				emptySearch.Font = Enum.Font.Gotham
 				emptySearch.TextSize = 10
@@ -2833,7 +2938,7 @@ local function LaunchTanjiroHub()
 			local aCount = 0
 
 			for _, entry in pairs(ScriptPlayersRegistry) do
-				if entry and not entry.kicked then
+				if entry and not entry.kicked and (tonumber(entry.userId) or 0) > 0 then
 					if entry.waitingAccept and not entry.accepted then
 						pCount += 1
 						CreateOwnerPlayerRow(pendingContainer, pCount, entry, false)
@@ -2893,7 +2998,7 @@ local function LaunchTanjiroHub()
 
 		searchBtn.MouseButton1Click:Connect(function()
 			TriggerPlayerSearch()
-			TanjiroUI:Notify({ Title = "OWNER", Content = "Searching Roblox players...", Duration = 1.8 })
+			TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Searching Roblox players...", Duration = 1.8 })
 		end)
 
 		searchBox.FocusLost:Connect(function()
@@ -2916,7 +3021,7 @@ local function LaunchTanjiroHub()
 		OwnerDashboardFrame.Visible = true
 		BuildOwnerDashboard()
 		if not silent then
-			TanjiroUI:Notify({ Title = "OWNER", Content = "Owner panel unlocked!", Duration = 2.5 })
+			TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Owner #" .. tostring(OWNER_NUMBER) .. " panel unlocked!", Duration = 2.5 })
 		end
 	end
 
@@ -2929,14 +3034,14 @@ local function LaunchTanjiroHub()
 			OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 70, 70)
 			task.delay(1.8, function()
 				if not OwnerUnlocked and OwnerLockTitle and OwnerLockTitle.Parent then
-					OwnerLockTitle.Text = "OWNER ACCESS ONLY — ENTER OWNER PASSWORD"
+					OwnerLockTitle.Text = "OWNER #" .. tostring(OWNER_NUMBER) .. " ONLY — ENTER OWNER PASSWORD"
 					OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 224, 120)
 				end
 			end)
 		end
 	end)
 
-	-- Safe background poll (never kicks Owner; never rebuilds mid-click)
+	-- Background sync for kicks / owner list updates
 	task.spawn(function()
 		while PanelGui and PanelGui.Parent do
 			task.wait(1.5)
@@ -2960,286 +3065,11 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- ==================== FISHER / SET POS / ESP / AIMBOT / SPEED / SHIELD / CONFIG ====================
+	-- ==================== ESP / AIMBOT / SPEED / SHIELD / CONFIG ====================
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
 		return char and char:FindFirstChild("HumanoidRootPart")
 	end
-
-	local function WalkToPosition(targetPos)
-		local hrp = GetCurrentHRP()
-		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if not hrp or not hum or typeof(targetPos) ~= "Vector3" then return false end
-		hum:MoveTo(targetPos)
-		local deadline = os.clock() + 10
-		while os.clock() < deadline do
-			hrp = GetCurrentHRP()
-			if not hrp or (hrp.Position - targetPos).Magnitude <= 4 then
-				break
-			end
-			hum:MoveTo(targetPos)
-			task.wait(0.35)
-		end
-		return true
-	end
-
-	local function IsRodTool(tool)
-		if not tool or not tool:IsA("Tool") then return false end
-		local n = tool.Name:lower()
-		return n:find("rod") or n:find("fish") or n:find("pole")
-	end
-
-	local function EquipRodOneByOne()
-		local char = LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if not hum then return false end
-		local held = char:FindFirstChildOfClass("Tool")
-		if IsRodTool(held) then return true end
-		local backpack = LocalPlayer:FindFirstChild("Backpack")
-		if backpack then
-			for _, item in ipairs(backpack:GetChildren()) do
-				if IsRodTool(item) then
-					pcall(function() hum:EquipTool(item) end)
-					task.wait(0.25)
-					return true
-				end
-			end
-		end
-		return false
-	end
-
-	local function ClickFirstMatchingButton(keywords, excludeKeywords)
-		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
-		if not pGui then return false end
-		for _, desc in ipairs(pGui:GetDescendants()) do
-			if desc:IsA("GuiButton") and desc.Visible then
-				local txt = tostring(desc.Text or ""):upper()
-				local nm = tostring(desc.Name or ""):upper()
-				local excluded = false
-				if excludeKeywords then
-					for _, ex in ipairs(excludeKeywords) do
-						if txt:find(ex, 1, true) or nm:find(ex, 1, true) then
-							excluded = true
-							break
-						end
-					end
-				end
-				if not excluded then
-					for _, kw in ipairs(keywords) do
-						if txt:find(kw, 1, true) or nm:find(kw, 1, true) then
-							if firesignal then
-								pcall(function() firesignal(desc.MouseButton1Click) end)
-								pcall(function() firesignal(desc.Activated) end)
-								return true
-							end
-						end
-					end
-				end
-			end
-		end
-		return false
-	end
-
-	local function ClickSellOneByOne() return ClickFirstMatchingButton({"SELL"}, {"CLOSE", "EXIT"}) end
-	local function OpenMarketAction() return ClickFirstMatchingButton({"MARKET"}, {"CLOSE", "EXIT"}) end
-	local function CloseMarketAction() return ClickFirstMatchingButton({"CLOSE", "EXIT", "X", "×"}, {"OPEN"}) end
-	local function BuyRodAction() return ClickFirstMatchingButton({"BUY ROD", "BUYROD", "ROD"}, {"CLOSE"}) end
-
-	FisherTab:CreateSection("Auto Farm Fish (One-by-One)")
-	FisherTab:CreateToggle({
-		Name = "Auto Equip / Hold Rod",
-		Desc = "Equip fishing rod one by one without spam",
-		CurrentValue = false,
-		ConfigKey = "AutoEquipRod",
-		Callback = function(v)
-			AutoEquipRod = v
-			if v and not FisherStepBusy then
-				task.spawn(function()
-					FisherStepBusy = true
-					pcall(EquipRodOneByOne)
-					FisherStepBusy = false
-				end)
-			end
-		end
-	})
-	FisherTab:CreateToggle({
-		Name = "Auto Cast (No Cancel)",
-		Desc = "Cast line one fish cycle at a time",
-		CurrentValue = false,
-		ConfigKey = "AutoCastFish",
-		Callback = function(v) AutoCastFish = v end
-	})
-	FisherTab:CreateToggle({
-		Name = "Auto Click Reel",
-		Desc = "Reel fish one by one cleanly",
-		CurrentValue = false,
-		ConfigKey = "AutoClickReel",
-		Callback = function(v) AutoClickReel = v end
-	})
-	FisherTab:CreateSection("Click All on SELL Name (One-by-One)")
-	FisherTab:CreateToggle({
-		Name = "Click All on SELL Name",
-		Desc = "Click one SELL button per interval",
-		CurrentValue = false,
-		ConfigKey = "ClickAllOnSellName",
-		Callback = function(v) ClickAllOnSellName = v end
-	})
-	FisherTab:CreateSlider({
-		Name = "SELL Name Click Speed (Sec)",
-		Range = {0.15, 2.0},
-		Increment = 0.05,
-		Suffix = " sec",
-		CurrentValue = 0.35,
-		ConfigKey = "SellNameClickDelay",
-		Callback = function(v) SellNameClickDelay = math.max(0.15, v) end
-	})
-	FisherTab:CreateSection("Auto Buy Rod (When Rod Broke / No Rod)")
-	FisherTab:CreateSlider({
-		Name = "Buy Rod When Durability <=",
-		Range = {0, 24},
-		Increment = 1,
-		Suffix = " / 25",
-		CurrentValue = 0,
-		ConfigKey = "BuyRodDurabilityThreshold",
-		Callback = function(v) BuyRodDurabilityThreshold = v end
-	})
-	FisherTab:CreateToggle({
-		Name = "Auto Buy Rod When No Rod / Broke",
-		Desc = "Walk to rod shop & buy one rod when missing",
-		CurrentValue = false,
-		ConfigKey = "AutoBuyRodWalkEnabled",
-		Callback = function(v) AutoBuyRodWalkEnabled = v end
-	})
-	FisherTab:CreateToggle({
-		Name = "Auto Rod Slot 1",
-		Desc = "Keep rod equipped in slot 1",
-		CurrentValue = false,
-		ConfigKey = "AutoRodSlot1Enabled",
-		Callback = function(v)
-			AutoRodSlot1Enabled = v
-			if v and not FisherStepBusy then
-				task.spawn(function()
-					FisherStepBusy = true
-					pcall(EquipRodOneByOne)
-					FisherStepBusy = false
-				end)
-			end
-		end
-	})
-	FisherTab:CreateSection("Market Auto Walk & Auto Close")
-	FisherTab:CreateSlider({
-		Name = "Delay Sell Fish (Sec)",
-		Range = {0, 60},
-		Increment = 1,
-		Suffix = " sec",
-		CurrentValue = 20,
-		ConfigKey = "MarketStandDelaySeconds",
-		Callback = function(v) MarketStandDelaySeconds = v end
-	})
-	FisherTab:CreateSlider({
-		Name = "Scroll Down / Up Time (Sec)",
-		Range = {1, 15},
-		Increment = 0.5,
-		Suffix = " sec",
-		CurrentValue = 3.5,
-		ConfigKey = "SellScrollDurationSeconds",
-		Callback = function(v) SellScrollDurationSeconds = v end
-	})
-	FisherTab:CreateSlider({
-		Name = "Close Market Delay (Sec)",
-		Range = {0, 60},
-		Increment = 1,
-		Suffix = " sec",
-		CurrentValue = 20,
-		ConfigKey = "MarketCloseDelaySeconds",
-		Callback = function(v) MarketCloseDelaySeconds = v end
-	})
-	FisherTab:CreateToggle({
-		Name = "Auto Close Market UI (20s Delay)",
-		Desc = "Close market UI after delay",
-		CurrentValue = true,
-		ConfigKey = "AutoCloseMarketEnabled",
-		Callback = function(v) AutoCloseMarketEnabled = v end
-	})
-	FisherTab:CreateSlider({
-		Name = "Max Inventory Slots",
-		Range = {1, 60},
-		Increment = 1,
-		Suffix = " Slots",
-		CurrentValue = 20,
-		ConfigKey = "MaxInventorySlots",
-		Callback = function(v) MaxInventorySlots = v end
-	})
-	FisherTab:CreateToggle({
-		Name = "Return to Fishing Spot After Walk",
-		Desc = "Walk back to saved fishing spot",
-		CurrentValue = true,
-		ConfigKey = "AutoReturnToFish",
-		Callback = function(v) AutoReturnToFish = v end
-	})
-	FisherTab:CreateToggle({
-		Name = "Auto Sell on Full Inventory (Auto Walk)",
-		Desc = "Walk to market when inventory reaches max slots",
-		CurrentValue = false,
-		ConfigKey = "AutoSellWalkEnabled",
-		Callback = function(v) AutoSellWalkEnabled = v end
-	})
-	FisherTab:CreateButton({
-		Name = "Open Market Now",
-		Desc = "Open market UI & schedule close timer",
-		Callback = function()
-			OpenMarketAction()
-			if AutoCloseMarketEnabled then
-				task.delay(MarketCloseDelaySeconds, CloseMarketAction)
-			end
-		end
-	})
-	FisherTab:CreateButton({
-		Name = "Buy Rod Now (Only If No Rod / Broke)",
-		Desc = "Walk to rod shop if set & buy rod once",
-		Callback = function()
-			if FisherStepBusy then return end
-			FisherStepBusy = true
-			if FisherShopPosition then WalkToPosition(FisherShopPosition) end
-			BuyRodAction()
-			if AutoReturnToFish and FishSpotPosition then WalkToPosition(FishSpotPosition) end
-			FisherStepBusy = false
-		end
-	})
-
-	SetPosTab:CreateButton({
-		Name = "Set Market Pos (Current)",
-		Desc = "Save market position",
-		Callback = function()
-			local hrp = GetCurrentHRP()
-			if hrp then
-				MarketWalkPosition = hrp.Position
-				TanjiroUI:Notify({Title = "Set Pos", Content = "Saved Market position!", Duration = 2.5})
-			end
-		end
-	})
-	SetPosTab:CreateButton({
-		Name = "Set Farm Fish Pos (Current)",
-		Desc = "Save fishing position",
-		Callback = function()
-			local hrp = GetCurrentHRP()
-			if hrp then
-				FishSpotPosition = hrp.Position
-				TanjiroUI:Notify({Title = "Set Pos", Content = "Saved Fish Farm position!", Duration = 2.5})
-			end
-		end
-	})
-	SetPosTab:CreateButton({
-		Name = "Set Buy Rod Shop Pos (Current)",
-		Desc = "Save rod shop position",
-		Callback = function()
-			local hrp = GetCurrentHRP()
-			if hrp then
-				FisherShopPosition = hrp.Position
-				TanjiroUI:Notify({Title = "Set Pos", Content = "Saved Buy Rod Shop position!", Duration = 2.5})
-			end
-		end
-	})
 
 	local FPSGui = Instance.new("ScreenGui")
 	FPSGui.Name = "TanjiroSmosFPSGui"
@@ -3502,13 +3332,6 @@ local function LaunchTanjiroHub()
 		return cleaned
 	end
 	local function GetConfigFilePath(cfgName) return "tanjiro_smos_cfg_" .. SanitizeConfigName(cfgName) .. ".json" end
-	local function SerializeVec3(v) return (typeof(v) == "Vector3") and {x = v.X, y = v.Y, z = v.Z} or nil end
-	local function DeserializeVec3(tbl)
-		if type(tbl) == "table" and tonumber(tbl.x) and tonumber(tbl.y) and tonumber(tbl.z) then
-			return Vector3.new(tonumber(tbl.x), tonumber(tbl.y), tonumber(tbl.z))
-		end
-		return nil
-	end
 
 	local function BuildCurrentConfigSnapshot()
 		return {
@@ -3524,31 +3347,11 @@ local function LaunchTanjiroHub()
 				NoclipEnabled = NoclipEnabled,
 				ShiftLockEnabled = ShiftLockEnabled,
 				AntiServerShieldEnabled = AntiServerShieldEnabled,
-				AutoEquipRod = AutoEquipRod,
-				AutoCastFish = AutoCastFish,
-				AutoClickReel = AutoClickReel,
-				ClickAllOnSellName = ClickAllOnSellName,
-				AutoBuyRodWalkEnabled = AutoBuyRodWalkEnabled,
-				AutoRodSlot1Enabled = AutoRodSlot1Enabled,
-				AutoCloseMarketEnabled = AutoCloseMarketEnabled,
-				AutoReturnToFish = AutoReturnToFish,
-				AutoSellWalkEnabled = AutoSellWalkEnabled,
 			},
 			sliders = {
 				HitboxSize = HitboxSize,
 				NormalSpeed = NormalSpeed,
 				NormalJump = NormalJump,
-				SellNameClickDelay = SellNameClickDelay,
-				BuyRodDurabilityThreshold = BuyRodDurabilityThreshold,
-				MarketStandDelaySeconds = MarketStandDelaySeconds,
-				SellScrollDurationSeconds = SellScrollDurationSeconds,
-				MarketCloseDelaySeconds = MarketCloseDelaySeconds,
-				MaxInventorySlots = MaxInventorySlots,
-			},
-			positions = {
-				MarketWalkPosition = SerializeVec3(MarketWalkPosition),
-				FishSpotPosition = SerializeVec3(FishSpotPosition),
-				FisherShopPosition = SerializeVec3(FisherShopPosition),
 			}
 		}
 	end
@@ -3584,11 +3387,6 @@ local function LaunchTanjiroHub()
 			end
 		end
 		if type(data) ~= "table" then return false, safeName end
-		if type(data.positions) == "table" then
-			MarketWalkPosition = DeserializeVec3(data.positions.MarketWalkPosition) or MarketWalkPosition
-			FishSpotPosition = DeserializeVec3(data.positions.FishSpotPosition) or FishSpotPosition
-			FisherShopPosition = DeserializeVec3(data.positions.FisherShopPosition) or FisherShopPosition
-		end
 		if type(data.sliders) == "table" then
 			for k, v in pairs(data.sliders) do
 				if RegisteredSliders[k] and RegisteredSliders[k].Set then RegisteredSliders[k]:Set(tonumber(v)) end
@@ -3612,7 +3410,7 @@ local function LaunchTanjiroHub()
 	})
 	ConfigTab:CreateButton({
 		Name = "Save Config",
-		Desc = "Save toggles, sliders & positions",
+		Desc = "Save toggles & sliders",
 		Callback = function()
 			local saved = SaveConfigByName(ConfigNameInputApi and ConfigNameInputApi.Box.Text or SelectedConfigName)
 			if ConfigNameInputApi then ConfigNameInputApi.Box.Text = saved end
@@ -3636,58 +3434,6 @@ local function LaunchTanjiroHub()
 		Desc = "Slide left <-- back to floating Logo",
 		Callback = function() AnimateGuiState(false) end
 	})
-
-	task.spawn(function()
-		while true do
-			local delaySec = math.max(0.15, tonumber(SellNameClickDelay) or 0.35)
-			task.wait(delaySec)
-			if ClickAllOnSellName and not FisherStepBusy then ClickSellOneByOne() end
-		end
-	end)
-
-	task.spawn(function()
-		while true do
-			task.wait(1.1)
-			if FisherStepBusy then continue end
-			if AutoEquipRod or AutoRodSlot1Enabled or AutoCastFish or AutoClickReel then
-				FisherStepBusy = true
-				pcall(function()
-					local hasRod = EquipRodOneByOne()
-					if not hasRod and AutoBuyRodWalkEnabled then
-						if FisherShopPosition then WalkToPosition(FisherShopPosition) end
-						BuyRodAction()
-						task.wait(0.5)
-						if AutoReturnToFish and FishSpotPosition then WalkToPosition(FishSpotPosition) end
-						hasRod = EquipRodOneByOne()
-					end
-					if hasRod and AutoCastFish then
-						local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
-						if IsRodTool(tool) then
-							pcall(function() tool:Activate() end)
-							task.wait(0.6)
-						end
-					end
-					if AutoClickReel then ClickFirstMatchingButton({"REEL"}, {"CANCEL"}) end
-					if AutoSellWalkEnabled and MarketWalkPosition then
-						local backpack = LocalPlayer:FindFirstChild("Backpack")
-						local toolCount = backpack and #backpack:GetChildren() or 0
-						if toolCount >= (tonumber(MaxInventorySlots) or 20) then
-							WalkToPosition(MarketWalkPosition)
-							OpenMarketAction()
-							task.wait(math.clamp(tonumber(MarketStandDelaySeconds) or 2, 0.5, 10))
-							ClickSellOneByOne()
-							if AutoCloseMarketEnabled then
-								task.wait(math.min(tonumber(MarketCloseDelaySeconds) or 2, 5))
-								CloseMarketAction()
-							end
-							if AutoReturnToFish and FishSpotPosition then WalkToPosition(FishSpotPosition) end
-						end
-					end
-				end)
-				FisherStepBusy = false
-			end
-		end
-	end)
 
 	task.spawn(function()
 		while true do
@@ -3884,7 +3630,7 @@ local function BeginOwnerApprovalWait()
 		displayName = LocalPlayer.DisplayName
 	})
 
-	SetKeyFeedback("PASSWORD OK — WAITING OWNER ACCEPT...", false, true)
+	SetKeyFeedback("PASSWORD OK — WAITING OWNER #" .. tostring(OWNER_NUMBER) .. " ACCEPT...", false, true)
 
 	task.spawn(function()
 		local rebroadcastTimer = 0
@@ -3914,6 +3660,7 @@ local function BeginOwnerApprovalWait()
 				if curEntry then
 					curEntry.waitingAccept = false
 					curEntry.accepted = true
+					curEntry.kicked = false
 				end
 				WriteLocalPlayerScriptAttribute(false, true, false)
 				local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
@@ -3942,9 +3689,10 @@ local function VerifyAndSubmitKey()
 		local me = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
 		me.waitingAccept = false
 		me.accepted = true
+		me.kicked = false
 		WriteLocalPlayerScriptAttribute(false, true, false)
 		local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
-		SetKeyFeedback("WELCOME OWNER " .. playerUser, false, true)
+		SetKeyFeedback("WELCOME OWNER #" .. tostring(OWNER_NUMBER) .. " " .. playerUser, false, true)
 		task.delay(0.45, function()
 			LaunchTanjiroHub()
 		end)
@@ -3993,14 +3741,15 @@ KeyCloseBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- ==================== AUTO-LOGIN & UNLOCK OWNER TAB FOR tanjiro_kamado10273 ====================
+-- ==================== AUTO-LOGIN ONLY FOR OWNER #8 (tanjiro_kamado10273) ====================
 if IsOwnerAccount(LocalPlayer) then
 	OwnerUnlocked = true
 	local me = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
 	me.waitingAccept = false
 	me.accepted = true
+	me.kicked = false
 	WriteLocalPlayerScriptAttribute(false, true, false)
-	SetKeyFeedback("WELCOME OWNER " .. tostring(LocalPlayer.Name), false, true)
+	SetKeyFeedback("WELCOME OWNER #" .. tostring(OWNER_NUMBER) .. " " .. tostring(LocalPlayer.Name), false, true)
 	task.delay(0.45, function()
 		LaunchTanjiroHub()
 	end)
