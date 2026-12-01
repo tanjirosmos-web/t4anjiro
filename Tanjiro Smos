@@ -1,5 +1,5 @@
--- [[ TANJIRO SMOS — FIXED HUB (FISH FARM REMOVED) ]]
--- Script Key: "123123123" | Owner Tab Password: "6767"
+-- [[ TANJIRO SMOS — STARS + FISH FARM + OWNER REQUEST/ACCEPT ]]
+-- Script Key: "123123123" | Owner Password: "6767"
 -- Owner #8: "tanjiro_kamado10273" | Member: "peterforyou"
 
 local Players = game:GetService("Players")
@@ -18,14 +18,12 @@ pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
 local HUB_TITLE = "TANJIRO SMOS"
 local HUB_VERSION = "PEAKY BLINDER 1.26.0"
-local HUB_SUBTITLE = "tanjiro smos  •  White & Black Glass"
+local HUB_SUBTITLE = "tanjiro smos  •  Glass & Stars"
 
 local PRIMARY_LOGO_ID = "rbxassetid://80714113600942"
 local BACKGROUND_IMAGE_ID = "rbxassetid://134172510606126"
 
 local OWNER_NUMBER = 8
-local PHOTO_LOCK_ENABLED = true
-local PHOTO_LOCK_ASSET_ID = "rbxassetid://134172510606126"
 local CurrentScriptKey = "123123123"
 local OWNER_TAB_PASSWORD = "6767"
 
@@ -39,6 +37,9 @@ local MEMBER_USERNAMES = {
 
 local OwnerUnlocked = false
 local HubLoaded = false
+local NeedsOwnerRefresh = false
+local RefreshOwnerLists = nil
+local ScriptPlayersRegistry = {}
 
 local function IsOwnerAccount(plr)
 	if not plr then return false end
@@ -46,9 +47,105 @@ local function IsOwnerAccount(plr)
 	return OWNER_USERNAMES[tostring(plr.Name or ""):lower()] == true
 end
 
-local function IsRegisteredMember(plrOrName)
-	local n = type(plrOrName) == "string" and plrOrName or (plrOrName and plrOrName.Name) or ""
-	return MEMBER_USERNAMES[tostring(n):lower()] == true
+local function EnsureEntry(userId, name, displayName)
+	local k = tostring(userId)
+	local e = ScriptPlayersRegistry[k]
+	if not e then
+		e = {
+			userId = tonumber(userId) or 0,
+			name = tostring(name or "Player"),
+			displayName = tostring(displayName or name or "Player"),
+			waitingAccept = false,
+			accepted = false,
+			kicked = false
+		}
+		ScriptPlayersRegistry[k] = e
+	else
+		if name and name ~= "" then e.name = tostring(name) end
+		if displayName and displayName ~= "" then e.displayName = tostring(displayName) end
+	end
+	if tostring(e.name):lower() == "tanjiro_kamado10273" or (tonumber(e.userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer)) then
+		e.accepted = true
+		e.waitingAccept = false
+		e.kicked = false
+	end
+	return e
+end
+
+EnsureEntry(0, "peterforyou", "peterforyou")
+
+local Bus = ReplicatedStorage:FindFirstChild("TanjiroSmosBus")
+if not Bus then
+	Bus = Instance.new("StringValue")
+	Bus.Name = "TanjiroSmosBus"
+	Bus.Value = ""
+	pcall(function() Bus.Parent = ReplicatedStorage end)
+end
+
+local function ApplySignalData(data)
+	if type(data) ~= "table" then return end
+	local act = tostring(data.action or "")
+	local tid = tonumber(data.targetId) or 0
+	local tname = tostring(data.name or "")
+
+	if act == "request_key" and (tid > 0 or tname ~= "") then
+		local e = EnsureEntry(tid, tname, data.displayName)
+		if not e.accepted and not e.kicked then e.waitingAccept = true end
+		NeedsOwnerRefresh = true
+	elseif act == "approve" and (tid > 0 or tname ~= "") then
+		local e = EnsureEntry(tid, tname, data.displayName)
+		e.waitingAccept = false
+		e.accepted = true
+		e.kicked = false
+		if tname ~= "" then
+			for _, reg in pairs(ScriptPlayersRegistry) do
+				if tostring(reg.name):lower() == tname:lower() then
+					reg.waitingAccept = false
+					reg.accepted = true
+					reg.kicked = false
+				end
+			end
+		end
+		NeedsOwnerRefresh = true
+	elseif act == "kick" and tid > 0 then
+		if tid == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer) then return end
+		local e = EnsureEntry(tid, tname, data.displayName)
+		if tostring(e.name):lower() == "tanjiro_kamado10273" then return end
+		e.waitingAccept = false
+		e.accepted = false
+		e.kicked = true
+		if tid == LocalPlayer.UserId and not IsOwnerAccount(LocalPlayer) then
+			pcall(function() LocalPlayer:Kick("Removed by Owner.") end)
+		end
+		NeedsOwnerRefresh = true
+	elseif act == "set_key" and type(data.scriptKey) == "string" and data.scriptKey ~= "" then
+		CurrentScriptKey = data.scriptKey
+		NeedsOwnerRefresh = true
+	end
+end
+
+local function SendSignal(actionName, targetId, name, displayName)
+	local payload = {
+		nonce = tostring(math.random(100000, 999999)) .. "_" .. tostring(os.clock()),
+		action = actionName,
+		targetId = tonumber(targetId) or 0,
+		name = tostring(name or ""),
+		displayName = tostring(displayName or ""),
+		scriptKey = CurrentScriptKey
+	}
+	local ok, enc = pcall(function() return HttpService:JSONEncode(payload) end)
+	if ok and enc and Bus and Bus.Parent then
+		pcall(function() Bus.Value = enc end)
+	end
+	ApplySignalData(payload)
+end
+
+if Bus then
+	Bus:GetPropertyChangedSignal("Value"):Connect(function()
+		if Bus.Value == "" then return end
+		local ok, dec = pcall(function() return HttpService:JSONDecode(Bus.Value) end)
+		if ok and type(dec) == "table" then ApplySignalData(dec) end
+	end)
 end
 
 local function GetGuiParent()
@@ -56,57 +153,99 @@ local function GetGuiParent()
 		local ok, res = pcall(gethui)
 		if ok and res then return res end
 	end
-	local okCore = pcall(function() return CoreGui:FindFirstChildOfClass("ScreenGui") or true end)
-	if okCore then
-		local testOk = pcall(function()
-			local f = Instance.new("Folder")
-			f.Parent = CoreGui
-			f:Destroy()
-		end)
-		if testOk then return CoreGui end
-	end
+	local okCore = pcall(function()
+		local f = Instance.new("Folder")
+		f.Parent = CoreGui
+		f:Destroy()
+	end)
+	if okCore then return CoreGui end
 	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
 local GuiParent = GetGuiParent()
 
-local function ClearOldGuis()
-	for _, name in ipairs({
-		"PeakyBlinderKeyGui",
-		"TanjiroSmosPanelGui",
-		"TanjiroSmosFPSGui",
-		"TanjiroSmosDashHudGui"
-	}) do
-		local old = GuiParent:FindFirstChild(name)
-		if old then pcall(function() old:Destroy() end) end
+for _, n in ipairs({ "TanjiroKeyGui", "TanjiroHubGui", "TanjiroFpsGui" }) do
+	local old = GuiParent:FindFirstChild(n)
+	if old then pcall(function() old:Destroy() end) end
+end
+
+local function ApplyGlass(obj, bgCol, alpha, strokeCol)
+	obj.BackgroundColor3 = bgCol or Color3.fromRGB(20, 20, 24)
+	obj.BackgroundTransparency = alpha or 0.22
+	local st = obj:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke", obj)
+	st.Color = strokeCol or Color3.fromRGB(255, 255, 255)
+	st.Transparency = 0.45
+	st.Thickness = 1.15
+end
+
+local function AddStars(parent, count)
+	parent.ClipsDescendants = true
+	local holder = Instance.new("Frame")
+	holder.Name = "StarsLayer"
+	holder.Size = UDim2.new(1, 0, 1, 0)
+	holder.BackgroundTransparency = 1
+	holder.Active = false
+	holder.ZIndex = (parent.ZIndex or 10) + 1
+	holder.Parent = parent
+
+	local rng = Random.new(2026)
+	local stars = {}
+
+	for i = 1, (count or 24) do
+		local sz = rng:NextInteger(8, 15)
+		local star = Instance.new("Frame")
+		star.Size = UDim2.new(0, sz, 0, sz)
+		star.Position = UDim2.new(rng:NextNumber(0.04, 0.96), -sz / 2, rng:NextNumber(0.06, 0.94), -sz / 2)
+		star.BackgroundColor3 = (i % 3 == 0) and Color3.fromRGB(255, 224, 120) or Color3.fromRGB(255, 255, 255)
+		star.BackgroundTransparency = 0.45
+		star.BorderSizePixel = 0
+		star.Active = false
+		star.ZIndex = holder.ZIndex
+		star.Parent = holder
+		Instance.new("UICorner", star).CornerRadius = UDim.new(1, 0)
+
+		table.insert(stars, {
+			node = star,
+			phase = rng:NextNumber(0, 6.28),
+			speed = rng:NextNumber(1.5, 3.0),
+			baseSz = sz,
+			x = star.Position.X.Scale,
+			y = star.Position.Y.Scale
+		})
 	end
+
+	task.spawn(function()
+		while holder and holder.Parent do
+			if holder.Visible then
+				local t = os.clock()
+				for _, s in ipairs(stars) do
+					if not s.node.Parent then break end
+					local w = (math.sin(t * s.speed + s.phase) + 1) * 0.5
+					local cur = math.max(5, math.floor(s.baseSz * (0.7 + w * 0.45)))
+					s.node.Size = UDim2.new(0, cur, 0, cur)
+					s.node.Position = UDim2.new(s.x, -cur / 2, s.y, -cur / 2)
+					s.node.BackgroundTransparency = 0.85 - w * 0.65
+				end
+			end
+			task.wait(0.12)
+		end
+	end)
 end
 
-ClearOldGuis()
-
-local function StyleBox(obj, bgColor, transparency, strokeColor)
-	obj.BackgroundColor3 = bgColor or Color3.fromRGB(22, 22, 26)
-	obj.BackgroundTransparency = transparency or 0.22
-	local stroke = obj:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke", obj)
-	stroke.Color = strokeColor or Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = 0.5
-	stroke.Thickness = 1.15
-end
-
-local function MakeDraggable(frame, handle, onTap)
+local function MakeDrag(frame, handle, onTap)
 	handle = handle or frame
 	local dragging = false
 	local moved = false
 	local dragStart, startPos
 
-	handle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+	handle.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			moved = false
-			dragStart = input.Position
+			dragStart = inp.Position
 			startPos = frame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
+			inp.Changed:Connect(function()
+				if inp.UserInputState == Enum.UserInputState.End then
 					local wasMoved = moved
 					dragging = false
 					if not wasMoved and onTap then onTap() end
@@ -115,9 +254,9 @@ local function MakeDraggable(frame, handle, onTap)
 		end
 	end)
 
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local delta = input.Position - dragStart
+	UserInputService.InputChanged:Connect(function(inp)
+		if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local delta = inp.Position - dragStart
 			if delta.Magnitude > 5 then moved = true end
 			frame.Position = UDim2.new(
 				startPos.X.Scale,
@@ -129,139 +268,100 @@ local function MakeDraggable(frame, handle, onTap)
 	end)
 end
 
--- ==================== MAIN HUB ====================
-local function OpenMainHub()
+-- ==================== HUB ====================
+local function LaunchHub()
 	if HubLoaded then return end
 	HubLoaded = true
 
-	local keyGui = GuiParent:FindFirstChild("PeakyBlinderKeyGui")
-	if keyGui then pcall(function() keyGui:Destroy() end) end
+	local kGui = GuiParent:FindFirstChild("TanjiroKeyGui")
+	if kGui then pcall(function() kGui:Destroy() end) end
+
+	local AutoEquipRod = false
+	local AutoCastFish = false
+	local AutoClickReel = false
+	local AutoSellWalk = false
+	local MaxInvSlots = 20
+	local MarketPos = nil
+	local FishPos = nil
+	local BusyFish = false
 
 	local ESP_Player = false
-	local ZenithRedESP = false
+	local FullbrightEnabled = false
+	local ShowFPS = false
+	local AimbotEnabled = false
 	local HitboxEnabled = false
 	local HitboxSize = 20
-	local NormalSpeed = 16
-	local NormalJump = 50
-	local ShiftLockLoaded = false
-	local ShiftLockEnabled = false
-	local AimbotEnabled = false
-	local FullbrightEnabled = false
-	local ShowFPSToggle = false
+	local WalkSpd = 16
+	local JumpPwr = 50
 	local NoclipEnabled = false
-	local AntiServerShieldEnabled = false
+	local AntiAfk = false
 
-	local KnifeDashCooldownEnabled = false
-	local KNIFE_DASH_COOLDOWN = 1.5
-	local DashCooldownRemaining = 0
-	local LastDashTriggerTick = -10
+	local HubGui = Instance.new("ScreenGui")
+	HubGui.Name = "TanjiroHubGui"
+	HubGui.ResetOnSpawn = false
+	HubGui.IgnoreGuiInset = true
+	HubGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	HubGui.Parent = GuiParent
 
-	local SelectedConfigName = "default"
-	local MemoryConfigStore = {}
-	local RegisteredToggles = {}
-	local RegisteredSliders = {}
+	local NotifyBox = Instance.new("Frame")
+	NotifyBox.Size = UDim2.new(0, 240, 1, -20)
+	NotifyBox.Position = UDim2.new(1, -252, 0, 10)
+	NotifyBox.BackgroundTransparency = 1
+	NotifyBox.ZIndex = 60
+	NotifyBox.Parent = HubGui
+	local nLay = Instance.new("UIListLayout", NotifyBox)
+	nLay.Padding = UDim.new(0, 6)
+	nLay.HorizontalAlignment = Enum.HorizontalAlignment.Right
 
-	local PanelGui = Instance.new("ScreenGui")
-	PanelGui.Name = "TanjiroSmosPanelGui"
-	PanelGui.ResetOnSpawn = false
-	PanelGui.IgnoreGuiInset = true
-	PanelGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	PanelGui.Parent = GuiParent
-
-	local NotifyHolder = Instance.new("Frame")
-	NotifyHolder.Size = UDim2.new(0, 250, 1, -20)
-	NotifyHolder.Position = UDim2.new(1, -262, 0, 10)
-	NotifyHolder.BackgroundTransparency = 1
-	NotifyHolder.ZIndex = 60
-	NotifyHolder.Parent = PanelGui
-
-	local nList = Instance.new("UIListLayout", NotifyHolder)
-	nList.Padding = UDim.new(0, 6)
-	nList.HorizontalAlignment = Enum.HorizontalAlignment.Right
-
-	local function Notify(title, msg, dur)
-		local card = Instance.new("Frame")
-		card.Size = UDim2.new(0, 244, 0, 52)
-		card.ZIndex = 65
-		card.Parent = NotifyHolder
-		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-		StyleBox(card, Color3.fromRGB(20, 20, 24), 0.15, Color3.fromRGB(255, 224, 120))
+	local function Notify(title, text, dur)
+		local c = Instance.new("Frame")
+		c.Size = UDim2.new(0, 236, 0, 50)
+		c.ZIndex = 65
+		c.Parent = NotifyBox
+		Instance.new("UICorner", c).CornerRadius = UDim.new(0, 8)
+		ApplyGlass(c, Color3.fromRGB(20, 20, 26), 0.16, Color3.fromRGB(255, 224, 120))
 
 		local t = Instance.new("TextLabel")
 		t.Size = UDim2.new(1, -12, 0, 18)
 		t.Position = UDim2.new(0, 6, 0, 4)
 		t.BackgroundTransparency = 1
 		t.Text = tostring(title)
-		t.TextColor3 = Color3.fromRGB(255, 255, 255)
+		t.TextColor3 = Color3.fromRGB(255, 224, 120)
 		t.Font = Enum.Font.GothamBold
-		t.TextSize = 12
+		t.TextSize = 11
 		t.TextXAlignment = Enum.TextXAlignment.Left
 		t.ZIndex = 66
-		t.Parent = card
+		t.Parent = c
 
-		local c = Instance.new("TextLabel")
-		c.Size = UDim2.new(1, -12, 0, 24)
-		c.Position = UDim2.new(0, 6, 0, 22)
-		c.BackgroundTransparency = 1
-		c.Text = tostring(msg)
-		c.TextColor3 = Color3.fromRGB(215, 218, 224)
-		c.Font = Enum.Font.Gotham
-		c.TextSize = 10
-		c.TextWrapped = true
-		c.TextXAlignment = Enum.TextXAlignment.Left
-		c.ZIndex = 66
-		c.Parent = card
+		local m = Instance.new("TextLabel")
+		m.Size = UDim2.new(1, -12, 0, 22)
+		m.Position = UDim2.new(0, 6, 0, 22)
+		m.BackgroundTransparency = 1
+		m.Text = tostring(text)
+		m.TextColor3 = Color3.fromRGB(240, 242, 246)
+		m.Font = Enum.Font.Gotham
+		m.TextSize = 10
+		m.TextWrapped = true
+		m.TextXAlignment = Enum.TextXAlignment.Left
+		m.ZIndex = 66
+		m.Parent = c
 
-		task.delay(dur or 2.5, function()
-			pcall(function() card:Destroy() end)
-		end)
+		task.delay(dur or 2.5, function() pcall(function() c:Destroy() end) end)
 	end
 
-	-- Dash HUD
-	local DashHudGui = Instance.new("ScreenGui")
-	DashHudGui.Name = "TanjiroSmosDashHudGui"
-	DashHudGui.ResetOnSpawn = false
-	DashHudGui.IgnoreGuiInset = true
-	DashHudGui.Parent = GuiParent
-
-	local DashHudFrame = Instance.new("Frame")
-	DashHudFrame.Size = UDim2.new(0, 190, 0, 32)
-	DashHudFrame.Position = UDim2.new(0.5, -95, 1, -50)
-	DashHudFrame.Visible = false
-	DashHudFrame.Parent = DashHudGui
-	Instance.new("UICorner", DashHudFrame).CornerRadius = UDim.new(0, 9)
-	StyleBox(DashHudFrame, Color3.fromRGB(16, 16, 20), 0.2, Color3.fromRGB(255, 255, 255))
-
-	local DashBarFill = Instance.new("Frame")
-	DashBarFill.Size = UDim2.new(1, 0, 1, 0)
-	DashBarFill.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
-	DashBarFill.BackgroundTransparency = 0.7
-	DashBarFill.BorderSizePixel = 0
-	DashBarFill.Parent = DashHudFrame
-	Instance.new("UICorner", DashBarFill).CornerRadius = UDim.new(0, 9)
-
-	local DashHudLabel = Instance.new("TextLabel")
-	DashHudLabel.Size = UDim2.new(1, 0, 1, 0)
-	DashHudLabel.BackgroundTransparency = 1
-	DashHudLabel.Text = "Knife Dash: READY (1.5s)"
-	DashHudLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	DashHudLabel.Font = Enum.Font.GothamBold
-	DashHudLabel.TextSize = 11
-	DashHudLabel.Parent = DashHudFrame
-
-	-- Main Window
 	local vp = Camera.ViewportSize
 	local w = math.clamp(vp.X - 24, 340, 620)
 	local h = math.clamp(vp.Y - 24, 250, 380)
 
-	local MainFrame = Instance.new("Frame")
-	MainFrame.Name = "MainPanel"
-	MainFrame.Size = UDim2.new(0, w, 0, h)
-	MainFrame.Position = UDim2.new(0.5, -w / 2, 0.5, -h / 2)
-	MainFrame.Active = true
-	MainFrame.Parent = PanelGui
-	Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
-	StyleBox(MainFrame, Color3.fromRGB(18, 18, 22), 0.16, Color3.fromRGB(255, 255, 255))
+	local Main = Instance.new("Frame")
+	Main.Name = "MainFrame"
+	Main.Size = UDim2.new(0, w, 0, h)
+	Main.Position = UDim2.new(0.5, -w / 2, 0.5, -h / 2)
+	Main.Active = true
+	Main.ZIndex = 10
+	Main.Parent = HubGui
+	Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+	ApplyGlass(Main, Color3.fromRGB(18, 18, 22), 0.16, Color3.fromRGB(255, 255, 255))
 
 	local bg = Instance.new("ImageLabel")
 	bg.Size = UDim2.new(1, 0, 1, 0)
@@ -269,33 +369,35 @@ local function OpenMainHub()
 	bg.Image = BACKGROUND_IMAGE_ID
 	bg.ImageTransparency = 0.72
 	bg.ScaleType = Enum.ScaleType.Crop
-	bg.ZIndex = 1
-	bg.Parent = MainFrame
+	bg.ZIndex = 11
+	bg.Parent = Main
 	Instance.new("UICorner", bg).CornerRadius = UDim.new(0, 14)
 
-	local FloatingBtn = Instance.new("ImageButton")
-	FloatingBtn.Size = UDim2.new(0, 52, 0, 52)
-	FloatingBtn.Position = UDim2.new(0.02, 0, 0.35, 0)
-	FloatingBtn.Image = PRIMARY_LOGO_ID
-	FloatingBtn.ScaleType = Enum.ScaleType.Fit
-	FloatingBtn.Visible = false
-	FloatingBtn.ZIndex = 50
-	FloatingBtn.Parent = PanelGui
-	Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 12)
-	StyleBox(FloatingBtn, Color3.fromRGB(16, 16, 20), 0.1, Color3.fromRGB(255, 224, 120))
+	AddStars(Main, 26)
 
-	MakeDraggable(FloatingBtn, FloatingBtn, function()
-		MainFrame.Visible = true
-		FloatingBtn.Visible = false
+	local ToggleIcon = Instance.new("ImageButton")
+	ToggleIcon.Size = UDim2.new(0, 52, 0, 52)
+	ToggleIcon.Position = UDim2.new(0.02, 0, 0.35, 0)
+	ToggleIcon.Image = PRIMARY_LOGO_ID
+	ToggleIcon.ScaleType = Enum.ScaleType.Fit
+	ToggleIcon.Visible = false
+	ToggleIcon.ZIndex = 50
+	ToggleIcon.Parent = HubGui
+	Instance.new("UICorner", ToggleIcon).CornerRadius = UDim.new(0, 12)
+	ApplyGlass(ToggleIcon, Color3.fromRGB(16, 16, 20), 0.1, Color3.fromRGB(255, 224, 120))
+
+	MakeDrag(ToggleIcon, ToggleIcon, function()
+		Main.Visible = true
+		ToggleIcon.Visible = false
 	end)
 
-	local Header = Instance.new("Frame")
-	Header.Size = UDim2.new(1, 0, 0, 48)
-	Header.ZIndex = 5
-	Header.Parent = MainFrame
-	Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 14)
-	StyleBox(Header, Color3.fromRGB(14, 14, 18), 0.2, Color3.fromRGB(255, 255, 255))
-	MakeDraggable(MainFrame, Header)
+	local TopBar = Instance.new("Frame")
+	TopBar.Size = UDim2.new(1, 0, 0, 50)
+	TopBar.ZIndex = 14
+	TopBar.Parent = Main
+	Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
+	ApplyGlass(TopBar, Color3.fromRGB(14, 14, 18), 0.2, Color3.fromRGB(255, 255, 255))
+	MakeDrag(Main, TopBar)
 
 	local logo = Instance.new("ImageLabel")
 	logo.Size = UDim2.new(0, 34, 0, 34)
@@ -303,511 +405,526 @@ local function OpenMainHub()
 	logo.BackgroundTransparency = 1
 	logo.Image = PRIMARY_LOGO_ID
 	logo.ScaleType = Enum.ScaleType.Fit
-	logo.ZIndex = 6
-	logo.Parent = Header
+	logo.ZIndex = 15
+	logo.Parent = TopBar
 
 	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Size = UDim2.new(1, -140, 0, 20)
+	titleLbl.Size = UDim2.new(1, -130, 0, 20)
 	titleLbl.Position = UDim2.new(0, 52, 0, 6)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = HUB_TITLE .. "  •  " .. HUB_VERSION
+	titleLbl.Text = HUB_TITLE .. "  ★  " .. HUB_VERSION
 	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 13
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.ZIndex = 6
-	titleLbl.Parent = Header
+	titleLbl.ZIndex = 15
+	titleLbl.Parent = TopBar
 
 	local subLbl = Instance.new("TextLabel")
-	subLbl.Size = UDim2.new(1, -140, 0, 16)
-	subLbl.Position = UDim2.new(0, 52, 0, 25)
+	subLbl.Size = UDim2.new(1, -130, 0, 16)
+	subLbl.Position = UDim2.new(0, 52, 0, 26)
 	subLbl.BackgroundTransparency = 1
 	subLbl.Text = HUB_SUBTITLE
-	subLbl.TextColor3 = Color3.fromRGB(200, 204, 212)
+	subLbl.TextColor3 = Color3.fromRGB(210, 214, 222)
 	subLbl.Font = Enum.Font.Gotham
 	subLbl.TextSize = 10
 	subLbl.TextXAlignment = Enum.TextXAlignment.Left
-	subLbl.ZIndex = 6
-	subLbl.Parent = Header
+	subLbl.ZIndex = 15
+	subLbl.Parent = TopBar
 
-	local HideBtn = Instance.new("TextButton")
-	HideBtn.Size = UDim2.new(0, 44, 0, 28)
-	HideBtn.Position = UDim2.new(1, -54, 0.5, -14)
-	HideBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	HideBtn.Text = "HIDE"
-	HideBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
-	HideBtn.Font = Enum.Font.GothamBold
-	HideBtn.TextSize = 10
-	HideBtn.ZIndex = 7
-	HideBtn.Parent = Header
-	Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(0, 7)
+	local MinBtn = Instance.new("TextButton")
+	MinBtn.Size = UDim2.new(0, 44, 0, 28)
+	MinBtn.Position = UDim2.new(1, -54, 0.5, -14)
+	MinBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	MinBtn.Text = "HIDE"
+	MinBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+	MinBtn.Font = Enum.Font.GothamBold
+	MinBtn.TextSize = 10
+	MinBtn.ZIndex = 16
+	MinBtn.Parent = TopBar
+	Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 7)
 
-	HideBtn.MouseButton1Click:Connect(function()
-		MainFrame.Visible = false
-		FloatingBtn.Visible = true
+	MinBtn.MouseButton1Click:Connect(function()
+		Main.Visible = false
+		ToggleIcon.Visible = true
 	end)
 
 	local Body = Instance.new("Frame")
-	Body.Size = UDim2.new(1, 0, 1, -52)
-	Body.Position = UDim2.new(0, 0, 0, 52)
+	Body.Size = UDim2.new(1, 0, 1, -54)
+	Body.Position = UDim2.new(0, 0, 0, 54)
 	Body.BackgroundTransparency = 1
-	Body.ZIndex = 4
-	Body.Parent = MainFrame
+	Body.ZIndex = 13
+	Body.Parent = Main
 
-	local Sidebar = Instance.new("ScrollingFrame")
-	Sidebar.Size = UDim2.new(0, 142, 1, -6)
-	Sidebar.Position = UDim2.new(0, 4, 0, 2)
-	Sidebar.BackgroundTransparency = 1
-	Sidebar.ScrollBarThickness = 2
-	Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
-	Sidebar.ZIndex = 5
-	Sidebar.Parent = Body
+	local Side = Instance.new("ScrollingFrame")
+	Side.Size = UDim2.new(0, 144, 1, -6)
+	Side.Position = UDim2.new(0, 4, 0, 2)
+	Side.BackgroundTransparency = 1
+	Side.ScrollBarThickness = 2
+	Side.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	Side.CanvasSize = UDim2.new(0, 0, 0, 0)
+	Side.ZIndex = 14
+	Side.Parent = Body
+	local sideLay = Instance.new("UIListLayout", Side)
+	sideLay.Padding = UDim.new(0, 4)
 
-	local sideLayout = Instance.new("UIListLayout", Sidebar)
-	sideLayout.Padding = UDim.new(0, 4)
-
-	local Content = Instance.new("Frame")
-	Content.Size = UDim2.new(1, -154, 1, -6)
-	Content.Position = UDim2.new(0, 150, 0, 2)
-	Content.BackgroundTransparency = 1
-	Content.ZIndex = 5
-	Content.Parent = Body
+	local PageHost = Instance.new("Frame")
+	PageHost.Size = UDim2.new(1, -156, 1, -6)
+	PageHost.Position = UDim2.new(0, 152, 0, 2)
+	PageHost.BackgroundTransparency = 1
+	PageHost.ZIndex = 14
+	PageHost.Parent = Body
 
 	local pages = {}
-	local tabButtons = {}
-	local orderCounter = 0
+	local tabs = {}
+	local ord = 0
 
-	local function CreateTab(name)
-		local page = Instance.new("ScrollingFrame")
-		page.Size = UDim2.new(1, 0, 1, 0)
-		page.BackgroundTransparency = 1
-		page.ScrollBarThickness = 3
-		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-		page.CanvasSize = UDim2.new(0, 0, 0, 0)
-		page.Visible = false
-		page.ZIndex = 6
-		page.Parent = Content
+	local function NewTab(name)
+		local p = Instance.new("ScrollingFrame")
+		p.Size = UDim2.new(1, 0, 1, 0)
+		p.BackgroundTransparency = 1
+		p.ScrollBarThickness = 3
+		p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		p.CanvasSize = UDim2.new(0, 0, 0, 0)
+		p.Visible = false
+		p.ZIndex = 15
+		p.Parent = PageHost
 
-		local pad = Instance.new("UIPadding", page)
+		local pad = Instance.new("UIPadding", p)
 		pad.PaddingTop = UDim.new(0, 4)
 		pad.PaddingBottom = UDim.new(0, 10)
 		pad.PaddingLeft = UDim.new(0, 4)
 		pad.PaddingRight = UDim.new(0, 6)
 
-		local list = Instance.new("UIListLayout", page)
-		list.Padding = UDim.new(0, 6)
-		list.SortOrder = Enum.SortOrder.LayoutOrder
+		local lay = Instance.new("UIListLayout", p)
+		lay.Padding = UDim.new(0, 6)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
 
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 32)
-		btn.Text = name
-		btn.TextColor3 = Color3.fromRGB(220, 224, 230)
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 11
-		btn.ZIndex = 6
-		btn.Parent = Sidebar
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-		StyleBox(btn, Color3.fromRGB(24, 24, 30), 0.35, Color3.fromRGB(255, 255, 255))
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, 0, 0, 32)
+		b.Text = name
+		b.TextColor3 = Color3.fromRGB(225, 228, 234)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 11
+		b.ZIndex = 15
+		b.Parent = Side
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+		ApplyGlass(b, Color3.fromRGB(24, 24, 30), 0.35, Color3.fromRGB(255, 255, 255))
 
-		table.insert(pages, page)
-		table.insert(tabButtons, btn)
+		table.insert(pages, p)
+		table.insert(tabs, b)
 
-		btn.MouseButton1Click:Connect(function()
-			for i, p in ipairs(pages) do
-				p.Visible = (p == page)
-				tabButtons[i].BackgroundColor3 = (p == page) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(24, 24, 30)
-				tabButtons[i].TextColor3 = (p == page) and Color3.fromRGB(15, 15, 18) or Color3.fromRGB(220, 224, 230)
+		b.MouseButton1Click:Connect(function()
+			for i, pg in ipairs(pages) do
+				pg.Visible = (pg == p)
+				tabs[i].BackgroundColor3 = (pg == p) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(24, 24, 30)
+				tabs[i].TextColor3 = (pg == p) and Color3.fromRGB(15, 15, 18) or Color3.fromRGB(225, 228, 234)
+			end
+			if name == "OWNER" and OwnerUnlocked and RefreshOwnerLists then
+				RefreshOwnerLists()
 			end
 		end)
 
 		if #pages == 1 then
-			page.Visible = true
-			btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-			btn.TextColor3 = Color3.fromRGB(15, 15, 18)
+			p.Visible = true
+			b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			b.TextColor3 = Color3.fromRGB(15, 15, 18)
 		end
 
-		local api = {}
-		local function nextOrd() orderCounter += 1; return orderCounter end
+		local api = { Page = p }
+		local function nextO() ord += 1; return ord end
 
-		function api:AddLabel(text)
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, 0, 0, 36)
-			lbl.Text = text
-			lbl.TextColor3 = Color3.fromRGB(235, 238, 244)
-			lbl.Font = Enum.Font.GothamMedium
-			lbl.TextSize = 11
-			lbl.TextWrapped = true
-			lbl.LayoutOrder = nextOrd()
-			lbl.ZIndex = 7
-			lbl.Parent = page
-			Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 8)
-			StyleBox(lbl, Color3.fromRGB(22, 22, 28), 0.28, Color3.fromRGB(255, 255, 255))
+		function api:Label(txt)
+			local l = Instance.new("TextLabel")
+			l.Size = UDim2.new(1, 0, 0, 36)
+			l.Text = txt
+			l.TextColor3 = Color3.fromRGB(240, 242, 246)
+			l.Font = Enum.Font.GothamMedium
+			l.TextSize = 11
+			l.TextWrapped = true
+			l.LayoutOrder = nextO()
+			l.ZIndex = 16
+			l.Parent = p
+			Instance.new("UICorner", l).CornerRadius = UDim.new(0, 8)
+			ApplyGlass(l, Color3.fromRGB(22, 22, 28), 0.28, Color3.fromRGB(255, 255, 255))
+			return l
 		end
 
-		function api:AddButton(text, cb)
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, 0, 0, 36)
-			b.Text = text
-			b.TextColor3 = Color3.fromRGB(255, 255, 255)
-			b.Font = Enum.Font.GothamBold
-			b.TextSize = 11
-			b.LayoutOrder = nextOrd()
-			b.ZIndex = 7
-			b.Parent = page
-			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-			StyleBox(b, Color3.fromRGB(26, 26, 32), 0.25, Color3.fromRGB(255, 224, 120))
-			b.MouseButton1Click:Connect(function() if cb then pcall(cb) end end)
+		function api:Button(txt, cb)
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, 0, 0, 36)
+			btn.Text = "★ " .. txt
+			btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 11
+			btn.LayoutOrder = nextO()
+			btn.ZIndex = 16
+			btn.Parent = p
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+			ApplyGlass(btn, Color3.fromRGB(26, 26, 32), 0.25, Color3.fromRGB(255, 224, 120))
+			btn.MouseButton1Click:Connect(function() if cb then pcall(cb) end end)
+			return btn
 		end
 
-		function api:AddToggle(text, defaultVal, key, cb)
-			local state = not not defaultVal
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, 0, 0, 36)
-			b.Font = Enum.Font.GothamBold
-			b.TextSize = 11
-			b.LayoutOrder = nextOrd()
-			b.ZIndex = 7
-			b.Parent = page
-			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+		function api:Toggle(txt, initVal, cb)
+			local val = not not initVal
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, 0, 0, 36)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 11
+			btn.LayoutOrder = nextO()
+			btn.ZIndex = 16
+			btn.Parent = p
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 
-			local function refresh(fire)
-				b.Text = text .. ": " .. (state and "ON" or "OFF")
-				b.TextColor3 = state and Color3.fromRGB(15, 15, 18) or Color3.fromRGB(240, 242, 246)
-				StyleBox(
-					b,
-					state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(24, 24, 30),
-					state and 0.1 or 0.3,
+			local function paint(fire)
+				btn.Text = "★ " .. txt .. ": " .. (val and "ON" or "OFF")
+				btn.TextColor3 = val and Color3.fromRGB(15, 15, 18) or Color3.fromRGB(240, 242, 246)
+				ApplyGlass(
+					btn,
+					val and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(24, 24, 30),
+					val and 0.1 or 0.3,
 					Color3.fromRGB(255, 255, 255)
 				)
-				if fire and cb then pcall(cb, state) end
-			end
-
-			refresh(false)
-			b.MouseButton1Click:Connect(function()
-				state = not state
-				refresh(true)
-			end)
-
-			if key then
-				RegisteredToggles[key] = {
-					Set = function(v) state = not not v; refresh(false) end,
-					ApplyConfigValue = function(v) state = not not v; refresh(true) end
-				}
-			end
-		end
-
-		function api:AddSlider(text, minV, maxV, defaultV, key, cb)
-			local val = defaultV
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 44)
-			row.LayoutOrder = nextOrd()
-			row.ZIndex = 7
-			row.Parent = page
-			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-			StyleBox(row, Color3.fromRGB(24, 24, 30), 0.28, Color3.fromRGB(255, 255, 255))
-
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, -12, 0, 16)
-			lbl.Position = UDim2.new(0, 6, 0, 3)
-			lbl.BackgroundTransparency = 1
-			lbl.Text = text .. ": " .. tostring(val)
-			lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-			lbl.Font = Enum.Font.GothamBold
-			lbl.TextSize = 11
-			lbl.TextXAlignment = Enum.TextXAlignment.Left
-			lbl.ZIndex = 8
-			lbl.Parent = row
-
-			local track = Instance.new("Frame")
-			track.Size = UDim2.new(1, -16, 0, 8)
-			track.Position = UDim2.new(0, 8, 0, 26)
-			track.BackgroundColor3 = Color3.fromRGB(50, 50, 58)
-			track.BorderSizePixel = 0
-			track.ZIndex = 8
-			track.Parent = row
-			Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
-
-			local fill = Instance.new("Frame")
-			fill.Size = UDim2.new(math.clamp((val - minV) / (maxV - minV), 0, 1), 0, 1, 0)
-			fill.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
-			fill.BorderSizePixel = 0
-			fill.ZIndex = 9
-			fill.Parent = track
-			Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-
-			local function setVal(v, fire)
-				val = math.clamp(math.floor(v + 0.5), minV, maxV)
-				fill.Size = UDim2.new((val - minV) / (maxV - minV), 0, 1, 0)
-				lbl.Text = text .. ": " .. tostring(val)
 				if fire and cb then pcall(cb, val) end
 			end
 
-			local dragging = false
-			local function updateX(x)
-				local pct = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
-				setVal(minV + (maxV - minV) * pct, true)
-			end
-
-			track.InputBegan:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-					dragging = true
-					updateX(inp.Position.X)
-				end
+			paint(false)
+			btn.MouseButton1Click:Connect(function()
+				val = not val
+				paint(true)
 			end)
-			UserInputService.InputChanged:Connect(function(inp)
-				if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
-					updateX(inp.Position.X)
-				end
-			end)
-			UserInputService.InputEnded:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-					dragging = false
-				end
-			end)
-
-			if key then
-				RegisteredSliders[key] = { Set = function(v) setVal(v, true) end }
-			end
+			return btn
 		end
 
 		return api
 	end
 
-	local HomeTab = CreateTab("HOME")
-	local OwnerTab = CreateTab("OWNER")
-	local EspTab = CreateTab("ESP")
-	local AimbotTab = CreateTab("AIMBOT")
-	local MoveTab = CreateTab("SPEED & JUMP")
-	local ShieldTab = CreateTab("BREAK SHIELD")
-	local ConfigTab = CreateTab("CONFIG")
+	local HomeTab = NewTab("HOME")
+	local OwnerTab = NewTab("OWNER")
+	local FishTab = NewTab("FISH FARM")
+	local PosTab = NewTab("SET POS")
+	local EspTab = NewTab("ESP")
+	local MoveTab = NewTab("SPEED & JUMP")
+	local ShieldTab = NewTab("BREAK SHIELD")
 
-	HomeTab:AddLabel("Player: " .. LocalPlayer.Name .. " (" .. LocalPlayer.UserId .. ")")
-	HomeTab:AddLabel("Owner #" .. OWNER_NUMBER .. ": tanjiro_kamado10273 | Member: peterforyou")
+	HomeTab:Label("User: " .. LocalPlayer.Name .. " (" .. LocalPlayer.UserId .. ")")
+	HomeTab:Label("Owner #" .. OWNER_NUMBER .. ": tanjiro_kamado10273 | Member: peterforyou")
 
-	OwnerTab:AddLabel("Photo Lock: " .. (PHOTO_LOCK_ENABLED and "ACTIVE" or "OFF") .. " | Password: " .. OWNER_TAB_PASSWORD)
-	OwnerTab:AddButton("Toggle Photo Lock (Owner)", function()
-		PHOTO_LOCK_ENABLED = not PHOTO_LOCK_ENABLED
-		Notify("Photo Lock", PHOTO_LOCK_ENABLED and "Enabled" or "Disabled", 2)
+	-- Owner Tab (Request / Accept / Kick)
+	local OwnerLockCard = Instance.new("Frame")
+	OwnerLockCard.Size = UDim2.new(1, 0, 0, 112)
+	OwnerLockCard.LayoutOrder = 10
+	OwnerLockCard.ZIndex = 16
+	OwnerLockCard.Parent = OwnerTab.Page
+	Instance.new("UICorner", OwnerLockCard).CornerRadius = UDim.new(0, 8)
+	ApplyGlass(OwnerLockCard, Color3.fromRGB(24, 24, 30), 0.22, Color3.fromRGB(255, 224, 120))
+
+	local OwnerPassBox = Instance.new("TextBox")
+	OwnerPassBox.Size = UDim2.new(1, -16, 0, 34)
+	OwnerPassBox.Position = UDim2.new(0, 8, 0, 10)
+	OwnerPassBox.Text = ""
+	OwnerPassBox.PlaceholderText = "Owner password (6767)"
+	OwnerPassBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	OwnerPassBox.Font = Enum.Font.GothamMedium
+	OwnerPassBox.TextSize = 12
+	OwnerPassBox.ClearTextOnFocus = false
+	OwnerPassBox.ZIndex = 17
+	OwnerPassBox.Parent = OwnerLockCard
+	Instance.new("UICorner", OwnerPassBox).CornerRadius = UDim.new(0, 7)
+	ApplyGlass(OwnerPassBox, Color3.fromRGB(14, 14, 18), 0.25, Color3.fromRGB(255, 255, 255))
+
+	local UnlockOwnerBtn = Instance.new("TextButton")
+	UnlockOwnerBtn.Size = UDim2.new(1, -16, 0, 36)
+	UnlockOwnerBtn.Position = UDim2.new(0, 8, 0, 56)
+	UnlockOwnerBtn.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
+	UnlockOwnerBtn.Text = "UNLOCK OWNER #" .. OWNER_NUMBER
+	UnlockOwnerBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+	UnlockOwnerBtn.Font = Enum.Font.GothamBold
+	UnlockOwnerBtn.TextSize = 12
+	UnlockOwnerBtn.ZIndex = 17
+	UnlockOwnerBtn.Parent = OwnerLockCard
+	Instance.new("UICorner", UnlockOwnerBtn).CornerRadius = UDim.new(0, 7)
+
+	local OwnerListHolder = Instance.new("Frame")
+	OwnerListHolder.Size = UDim2.new(1, 0, 0, 10)
+	OwnerListHolder.AutomaticSize = Enum.AutomaticSize.Y
+	OwnerListHolder.BackgroundTransparency = 1
+	OwnerListHolder.Visible = false
+	OwnerListHolder.LayoutOrder = 20
+	OwnerListHolder.ZIndex = 16
+	OwnerListHolder.Parent = OwnerTab.Page
+	local oLay = Instance.new("UIListLayout", OwnerListHolder)
+	oLay.Padding = UDim.new(0, 6)
+
+	RefreshOwnerLists = function()
+		if not OwnerUnlocked then return end
+		for _, c in ipairs(OwnerListHolder:GetChildren()) do
+			if not c:IsA("UIListLayout") then c:Destroy() end
+		end
+
+		local pool = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			table.insert(pool, EnsureEntry(plr.UserId, plr.Name, plr.DisplayName))
+		end
+		table.insert(pool, EnsureEntry(0, "peterforyou", "peterforyou"))
+
+		for idx, e in ipairs(pool) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, 0, 0, 46)
+			row.LayoutOrder = idx
+			row.ZIndex = 17
+			row.Parent = OwnerListHolder
+			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+			ApplyGlass(row, Color3.fromRGB(22, 22, 28), 0.22, e.waitingAccept and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(255, 255, 255))
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, -124, 1, 0)
+			lbl.Position = UDim2.new(0, 8, 0, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.Text = e.name .. (e.waitingAccept and " [REQUESTING]" or (e.accepted and " [ACCEPTED]" or ""))
+			lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 11
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextTruncate = Enum.TextTruncate.AtEnd
+			lbl.ZIndex = 18
+			lbl.Parent = row
+
+			local accBtn = Instance.new("TextButton")
+			accBtn.Size = UDim2.new(0, 56, 0, 28)
+			accBtn.Position = UDim2.new(1, -118, 0.5, -14)
+			accBtn.BackgroundColor3 = Color3.fromRGB(95, 225, 135)
+			accBtn.Text = "ACCEPT"
+			accBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+			accBtn.Font = Enum.Font.GothamBold
+			accBtn.TextSize = 10
+			accBtn.ZIndex = 18
+			accBtn.Parent = row
+			Instance.new("UICorner", accBtn).CornerRadius = UDim.new(0, 6)
+
+			accBtn.MouseButton1Click:Connect(function()
+				SendSignal("approve", e.userId, e.name, e.displayName)
+				Notify("OWNER", "Accepted " .. e.name, 2)
+				RefreshOwnerLists()
+			end)
+
+			local kickBtn = Instance.new("TextButton")
+			kickBtn.Size = UDim2.new(0, 50, 0, 28)
+			kickBtn.Position = UDim2.new(1, -56, 0.5, -14)
+			kickBtn.BackgroundColor3 = Color3.fromRGB(235, 75, 75)
+			kickBtn.Text = "KICK"
+			kickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			kickBtn.Font = Enum.Font.GothamBold
+			kickBtn.TextSize = 10
+			kickBtn.ZIndex = 18
+			kickBtn.Parent = row
+			Instance.new("UICorner", kickBtn).CornerRadius = UDim.new(0, 6)
+
+			kickBtn.MouseButton1Click:Connect(function()
+				SendSignal("kick", e.userId, e.name, e.displayName)
+				Notify("OWNER", "Kicked " .. e.name, 2)
+				RefreshOwnerLists()
+			end)
+		end
+	end
+
+	local function OpenOwnerPanel()
+		OwnerUnlocked = true
+		OwnerLockCard.Visible = false
+		OwnerListHolder.Visible = true
+		RefreshOwnerLists()
+	end
+
+	UnlockOwnerBtn.MouseButton1Click:Connect(function()
+		if tostring(OwnerPassBox.Text or ""):match("^%s*(.-)%s*$") == OWNER_TAB_PASSWORD or IsOwnerAccount(LocalPlayer) then
+			OpenOwnerPanel()
+			Notify("OWNER #" .. OWNER_NUMBER, "Owner panel unlocked", 2)
+		else
+			Notify("OWNER", "Wrong password (6767)", 2)
+		end
 	end)
 
-	EspTab:AddToggle("Player Highlight ESP", false, "ESP_Player", function(v) ESP_Player = v end)
-	EspTab:AddToggle("Glass White ESP", false, "ZenithRedESP", function(v) ZenithRedESP = v end)
-	EspTab:AddToggle("Fullbright", false, "FullbrightEnabled", function(v) FullbrightEnabled = v end)
+	-- Fish Farm & Set Pos
+	local function GetHRP()
+		local c = LocalPlayer.Character
+		return c and c:FindFirstChild("HumanoidRootPart")
+	end
 
+	local function WalkTo(pos)
+		local hrp = GetHRP()
+		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if not hrp or not hum or typeof(pos) ~= "Vector3" then return end
+		hum:MoveTo(pos)
+		local t0 = os.clock()
+		while os.clock() - t0 < 8 do
+			hrp = GetHRP()
+			if not hrp or (hrp.Position - pos).Magnitude <= 4 then break end
+			hum:MoveTo(pos)
+			task.wait(0.35)
+		end
+	end
+
+	local function EquipRod()
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hum then return false end
+		local held = char:FindFirstChildOfClass("Tool")
+		if held and (held.Name:lower():find("rod") or held.Name:lower():find("fish")) then return true end
+		local bp = LocalPlayer:FindFirstChild("Backpack")
+		if bp then
+			for _, item in ipairs(bp:GetChildren()) do
+				if item:IsA("Tool") and (item.Name:lower():find("rod") or item.Name:lower():find("fish")) then
+					pcall(function() hum:EquipTool(item) end)
+					task.wait(0.25)
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	local function ClickGuiWord(word)
+		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+		if not pGui then return false end
+		for _, g in ipairs(pGui:GetDescendants()) do
+			if g:IsA("GuiButton") and g.Visible and tostring(g.Text or ""):upper():find(word, 1, true) then
+				if firesignal then
+					pcall(function() firesignal(g.MouseButton1Click) end)
+					pcall(function() firesignal(g.Activated) end)
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	FishTab:Toggle("Auto Equip Rod", false, function(v) AutoEquipRod = v end)
+	FishTab:Toggle("Auto Cast Rod", false, function(v) AutoCastFish = v end)
+	FishTab:Toggle("Auto Reel Fish", false, function(v) AutoClickReel = v end)
+	FishTab:Toggle("Auto Sell Walk (20 Slots)", false, function(v) AutoSellWalk = v end)
+
+	PosTab:Button("Save Fish Spot", function()
+		local hrp = GetHRP()
+		if hrp then FishPos = hrp.Position; Notify("SET POS", "Saved Fish Spot", 2) end
+	end)
+	PosTab:Button("Save Market Spot", function()
+		local hrp = GetHRP()
+		if hrp then MarketPos = hrp.Position; Notify("SET POS", "Saved Market Spot", 2) end
+	end)
+
+	-- ESP & Movement & Shield
 	local FPSGui = Instance.new("ScreenGui")
-	FPSGui.Name = "TanjiroSmosFPSGui"
+	FPSGui.Name = "TanjiroFpsGui"
 	FPSGui.ResetOnSpawn = false
 	FPSGui.Parent = GuiParent
 
-	local FPSLabel = Instance.new("TextLabel")
-	FPSLabel.Size = UDim2.new(0, 86, 0, 24)
-	FPSLabel.Position = UDim2.new(0.5, -43, 0, 8)
-	FPSLabel.Text = "FPS: 0"
-	FPSLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	FPSLabel.Font = Enum.Font.Code
-	FPSLabel.TextSize = 13
-	FPSLabel.Visible = false
-	FPSLabel.Parent = FPSGui
-	Instance.new("UICorner", FPSLabel).CornerRadius = UDim.new(0, 7)
-	StyleBox(FPSLabel, Color3.fromRGB(18, 18, 22), 0.25, Color3.fromRGB(255, 255, 255))
+	local FPSLbl = Instance.new("TextLabel")
+	FPSLbl.Size = UDim2.new(0, 84, 0, 24)
+	FPSLbl.Position = UDim2.new(0.5, -42, 0, 8)
+	FPSLbl.Text = "FPS: 0"
+	FPSLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	FPSLbl.Font = Enum.Font.Code
+	FPSLbl.TextSize = 13
+	FPSLbl.Visible = false
+	FPSLbl.Parent = FPSGui
+	Instance.new("UICorner", FPSLbl).CornerRadius = UDim.new(0, 7)
+	ApplyGlass(FPSLbl, Color3.fromRGB(18, 18, 22), 0.25, Color3.fromRGB(255, 255, 255))
 
-	EspTab:AddToggle("FPS Counter", false, "ShowFPSToggle", function(v)
-		ShowFPSToggle = v
-		FPSLabel.Visible = v
-	end)
+	EspTab:Toggle("Player ESP", false, function(v) ESP_Player = v end)
+	EspTab:Toggle("Fullbright", false, function(v) FullbrightEnabled = v end)
+	EspTab:Toggle("FPS Counter", false, function(v) ShowFPS = v; FPSLbl.Visible = v end)
 
-	AimbotTab:AddToggle("Aimbot", false, "AimbotEnabled", function(v) AimbotEnabled = v end)
-	AimbotTab:AddToggle("Expand Hitbox", false, "HitboxEnabled", function(v) HitboxEnabled = v end)
-	AimbotTab:AddSlider("Hitbox Size", 5, 60, 20, "HitboxSize", function(v) HitboxSize = v end)
+	MoveTab:Button("Speed 36", function() WalkSpd = 36; Notify("MOVE", "WalkSpeed = 36", 1.8) end)
+	MoveTab:Button("Speed 16 (Reset)", function() WalkSpd = 16; Notify("MOVE", "WalkSpeed = 16", 1.8) end)
+	MoveTab:Button("Jump 90", function() JumpPwr = 90; Notify("MOVE", "JumpPower = 90", 1.8) end)
+	MoveTab:Toggle("Noclip", false, function(v) NoclipEnabled = v end)
 
-	AimbotTab:AddToggle("Knife Dash Cooldown (1.5s)", false, "KnifeDashCooldownEnabled", function(v)
-		KnifeDashCooldownEnabled = v
-		DashHudFrame.Visible = v
-	end)
-	AimbotTab:AddButton("Dash Now (1.5s CD)", function()
-		if DashCooldownRemaining > 0 then
-			Notify("Knife Dash", string.format("Wait %.1fs", DashCooldownRemaining), 1.5)
-			return
-		end
-		LastDashTriggerTick = os.clock()
-		DashCooldownRemaining = KNIFE_DASH_COOLDOWN
-		local char = LocalPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if hrp then
-			hrp.AssemblyLinearVelocity = (hrp.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit * 72 + Vector3.new(0, 8, 0)
-		end
-	end)
-
-	MoveTab:AddSlider("WalkSpeed", 16, 150, 16, "NormalSpeed", function(v) NormalSpeed = v end)
-	MoveTab:AddSlider("JumpPower", 50, 220, 50, "NormalJump", function(v) NormalJump = v end)
-	MoveTab:AddToggle("Noclip", false, "NoclipEnabled", function(v) NoclipEnabled = v end)
-	MoveTab:AddToggle("Shift Lock (Lite)", false, "ShiftLockEnabled", function(v)
-		ShiftLockEnabled = v
-		if v and not ShiftLockLoaded then
-			local ok = pcall(function()
-				loadstring(game:HttpGet("https://scriptblox.com/raw/Universal-Script-Shift-lock-lite-213005"))()
-			end)
-			ShiftLockLoaded = ok
-			Notify("Shift Lock", ok and "Loaded" or "Failed to load", 2)
-		end
-	end)
-
-	ShieldTab:AddToggle("Anti-AFK / Shield Bypass", false, "AntiServerShieldEnabled", function(v) AntiServerShieldEnabled = v end)
-	ShieldTab:AddButton("Unlock Proximity Prompts", function()
-		local count = 0
-		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("ProximityPrompt") then
-				pcall(function()
-					obj.HoldDuration = 0
-					obj.RequiresLineOfSight = false
-					count += 1
-				end)
+	ShieldTab:Toggle("Anti-AFK", false, function(v) AntiAfk = v end)
+	ShieldTab:Button("Unlock Prompts", function()
+		local n = 0
+		for _, o in ipairs(workspace:GetDescendants()) do
+			if o:IsA("ProximityPrompt") then
+				pcall(function() o.HoldDuration = 0; o.RequiresLineOfSight = false; n += 1 end)
 			end
 		end
-		Notify("Shield", "Unlocked " .. count .. " prompts", 2)
-	end)
-
-	ConfigTab:AddButton("Save Config", function()
-		MemoryConfigStore[SelectedConfigName] = {
-			toggles = {
-				ESP_Player = ESP_Player,
-				ZenithRedESP = ZenithRedESP,
-				ShowFPSToggle = ShowFPSToggle,
-				FullbrightEnabled = FullbrightEnabled,
-				AimbotEnabled = AimbotEnabled,
-				HitboxEnabled = HitboxEnabled,
-				KnifeDashCooldownEnabled = KnifeDashCooldownEnabled,
-				NoclipEnabled = NoclipEnabled,
-				ShiftLockEnabled = ShiftLockEnabled,
-				AntiServerShieldEnabled = AntiServerShieldEnabled,
-			},
-			sliders = {
-				HitboxSize = HitboxSize,
-				NormalSpeed = NormalSpeed,
-				NormalJump = NormalJump,
-			}
-		}
-		if writefile then
-			pcall(function()
-				writefile("tanjiro_smos_cfg_" .. SelectedConfigName .. ".json", HttpService:JSONEncode(MemoryConfigStore[SelectedConfigName]))
-			end)
-		end
-		Notify("Config", "Saved [" .. SelectedConfigName .. "]", 2)
-	end)
-
-	ConfigTab:AddButton("Load Config", function()
-		local data = MemoryConfigStore[SelectedConfigName]
-		if not data and isfile and readfile then
-			local path = "tanjiro_smos_cfg_" .. SelectedConfigName .. ".json"
-			if pcall(function() return isfile(path) end) then
-				local ok, raw = pcall(function() return readfile(path) end)
-				if ok and raw then
-					pcall(function() data = HttpService:JSONDecode(raw) end)
-				end
-			end
-		end
-		if type(data) == "table" then
-			if type(data.sliders) == "table" then
-				for k, v in pairs(data.sliders) do
-					if RegisteredSliders[k] then RegisteredSliders[k].Set(tonumber(v)) end
-				end
-			end
-			if type(data.toggles) == "table" then
-				for k, v in pairs(data.toggles) do
-					if RegisteredToggles[k] then RegisteredToggles[k].ApplyConfigValue(not not v) end
-				end
-			end
-			Notify("Config", "Loaded [" .. SelectedConfigName .. "]", 2)
-		else
-			Notify("Config", "No saved config found", 2)
-		end
+		Notify("SHIELD", "Unlocked " .. n .. " prompts", 2)
 	end)
 
 	local lastFps = 0
 	RunService.RenderStepped:Connect(function(dt)
 		local now = os.clock()
-		if ShowFPSToggle and dt > 0 and (now - lastFps) >= 0.2 then
+		if ShowFPS and dt > 0 and (now - lastFps) >= 0.2 then
 			lastFps = now
-			FPSLabel.Text = "FPS: " .. math.floor(1 / dt)
-		end
-		if KnifeDashCooldownEnabled and DashCooldownRemaining > 0 then
-			DashCooldownRemaining = math.max(0, KNIFE_DASH_COOLDOWN - (now - LastDashTriggerTick))
-			DashBarFill.Size = UDim2.new(DashCooldownRemaining / KNIFE_DASH_COOLDOWN, 0, 1, 0)
-			DashHudLabel.Text = DashCooldownRemaining > 0 and string.format("Knife Dash: %.1fs", DashCooldownRemaining) or "Knife Dash: READY (1.5s)"
+			FPSLbl.Text = "FPS: " .. math.floor(1 / dt)
 		end
 	end)
 
 	task.spawn(function()
-		while PanelGui.Parent do
-			task.wait(0.15)
+		while HubGui.Parent do
+			task.wait(1.1)
+			if NeedsOwnerRefresh and OwnerUnlocked and RefreshOwnerLists then
+				NeedsOwnerRefresh = false
+				pcall(RefreshOwnerLists)
+			end
+			if not BusyFish and (AutoEquipRod or AutoCastFish or AutoClickReel or AutoSellWalk) then
+				BusyFish = true
+				pcall(function()
+					if AutoEquipRod or AutoCastFish then EquipRod() end
+					if AutoCastFish then
+						local t = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+						if t then pcall(function() t:Activate() end) end
+					end
+					if AutoClickReel then ClickGuiWord("REEL") end
+					if AutoSellWalk and MarketPos then
+						local bp = LocalPlayer:FindFirstChild("Backpack")
+						if bp and #bp:GetChildren() >= MaxInvSlots then
+							WalkTo(MarketPos)
+							ClickGuiWord("MARKET")
+							task.wait(0.8)
+							ClickGuiWord("SELL")
+							task.wait(0.8)
+							ClickGuiWord("CLOSE")
+							if FishPos then WalkTo(FishPos) end
+						end
+					end
+				end)
+				BusyFish = false
+			end
+		end
+	end)
+
+	task.spawn(function()
+		while HubGui.Parent do
+			task.wait(0.2)
 			pcall(function()
 				for _, p in ipairs(Players:GetPlayers()) do
 					if p ~= LocalPlayer and p.Character then
-						local hl = p.Character:FindFirstChild("TanjiroHl")
-						if ESP_Player or ZenithRedESP then
+						local hl = p.Character:FindFirstChild("TanjiroStarHl")
+						if ESP_Player then
 							if not hl then
 								hl = Instance.new("Highlight")
-								hl.Name = "TanjiroHl"
+								hl.Name = "TanjiroStarHl"
 								hl.FillTransparency = 0.55
 								hl.Parent = p.Character
 							end
-							hl.FillColor = ZenithRedESP and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(190, 195, 205)
+							hl.FillColor = Color3.fromRGB(255, 224, 120)
 							hl.OutlineColor = Color3.fromRGB(255, 255, 255)
 						elseif hl then
 							hl:Destroy()
 						end
 					end
 				end
-
-				if AimbotEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-					local myPos = LocalPlayer.Character.HumanoidRootPart.Position
-					local bestHead, bestDist = nil, math.huge
-					for _, p in ipairs(Players:GetPlayers()) do
-						if p ~= LocalPlayer and p.Character then
-							local head = p.Character:FindFirstChild("Head")
-							local hum = p.Character:FindFirstChildOfClass("Humanoid")
-							if head and hum and hum.Health > 0 then
-								local d = (head.Position - myPos).Magnitude
-								if d < bestDist then
-									bestDist = d
-									bestHead = head
-								end
-							end
-						end
-					end
-					if bestHead then Camera.CFrame = CFrame.new(Camera.CFrame.Position, bestHead.Position) end
-				end
-
 				if FullbrightEnabled then
 					Lighting.Ambient = Color3.fromRGB(255, 255, 255)
 					Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
 					Lighting.Brightness = 2
-					Lighting.ClockTime = 14
 				end
-			end)
-		end
-	end)
-
-	task.spawn(function()
-		while PanelGui.Parent do
-			task.wait(0.35)
-			pcall(function()
 				if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
 					local hum = LocalPlayer.Character.Humanoid
-					hum.WalkSpeed = NormalSpeed
+					hum.WalkSpeed = WalkSpd
 					hum.UseJumpPower = true
-					hum.JumpPower = NormalJump
-				end
-				if HitboxEnabled then
-					for _, p in ipairs(Players:GetPlayers()) do
-						if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-							local hrp = p.Character.HumanoidRootPart
-							hrp.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
-							hrp.Transparency = 0.7
-							hrp.CanCollide = false
-						end
-					end
+					hum.JumpPower = JumpPwr
 				end
 			end)
 		end
@@ -822,88 +939,130 @@ local function OpenMainHub()
 	end)
 
 	LocalPlayer.Idled:Connect(function()
-		if AntiServerShieldEnabled and VirtualUser then
-			pcall(function()
-				VirtualUser:CaptureController()
-				VirtualUser:ClickButton2(Vector2.new())
-			end)
+		if AntiAfk and VirtualUser then
+			pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end)
 		end
 	end)
 
-	Notify(HUB_TITLE, "Ready to use!", 2.5)
+	if IsOwnerAccount(LocalPlayer) then
+		OpenOwnerPanel()
+	end
+	Notify(HUB_TITLE, "Hub ready!", 2.5)
 end
 
--- ==================== KEY SCREEN ====================
+-- ==================== KEY + OWNER REQUEST SCREEN ====================
 local KeyGui = Instance.new("ScreenGui")
-KeyGui.Name = "PeakyBlinderKeyGui"
+KeyGui.Name = "TanjiroKeyGui"
 KeyGui.ResetOnSpawn = false
 KeyGui.IgnoreGuiInset = true
 KeyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 KeyGui.Parent = GuiParent
 
-local KeyCard = Instance.new("Frame")
-KeyCard.Size = UDim2.new(0, 380, 0, 195)
-KeyCard.Position = UDim2.new(0.5, -190, 0.5, -97)
-KeyCard.Active = true
-KeyCard.Parent = KeyGui
-Instance.new("UICorner", KeyCard).CornerRadius = UDim.new(0, 14)
-StyleBox(KeyCard, Color3.fromRGB(20, 20, 24), 0.16, Color3.fromRGB(255, 255, 255))
+local Card = Instance.new("Frame")
+Card.Size = UDim2.new(0, 390, 0, 210)
+Card.Position = UDim2.new(0.5, -195, 0.5, -105)
+Card.Active = true
+Card.ZIndex = 20
+Card.Parent = KeyGui
+Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 14)
+ApplyGlass(Card, Color3.fromRGB(20, 20, 24), 0.16, Color3.fromRGB(255, 224, 120))
+AddStars(Card, 20)
 
-local StatusLbl = Instance.new("TextLabel")
-StatusLbl.Size = UDim2.new(1, -24, 0, 32)
-StatusLbl.Position = UDim2.new(0, 12, 0, 12)
-StatusLbl.BackgroundTransparency = 1
-StatusLbl.Text = HUB_TITLE .. " — Enter Key (123123123)"
-StatusLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-StatusLbl.Font = Enum.Font.GothamBold
-StatusLbl.TextSize = 14
-StatusLbl.TextXAlignment = Enum.TextXAlignment.Left
-StatusLbl.Parent = KeyCard
+local KTitle = Instance.new("TextLabel")
+KTitle.Size = UDim2.new(1, -24, 0, 32)
+KTitle.Position = UDim2.new(0, 12, 0, 12)
+KTitle.BackgroundTransparency = 1
+KTitle.Text = "★ " .. HUB_TITLE .. " — Key: 123123123"
+KTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+KTitle.Font = Enum.Font.GothamBold
+KTitle.TextSize = 13
+KTitle.TextXAlignment = Enum.TextXAlignment.Left
+KTitle.ZIndex = 22
+KTitle.Parent = Card
+MakeDrag(Card, KTitle)
 
-local KeyBox = Instance.new("TextBox")
-KeyBox.Size = UDim2.new(1, -24, 0, 40)
-KeyBox.Position = UDim2.new(0, 12, 0, 56)
-KeyBox.Text = CurrentScriptKey
-KeyBox.PlaceholderText = "Enter key..."
-KeyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-KeyBox.Font = Enum.Font.GothamMedium
-KeyBox.TextSize = 13
-KeyBox.ClearTextOnFocus = false
-KeyBox.Parent = KeyCard
-Instance.new("UICorner", KeyBox).CornerRadius = UDim.new(0, 8)
-StyleBox(KeyBox, Color3.fromRGB(14, 14, 18), 0.25, Color3.fromRGB(255, 255, 255))
+local KBox = Instance.new("TextBox")
+KBox.Size = UDim2.new(1, -24, 0, 38)
+KBox.Position = UDim2.new(0, 12, 0, 54)
+KBox.Text = CurrentScriptKey
+KBox.PlaceholderText = "Enter key..."
+KBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+KBox.Font = Enum.Font.GothamMedium
+KBox.TextSize = 13
+KBox.ClearTextOnFocus = false
+KBox.ZIndex = 22
+KBox.Parent = Card
+Instance.new("UICorner", KBox).CornerRadius = UDim.new(0, 8)
+ApplyGlass(KBox, Color3.fromRGB(14, 14, 18), 0.25, Color3.fromRGB(255, 255, 255))
 
-local SubmitBtn = Instance.new("TextButton")
-SubmitBtn.Size = UDim2.new(1, -24, 0, 42)
-SubmitBtn.Position = UDim2.new(0, 12, 0, 112)
-SubmitBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-SubmitBtn.Text = "OPEN HUB"
-SubmitBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
-SubmitBtn.Font = Enum.Font.GothamBold
-SubmitBtn.TextSize = 13
-SubmitBtn.Parent = KeyCard
-Instance.new("UICorner", SubmitBtn).CornerRadius = UDim.new(0, 9)
+local KBtn = Instance.new("TextButton")
+KBtn.Size = UDim2.new(1, -24, 0, 40)
+KBtn.Position = UDim2.new(0, 12, 0, 104)
+KBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+KBtn.Text = "SUBMIT KEY"
+KBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+KBtn.Font = Enum.Font.GothamBold
+KBtn.TextSize = 13
+KBtn.ZIndex = 22
+KBtn.Parent = Card
+Instance.new("UICorner", KBtn).CornerRadius = UDim.new(0, 9)
 
-MakeDraggable(KeyCard, StatusLbl)
+local ReqBtn = Instance.new("TextButton")
+ReqBtn.Size = UDim2.new(1, -24, 0, 34)
+ReqBtn.Position = UDim2.new(0, 12, 0, 154)
+ReqBtn.BackgroundColor3 = Color3.fromRGB(255, 224, 120)
+ReqBtn.Text = "REQUEST OWNER #" .. OWNER_NUMBER
+ReqBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+ReqBtn.Font = Enum.Font.GothamBold
+ReqBtn.TextSize = 11
+ReqBtn.ZIndex = 22
+ReqBtn.Parent = Card
+Instance.new("UICorner", ReqBtn).CornerRadius = UDim.new(0, 8)
 
-local function CheckKey()
-	local typed = tostring(KeyBox.Text or ""):match("^%s*(.-)%s*$")
-	if typed == CurrentScriptKey or typed == OWNER_TAB_PASSWORD or IsOwnerAccount(LocalPlayer) or IsRegisteredMember(LocalPlayer) then
-		if typed == OWNER_TAB_PASSWORD or IsOwnerAccount(LocalPlayer) then
-			OwnerUnlocked = true
+ReqBtn.MouseButton1Click:Connect(function()
+	local e = EnsureEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
+	e.waitingAccept = true
+	SendSignal("request_key", LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
+	KTitle.Text = "Request sent to Owner #" .. OWNER_NUMBER .. "..."
+	KTitle.TextColor3 = Color3.fromRGB(255, 224, 120)
+end)
+
+local function SubmitKey()
+	local typed = tostring(KBox.Text or ""):match("^%s*(.-)%s*$")
+	if typed == OWNER_TAB_PASSWORD or IsOwnerAccount(LocalPlayer) then
+		OwnerUnlocked = true
+		LaunchHub()
+		return
+	end
+	if typed == CurrentScriptKey then
+		local e = EnsureEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
+		if e.accepted or MEMBER_USERNAMES[tostring(LocalPlayer.Name):lower()] then
+			LaunchHub()
+		else
+			e.waitingAccept = true
+			SendSignal("request_key", LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
+			KTitle.Text = "Waiting Owner #" .. OWNER_NUMBER .. " ACCEPT..."
+			KTitle.TextColor3 = Color3.fromRGB(120, 255, 165)
+			task.spawn(function()
+				while KeyGui.Parent and not HubLoaded do
+					local cur = ScriptPlayersRegistry[tostring(LocalPlayer.UserId)]
+					if cur and cur.accepted then
+						LaunchHub()
+						break
+					end
+					task.wait(0.8)
+				end
+			end)
 		end
-		OpenMainHub()
 	else
-		StatusLbl.Text = "Wrong key! Use 123123123"
-		StatusLbl.TextColor3 = Color3.fromRGB(255, 85, 85)
+		KTitle.Text = "Wrong key! Try 123123123"
+		KTitle.TextColor3 = Color3.fromRGB(255, 85, 85)
 	end
 end
 
-SubmitBtn.MouseButton1Click:Connect(CheckKey)
-KeyBox.FocusLost:Connect(function(enter)
-	if enter then CheckKey() end
-end)
+KBtn.MouseButton1Click:Connect(SubmitKey)
+KBox.FocusLost:Connect(function(enter) if enter then SubmitKey() end end)
 
 if IsOwnerAccount(LocalPlayer) then
-	task.defer(OpenMainHub)
+	task.defer(LaunchHub)
 end
