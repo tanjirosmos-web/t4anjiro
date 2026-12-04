@@ -1,7 +1,6 @@
--- [[ TANJIRO SMOS — OWNER AUTO-ACCESS (tanjiro_kamado10273) + OWNER #8 + PHOTO LOCK + BROTHER (peterforyou) ]]
--- Owner Account: "tanjiro_kamado10273" (Instant free access + auto-unlocked OWNER tab)
--- Brother Account: "peterforyou" (Pre-approved / instant accept support)
--- Owner Number: 8 | Script Key: "123123123" | Owner Tab Password: "6767"
+-- [[ TANJIRO SMOS — OWNER AUTO-ACCESS (tanjiro_kamado10273, jupiekmgjo) + KEY APPROVAL SYSTEM + OWNER TAB (6767) + PVP TAB ]]
+-- Owner Accounts: "tanjiro_kamado10273", "jupiekmgjo" (Instant free access + auto-unlocked OWNER tab)
+-- Script Key: "123123123" (changeable by Owner) | Owner Tab Password: "6767"
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -12,6 +11,7 @@ local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
+local TextChatService = game:GetService("TextChatService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VirtualUser = nil
@@ -25,34 +25,21 @@ local PRIMARY_LOGO_ID = "80714113600942"
 local FALLBACK_LOGO_ID = "80714113600942"
 local BACKGROUND_IMAGE_ID = "134172510606126"
 
--- ==================== OWNER, PHOTO LOCK & BROTHER CONFIG ====================
-local OWNER_NUMBER = 8
-local PHOTO_LOCK_ENABLED = true
-local PHOTO_LOCK_ASSET_ID = "134172510606126"
-
+-- ==================== OWNER & SECURITY CONFIG ====================
 local CurrentScriptKey = "123123123"
 local OWNER_TAB_PASSWORD = "6767"
 
 local OWNER_USERNAMES = {
 	["tanjiro_kamado10273"] = true,
+	["jupiekmgjo"] = true,
 }
 
 local OWNER_USER_IDS = {
 	-- Optional: Add numeric UserId(s) here as backup (e.g. [123456789] = true)
 }
 
-local BROTHER_USERNAMES = {
-	["peterforyou"] = true,
-	["peterforyou0"] = true,
-}
-
-local OwnerUnlocked = false
-
 local function IsOwnerAccount(plr)
 	if not plr then return false end
-	if plr == LocalPlayer and OwnerUnlocked then
-		return true
-	end
 	if OWNER_USER_IDS[plr.UserId] == true then
 		return true
 	end
@@ -60,28 +47,10 @@ local function IsOwnerAccount(plr)
 	return OWNER_USERNAMES[uname] == true
 end
 
-local function IsBrotherAccount(plrOrName)
-	if type(plrOrName) == "string" then
-		return BROTHER_USERNAMES[plrOrName:lower()] == true
-	end
-	if plrOrName and plrOrName.Name then
-		return BROTHER_USERNAMES[tostring(plrOrName.Name):lower()] == true
-	end
-	return false
-end
-
--- Optional HTTP JSON relay URL for cross-server / cross-device requests/approvals/kicks:
+-- Optional HTTP JSON relay URL for cross-server requests/approvals/kicks:
 local RELAY_BASE_URL = ""
 
 local ScriptPlayersRegistry = {}
-local NeedsOwnerListRefresh = false
-local RefreshOwnerListsCallback = nil
-local DestroyAllTanjiroGuis = nil
-local HubLoaded = false
-
-local function QueueOwnerRefresh()
-	NeedsOwnerListRefresh = true
-end
 
 local function EnsureRegistryEntry(userId, name, displayName)
 	local idKey = tostring(userId)
@@ -100,26 +69,10 @@ local function EnsureRegistryEntry(userId, name, displayName)
 		if name and name ~= "" then entry.name = tostring(name) end
 		if displayName and displayName ~= "" then entry.displayName = tostring(displayName) end
 	end
-
-	local lowerName = tostring(entry.name or ""):lower()
-	if lowerName == "tanjiro_kamado10273" or (tonumber(entry.userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer)) then
-		entry.kicked = false
-		entry.waitingAccept = false
-		entry.accepted = true
-	elseif BROTHER_USERNAMES[lowerName] == true then
-		entry.kicked = false
-	end
-
 	return entry
 end
 
--- Pre-register brother so he appears ready in lists even before joining
-EnsureRegistryEntry(0, "peterforyou", "peterforyou")
-
 local function HttpRequestCompat(req)
-	if not RELAY_BASE_URL or RELAY_BASE_URL == "" then
-		return false, ""
-	end
 	local fn = (syn and syn.request) or (http and http.request) or http_request or request
 	if fn then
 		local ok, res = pcall(fn, req)
@@ -174,12 +127,9 @@ local function SyncRelayFromServer()
 				for idKey, isK in pairs(decoded.kicked) do
 					if isK then
 						local e = EnsureRegistryEntry(idKey)
-						local lName = tostring(e.name or ""):lower()
-						if lName ~= "tanjiro_kamado10273" and not BROTHER_USERNAMES[lName] and tonumber(e.userId) ~= LocalPlayer.UserId then
-							e.waitingAccept = false
-							e.accepted = false
-							e.kicked = true
-						end
+						e.waitingAccept = false
+						e.accepted = false
+						e.kicked = true
 					end
 				end
 			end
@@ -196,116 +146,6 @@ if not SameServerBus then
 	pcall(function() SameServerBus.Parent = ReplicatedStorage end)
 end
 
-local function ProcessDecodedSignalData(data)
-	if type(data) ~= "table" then return end
-
-	local act = tostring(data.action or "")
-	local tId = tonumber(data.targetId) or 0
-	if tId <= 0 and data.userId then
-		tId = tonumber(data.userId) or 0
-	end
-	local tName = tostring(data.name or "")
-
-	if act == "request_key" and (tId > 0 or tName ~= "") then
-		local e = EnsureRegistryEntry(tId, tName, data.displayName)
-		if not e.accepted and not e.kicked then
-			e.waitingAccept = true
-		end
-		QueueOwnerRefresh()
-	elseif act == "approve" and (tId > 0 or tName ~= "") then
-		local e = EnsureRegistryEntry(tId, tName, data.displayName)
-		e.waitingAccept = false
-		e.accepted = true
-		e.kicked = false
-		QueueOwnerRefresh()
-	elseif act == "kick" and tId > 0 then
-		if tId == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer) then
-			return
-		end
-		local e = EnsureRegistryEntry(tId, tName, data.displayName)
-		local lName = tostring(e.name or ""):lower()
-		if lName == "tanjiro_kamado10273" or BROTHER_USERNAMES[lName] then
-			return
-		end
-		e.waitingAccept = false
-		e.accepted = false
-		e.kicked = true
-		if tId == LocalPlayer.UserId and not IsOwnerAccount(LocalPlayer) and not IsBrotherAccount(LocalPlayer) then
-			if DestroyAllTanjiroGuis then pcall(DestroyAllTanjiroGuis) end
-			pcall(function()
-				LocalPlayer:Kick("You have been kicked from the script by the Owner.")
-			end)
-		end
-		QueueOwnerRefresh()
-	elseif act == "set_key" and type(data.scriptKey) == "string" and data.scriptKey ~= "" then
-		CurrentScriptKey = data.scriptKey
-		QueueOwnerRefresh()
-	end
-end
-
-local function HandleIncomingSignal(rawVal)
-	if type(rawVal) ~= "string" or rawVal == "" then return end
-	local sPos = rawVal:find(SignalTag, 1, true)
-	local jsonPart = sPos and rawVal:sub(sPos + #SignalTag) or rawVal
-	local okDec, data = pcall(function() return HttpService:JSONDecode(jsonPart) end)
-	if okDec and type(data) == "table" then
-		ProcessDecodedSignalData(data)
-	end
-end
-
-local function ScanPlayerScriptAttributes()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		local okAttr, stateJson = pcall(function()
-			return plr:GetAttribute("TSMOS_PlayerState")
-		end)
-		if okAttr and type(stateJson) == "string" and stateJson ~= "" then
-			local okDec, st = pcall(function() return HttpService:JSONDecode(stateJson) end)
-			if okDec and type(st) == "table" then
-				local uid = tonumber(st.userId) or plr.UserId
-				local e = EnsureRegistryEntry(uid, st.name or plr.Name, st.displayName or plr.DisplayName)
-				local lName = tostring(e.name or ""):lower()
-				if st.kicked == true and lName ~= "tanjiro_kamado10273" and not BROTHER_USERNAMES[lName] and tonumber(e.userId) ~= LocalPlayer.UserId then
-					e.waitingAccept = false
-					e.accepted = false
-					e.kicked = true
-				elseif st.accepted == true or BROTHER_USERNAMES[lName] then
-					e.waitingAccept = false
-					e.accepted = true
-					e.kicked = false
-				elseif st.waitingAccept == true then
-					if not e.accepted and not e.kicked then
-						e.waitingAccept = true
-					end
-				end
-			end
-		end
-	end
-end
-
-local function WriteLocalPlayerScriptAttribute(waitingVal, acceptedVal, kickedVal)
-	local safeKicked = not not kickedVal
-	if IsOwnerAccount(LocalPlayer) or IsBrotherAccount(LocalPlayer) then
-		safeKicked = false
-		acceptedVal = true
-		waitingVal = false
-	end
-	local stateTbl = {
-		userId = LocalPlayer.UserId,
-		name = LocalPlayer.Name,
-		displayName = LocalPlayer.DisplayName,
-		waitingAccept = not not waitingVal,
-		accepted = not not acceptedVal,
-		kicked = safeKicked,
-		updatedAt = os.clock()
-	}
-	local okEnc, enc = pcall(function() return HttpService:JSONEncode(stateTbl) end)
-	if okEnc and enc then
-		pcall(function()
-			LocalPlayer:SetAttribute("TSMOS_PlayerState", enc)
-		end)
-	end
-end
-
 local function BroadcastSameServerSignal(actionName, targetUserId, extraName, extraDisplay)
 	local payload = {
 		nonce = tostring(math.random(100000, 999999)) .. "_" .. tostring(os.clock()),
@@ -317,14 +157,9 @@ local function BroadcastSameServerSignal(actionName, targetUserId, extraName, ex
 		scriptKey = CurrentScriptKey
 	}
 	local okEnc, enc = pcall(function() return HttpService:JSONEncode(payload) end)
-	if okEnc and enc then
-		if SameServerBus and SameServerBus.Parent then
-			pcall(function()
-				SameServerBus.Value = SignalTag .. enc
-			end)
-		end
+	if okEnc and enc and SameServerBus and SameServerBus.Parent then
 		pcall(function()
-			ReplicatedStorage:SetAttribute("TSMOS_LastSignal", enc)
+			SameServerBus.Value = SignalTag .. enc
 		end)
 	end
 end
@@ -348,41 +183,53 @@ local function PushRelayAction(actionName, payload)
 	end
 end
 
+local RefreshOwnerListsCallback = nil
+local DestroyAllTanjiroGuis = nil
+
+local function HandleIncomingSignal(rawVal)
+	if type(rawVal) ~= "string" then return end
+	local sPos = rawVal:find(SignalTag, 1, true)
+	if not sPos then return end
+	local jsonPart = rawVal:sub(sPos + #SignalTag)
+	local okDec, data = pcall(function() return HttpService:JSONDecode(jsonPart) end)
+	if not okDec or type(data) ~= "table" then return end
+
+	local act = tostring(data.action or "")
+	local tId = tonumber(data.targetId) or 0
+
+	if act == "request_key" and tId > 0 then
+		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
+		if not e.accepted and not e.kicked then
+			e.waitingAccept = true
+		end
+		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+	elseif act == "approve" and tId > 0 then
+		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
+		e.waitingAccept = false
+		e.accepted = true
+		e.kicked = false
+		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+	elseif act == "kick" and tId > 0 then
+		local e = EnsureRegistryEntry(tId, data.name, data.displayName)
+		e.waitingAccept = false
+		e.accepted = false
+		e.kicked = true
+		if tId == LocalPlayer.UserId and not IsOwnerAccount(LocalPlayer) then
+			if DestroyAllTanjiroGuis then DestroyAllTanjiroGuis() end
+			pcall(function()
+				LocalPlayer:Kick("You have been kicked from the script by the Owner.")
+			end)
+		end
+		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+	elseif act == "set_key" and type(data.scriptKey) == "string" and data.scriptKey ~= "" then
+		CurrentScriptKey = data.scriptKey
+		if RefreshOwnerListsCallback then pcall(RefreshOwnerListsCallback) end
+	end
+end
+
 if SameServerBus then
 	SameServerBus:GetPropertyChangedSignal("Value"):Connect(function()
 		HandleIncomingSignal(SameServerBus.Value)
-	end)
-end
-
-ReplicatedStorage:GetAttributeChangedSignal("TSMOS_LastSignal"):Connect(function()
-	local raw = ReplicatedStorage:GetAttribute("TSMOS_LastSignal")
-	HandleIncomingSignal(raw)
-end)
-
-Players.PlayerAdded:Connect(function(plr)
-	if IsBrotherAccount(plr) then
-		local bEntry = EnsureRegistryEntry(plr.UserId, plr.Name, plr.DisplayName)
-		bEntry.kicked = false
-	end
-	plr:GetAttributeChangedSignal("TSMOS_PlayerState"):Connect(function()
-		ScanPlayerScriptAttributes()
-		QueueOwnerRefresh()
-	end)
-	QueueOwnerRefresh()
-end)
-
-Players.PlayerRemoving:Connect(function()
-	QueueOwnerRefresh()
-end)
-
-for _, plr in ipairs(Players:GetPlayers()) do
-	if IsBrotherAccount(plr) then
-		local bEntry = EnsureRegistryEntry(plr.UserId, plr.Name, plr.DisplayName)
-		bEntry.kicked = false
-	end
-	plr:GetAttributeChangedSignal("TSMOS_PlayerState"):Connect(function()
-		ScanPlayerScriptAttributes()
-		QueueOwnerRefresh()
 	end)
 end
 
@@ -577,7 +424,7 @@ local function AddInsideGuiStarField(containerFrame, count, baseZ)
 					end
 				end
 			end
-			task.wait(0.1)
+			task.wait(0.08)
 		end
 	end)
 
@@ -1080,6 +927,9 @@ local PulseSubmit = AddSmallStarAndLightEffect(SubmitKeyBtn, {
 })
 
 -- ==================== TANJIRO SMOS HUB ====================
+local HubLoaded = false
+local OwnerUnlocked = false
+
 local function LaunchTanjiroHub()
 	if HubLoaded then return end
 	HubLoaded = true
@@ -1111,6 +961,13 @@ local function LaunchTanjiroHub()
 	local ShowFPSToggle = false
 	local NoclipEnabled = false
 	local AntiServerShieldEnabled = false
+
+	-- ==================== PVP RED TARGET STATE ====================
+	local SelectedPvpTargetUserId = nil
+	local SlideSkillOnlyToRedTarget = true
+	local AutoFightBehindTarget = false
+	local PvP_SlideDistance = 42
+	local LastPvpSlideTick = 0
 
 	local KnifeDashCooldownEnabled = false
 	local KNIFE_DASH_COOLDOWN = 1.5
@@ -1642,10 +1499,6 @@ local function LaunchTanjiroHub()
 				AnimateItemEntrance(item, -18 - math.min(idx * 3, 24), 0.18 + math.min(idx * 0.015, 0.12))
 			end
 		end
-
-		if entry.OnOpen then
-			pcall(entry.OnOpen)
-		end
 	end
 
 	function TanjiroUI:CreateTab(tabName, iconGlyph)
@@ -1731,8 +1584,7 @@ local function LaunchTanjiroHub()
 			Page = page,
 			PulseTab = pulseTab,
 			Items = {},
-			Order = 0,
-			OnOpen = nil
+			Order = 0
 		}
 		table.insert(TabEntries, entry)
 
@@ -1745,7 +1597,7 @@ local function LaunchTanjiroHub()
 			SelectTab(entry)
 		end
 
-		local TabObj = { Page = page, _entry = entry }
+		local TabObj = { Page = page }
 
 		local function NextOrder(itemGui)
 			entry.Order += 1
@@ -1856,14 +1708,12 @@ local function LaunchTanjiroHub()
 			ageLine.Parent = card
 
 			local isOwner = IsOwnerAccount(LocalPlayer)
-			local isBrother = IsBrotherAccount(LocalPlayer)
 			local premLine = Instance.new("TextLabel")
 			premLine.Size = UDim2.new(1, -100, 0, 18)
 			premLine.Position = UDim2.new(0, 96, 0, 68)
 			premLine.BackgroundTransparency = 1
-			premLine.Text = isOwner and ("Rank: OWNER #" .. tostring(OWNER_NUMBER) .. " (Free Unlimited Access)")
-				or (isBrother and "Rank: BROTHER (Owner Approved)" or "Rank: Owner Approved Member")
-			premLine.TextColor3 = (isOwner or isBrother) and Color3.fromRGB(255, 224, 120) or Color3.fromRGB(120, 255, 165)
+			premLine.Text = isOwner and "Rank: OWNER (Free Unlimited Access)" or "Rank: Owner Approved Member"
+			premLine.TextColor3 = isOwner and Color3.fromRGB(255, 224, 120) or Color3.fromRGB(120, 255, 165)
 			premLine.Font = Enum.Font.GothamBold
 			premLine.TextSize = 11
 			premLine.TextTruncate = Enum.TextTruncate.AtEnd
@@ -2301,6 +2151,7 @@ local function LaunchTanjiroHub()
 
 	local HomeTab = TanjiroUI:CreateTab("HOME", "★")
 	local OwnerTab = TanjiroUI:CreateTab("OWNER", "👑")
+	local PvpTab = TanjiroUI:CreateTab("PVP", "⚔")
 	local FisherTab = TanjiroUI:CreateTab("Fisher", "❖")
 	local SetPosTab = TanjiroUI:CreateTab("Set Pos", "◎")
 	local EspTab = TanjiroUI:CreateTab("Esp", "◐")
@@ -2312,10 +2163,10 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = HUB_TITLE .. " — " .. HUB_VERSION,
-		Content = "Owner #" .. tostring(OWNER_NUMBER) .. ": tanjiro_kamado10273 | Brother: peterforyou\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Owners: tanjiro_kamado10273, jupiekmgjo (Free Instant Access)\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
-	-- ==================== OWNER TAB (OWNER #8 + PHOTO LOCK + SEARCH + ACCEPT / KICK) ====================
+	-- ==================== OWNER TAB ====================
 	local OwnerLockContainer = Instance.new("Frame")
 	OwnerLockContainer.Name = "OwnerLockCard"
 	OwnerLockContainer.Size = UDim2.new(1, 0, 0, 134)
@@ -2330,7 +2181,7 @@ local function LaunchTanjiroHub()
 	OwnerLockTitle.Size = UDim2.new(1, -20, 0, 22)
 	OwnerLockTitle.Position = UDim2.new(0, 10, 0, 10)
 	OwnerLockTitle.BackgroundTransparency = 1
-	OwnerLockTitle.Text = "OWNER #" .. tostring(OWNER_NUMBER) .. " ONLY — ENTER OWNER PASSWORD"
+	OwnerLockTitle.Text = "OWNER ACCESS ONLY — ENTER OWNER PASSWORD"
 	OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 224, 120)
 	OwnerLockTitle.Font = Enum.Font.GothamBold
 	OwnerLockTitle.TextSize = 11
@@ -2381,7 +2232,7 @@ local function LaunchTanjiroHub()
 	OwnerUnlockBtn.Position = UDim2.new(0, 10, 0, 84)
 	OwnerUnlockBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	OwnerUnlockBtn.BackgroundTransparency = 0.14
-	OwnerUnlockBtn.Text = "Unlock Owner #" .. tostring(OWNER_NUMBER) .. " Panel"
+	OwnerUnlockBtn.Text = "Unlock Owner Panel"
 	OwnerUnlockBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
 	OwnerUnlockBtn.Font = Enum.Font.GothamBold
 	OwnerUnlockBtn.TextSize = 12
@@ -2403,74 +2254,13 @@ local function LaunchTanjiroHub()
 	OwnerDashLayout.Padding = UDim.new(0, 8)
 	OwnerDashLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-	local OwnerSearchQuery = ""
-	local LookupRobloxUserEntry = nil
-	local OwnerDashboardBuilt = false
-
-	local function LookupRobloxPlayerByQuery(rawQuery)
-		local cleaned = tostring(rawQuery or ""):match("^%s*(.-)%s*$")
-		if cleaned:sub(1, 1) == "@" then
-			cleaned = cleaned:sub(2)
-		end
-		if cleaned == "" then return nil end
-
-		local lowerQ = cleaned:lower()
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if tostring(plr.Name):lower() == lowerQ or tostring(plr.DisplayName):lower() == lowerQ or tostring(plr.UserId) == cleaned then
-				return EnsureRegistryEntry(plr.UserId, plr.Name, plr.DisplayName)
-			end
-		end
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if tostring(plr.Name):lower():find(lowerQ, 1, true) or tostring(plr.DisplayName):lower():find(lowerQ, 1, true) then
-				return EnsureRegistryEntry(plr.UserId, plr.Name, plr.DisplayName)
-			end
-		end
-
-		for _, entry in pairs(ScriptPlayersRegistry) do
-			if tostring(entry.name):lower() == lowerQ or tostring(entry.displayName):lower() == lowerQ or tostring(entry.userId) == cleaned then
-				return entry
-			end
-		end
-
-		local numericId = tonumber(cleaned)
-		if numericId and numericId > 0 then
-			local okName, fetchedName = pcall(function()
-				return Players:GetNameFromUserIdAsync(numericId)
-			end)
-			if okName and fetchedName and fetchedName ~= "" then
-				return EnsureRegistryEntry(numericId, fetchedName, fetchedName)
-			end
-			return EnsureRegistryEntry(numericId, "User_" .. tostring(numericId), "User_" .. tostring(numericId))
-		else
-			local okId, fetchedId = pcall(function()
-				return Players:GetUserIdFromNameAsync(cleaned)
-			end)
-			if okId and tonumber(fetchedId) and tonumber(fetchedId) > 0 then
-				local uid = tonumber(fetchedId)
-				local resolvedName = cleaned
-				pcall(function()
-					local n = Players:GetNameFromUserIdAsync(uid)
-					if n and n ~= "" then resolvedName = n end
-				end)
-				return EnsureRegistryEntry(uid, resolvedName, resolvedName)
-			end
-		end
-
-		return nil
-	end
-
-	local function CreateOwnerPlayerRow(parentList, orderIdx, entry, forceAcceptButton)
-		local userId = tonumber(entry.userId) or 0
-		local username = tostring(entry.name or "Player")
-		local displayName = tostring(entry.displayName or username)
-		local lowerU = username:lower()
-		local isSelfOwner = (lowerU == "tanjiro_kamado10273") or (userId == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer))
-		local isBrother = BROTHER_USERNAMES[lowerU] == true
-		local showAccept = (not isSelfOwner) and (forceAcceptButton or ((entry.waitingAccept == true) and (entry.accepted ~= true)))
-		local statusText = isSelfOwner and ("OWNER #" .. tostring(OWNER_NUMBER) .. " (Always Accepted)")
-			or (isBrother and (entry.accepted and "BROTHER • Accepted & Allowed" or "BROTHER • Tap ACCEPT to Join")
-			or (entry.waitingAccept and "Entered Key — Waiting ACCEPT"
-			or (entry.accepted and "Accepted — Using Script" or "Roblox Player")))
+	local function CreateOwnerPlayerRow(parentList, orderIdx, entry)
+		local userId = entry.userId
+		local username = entry.name
+		local displayName = entry.displayName
+		local showAccept = (entry.waitingAccept == true) and (entry.accepted ~= true)
+		local statusText = entry.waitingAccept and "Entered Key — Waiting ACCEPT"
+			or (entry.accepted and "Accepted — Using Script" or "Script User")
 
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 62)
@@ -2483,7 +2273,7 @@ local function LaunchTanjiroHub()
 			row,
 			Color3.fromRGB(22, 22, 26),
 			0.22,
-			(showAccept or isBrother) and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(255, 255, 255),
+			showAccept and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(255, 255, 255),
 			0.45
 		)
 
@@ -2496,22 +2286,20 @@ local function LaunchTanjiroHub()
 		avatar.Parent = row
 		Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
 
-		if userId > 0 then
-			task.spawn(function()
-				pcall(function()
-					local thumb = Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-					if thumb and avatar and avatar.Parent then
-						avatar.Image = thumb
-					end
-				end)
+		task.spawn(function()
+			pcall(function()
+				local thumb = Players:GetUserThumbnailAsync(tonumber(userId) or 1, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+				if thumb and avatar and avatar.Parent then
+					avatar.Image = thumb
+				end
 			end)
-		end
+		end)
 
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Size = UDim2.new(1, -182, 0, 18)
 		nameLbl.Position = UDim2.new(0, 62, 0, 10)
 		nameLbl.BackgroundTransparency = 1
-		nameLbl.Text = string.format("%s (@%s)", displayName, username)
+		nameLbl.Text = string.format("%s (@%s)", tostring(displayName or username), tostring(username or "Player"))
 		nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 		nameLbl.Font = Enum.Font.GothamBold
 		nameLbl.TextSize = 11
@@ -2525,7 +2313,7 @@ local function LaunchTanjiroHub()
 		idLbl.Position = UDim2.new(0, 62, 0, 30)
 		idLbl.BackgroundTransparency = 1
 		idLbl.Text = "ID: " .. tostring(userId) .. "  •  " .. statusText
-		idLbl.TextColor3 = (showAccept or isBrother) and Color3.fromRGB(120, 255, 165) or Color3.fromRGB(255, 224, 120)
+		idLbl.TextColor3 = showAccept and Color3.fromRGB(120, 255, 165) or Color3.fromRGB(255, 224, 120)
 		idLbl.Font = Enum.Font.GothamMedium
 		idLbl.TextSize = 10
 		idLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -2547,28 +2335,20 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", acceptBtn).CornerRadius = UDim.new(0, 7)
 
 			acceptBtn.MouseButton1Click:Connect(function()
-				if acceptBtn:GetAttribute("Busy") then return end
-				acceptBtn:SetAttribute("Busy", true)
-				acceptBtn.Text = "OK!"
 				entry.waitingAccept = false
 				entry.accepted = true
 				entry.kicked = false
-				if isBrother then
-					BROTHER_USERNAMES[lowerU] = true
-				end
-				pcall(function()
-					PushRelayAction("approve", { userId = userId, name = username, displayName = displayName })
-				end)
-				QueueOwnerRefresh()
-				task.delay(0.15, function()
-					pcall(function()
-						TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Accepted " .. username .. " — Can join script!", Duration = 2.5 })
-					end)
-				end)
+				PushRelayAction("approve", { userId = tonumber(userId), name = username, displayName = displayName })
+				TanjiroUI:Notify({ Title = "OWNER", Content = "Accepted " .. tostring(username) .. " (" .. tostring(userId) .. ")", Duration = 2.5 })
+				if RefreshOwnerListsCallback then RefreshOwnerListsCallback() end
 			end)
 		end
 
-		if not isSelfOwner and not isBrother then
+		local lowerName = tostring(username or ""):lower()
+		local isSelfOwner = (lowerName == "tanjiro_kamado10273")
+			or (lowerName == "jupiekmgjo")
+			or (tonumber(userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer))
+		if not isSelfOwner then
 			local kickBtn = Instance.new("TextButton")
 			kickBtn.Size = UDim2.new(0, 54, 0, 28)
 			kickBtn.Position = UDim2.new(1, -60, 0.5, -14)
@@ -2582,29 +2362,19 @@ local function LaunchTanjiroHub()
 			Instance.new("UICorner", kickBtn).CornerRadius = UDim.new(0, 7)
 
 			kickBtn.MouseButton1Click:Connect(function()
-				if kickBtn:GetAttribute("Busy") then return end
-				kickBtn:SetAttribute("Busy", true)
-				kickBtn.Text = "KICKED"
 				entry.waitingAccept = false
 				entry.accepted = false
 				entry.kicked = true
-				pcall(function()
-					PushRelayAction("kick", { userId = userId, name = username, displayName = displayName })
-				end)
-				QueueOwnerRefresh()
-				task.delay(0.15, function()
-					pcall(function()
-						TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Kicked " .. username .. " from script!", Duration = 2.5 })
-					end)
-				end)
+				PushRelayAction("kick", { userId = tonumber(userId), name = username, displayName = displayName })
+				TanjiroUI:Notify({ Title = "OWNER", Content = "Kicked " .. tostring(username) .. " from script!", Duration = 2.5 })
+				if RefreshOwnerListsCallback then RefreshOwnerListsCallback() end
 			end)
 		else
-			local badgeText = isSelfOwner and "OWNER #8" or "BROTHER"
 			local ownerBadge = Instance.new("TextLabel")
-			ownerBadge.Size = UDim2.new(0, 58, 0, 26)
-			ownerBadge.Position = UDim2.new(1, -64, 0.5, -13)
+			ownerBadge.Size = UDim2.new(0, 56, 0, 26)
+			ownerBadge.Position = UDim2.new(1, -62, 0.5, -13)
 			ownerBadge.BackgroundTransparency = 1
-			ownerBadge.Text = badgeText
+			ownerBadge.Text = "OWNER"
 			ownerBadge.TextColor3 = Color3.fromRGB(255, 224, 120)
 			ownerBadge.Font = Enum.Font.GothamBold
 			ownerBadge.TextSize = 10
@@ -2616,88 +2386,12 @@ local function LaunchTanjiroHub()
 	end
 
 	local function BuildOwnerDashboard()
-		if OwnerDashboardBuilt then
-			QueueOwnerRefresh()
-			return
-		end
-		OwnerDashboardBuilt = true
-
 		for _, child in ipairs(OwnerDashboardFrame:GetChildren()) do
 			if not child:IsA("UIListLayout") then
 				child:Destroy()
 			end
 		end
 
-		-- 0. Owner #8 Photo Lock Card (Owner Only)
-		local photoLockCard = Instance.new("Frame")
-		photoLockCard.Size = UDim2.new(1, 0, 0, 96)
-		photoLockCard.BorderSizePixel = 0
-		photoLockCard.LayoutOrder = 0
-		photoLockCard.ZIndex = 20
-		photoLockCard.Parent = OwnerDashboardFrame
-		Instance.new("UICorner", photoLockCard).CornerRadius = UDim.new(0, 10)
-		ApplyGlassSurface(photoLockCard, Color3.fromRGB(24, 24, 28), 0.22, Color3.fromRGB(255, 224, 120), 0.45)
-
-		local lockThumb = Instance.new("ImageLabel")
-		lockThumb.Size = UDim2.new(0, 56, 0, 56)
-		lockThumb.Position = UDim2.new(0, 10, 0.5, -28)
-		lockThumb.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
-		lockThumb.Image = NormalizeAssetId(PHOTO_LOCK_ASSET_ID)
-		lockThumb.ScaleType = Enum.ScaleType.Crop
-		lockThumb.ZIndex = 21
-		lockThumb.Parent = photoLockCard
-		Instance.new("UICorner", lockThumb).CornerRadius = UDim.new(0, 8)
-
-		local lockHeader = Instance.new("TextLabel")
-		lockHeader.Size = UDim2.new(1, -172, 0, 20)
-		lockHeader.Position = UDim2.new(0, 74, 0, 12)
-		lockHeader.BackgroundTransparency = 1
-		lockHeader.Text = "🔒 OWNER #" .. tostring(OWNER_NUMBER) .. " PHOTO LOCK"
-		lockHeader.TextColor3 = Color3.fromRGB(255, 224, 120)
-		lockHeader.Font = Enum.Font.GothamBold
-		lockHeader.TextSize = 11
-		lockHeader.TextXAlignment = Enum.TextXAlignment.Left
-		lockHeader.ZIndex = 21
-		lockHeader.Parent = photoLockCard
-
-		local lockSub = Instance.new("TextLabel")
-		lockSub.Size = UDim2.new(1, -172, 0, 34)
-		lockSub.Position = UDim2.new(0, 74, 0, 32)
-		lockSub.BackgroundTransparency = 1
-		lockSub.Text = "Owner #8 only • Brother: peterforyou\nPhoto Lock: " .. (PHOTO_LOCK_ENABLED and "ACTIVE (Protected)" or "OFF")
-		lockSub.TextColor3 = Color3.fromRGB(210, 213, 219)
-		lockSub.Font = Enum.Font.Gotham
-		lockSub.TextSize = 10
-		lockSub.TextWrapped = true
-		lockSub.TextXAlignment = Enum.TextXAlignment.Left
-		lockSub.ZIndex = 21
-		lockSub.Parent = photoLockCard
-
-		local togglePhotoLockBtn = Instance.new("TextButton")
-		togglePhotoLockBtn.Size = UDim2.new(0, 86, 0, 32)
-		togglePhotoLockBtn.Position = UDim2.new(1, -96, 0.5, -16)
-		togglePhotoLockBtn.BackgroundColor3 = PHOTO_LOCK_ENABLED and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(235, 75, 75)
-		togglePhotoLockBtn.Text = PHOTO_LOCK_ENABLED and "LOCKED: ON" or "LOCKED: OFF"
-		togglePhotoLockBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
-		togglePhotoLockBtn.Font = Enum.Font.GothamBold
-		togglePhotoLockBtn.TextSize = 10
-		togglePhotoLockBtn.ZIndex = 21
-		togglePhotoLockBtn.Parent = photoLockCard
-		Instance.new("UICorner", togglePhotoLockBtn).CornerRadius = UDim.new(0, 7)
-
-		togglePhotoLockBtn.MouseButton1Click:Connect(function()
-			if not IsOwnerAccount(LocalPlayer) then
-				TanjiroUI:Notify({ Title = "PHOTO LOCK", Content = "Only Owner #" .. tostring(OWNER_NUMBER) .. " can change Photo Lock!", Duration = 2.5 })
-				return
-			end
-			PHOTO_LOCK_ENABLED = not PHOTO_LOCK_ENABLED
-			togglePhotoLockBtn.Text = PHOTO_LOCK_ENABLED and "LOCKED: ON" or "LOCKED: OFF"
-			togglePhotoLockBtn.BackgroundColor3 = PHOTO_LOCK_ENABLED and Color3.fromRGB(95, 225, 135) or Color3.fromRGB(235, 75, 75)
-			lockSub.Text = "Owner #8 only • Brother: peterforyou\nPhoto Lock: " .. (PHOTO_LOCK_ENABLED and "ACTIVE (Protected)" or "OFF")
-			TanjiroUI:Notify({ Title = "PHOTO LOCK", Content = "Photo Lock " .. (PHOTO_LOCK_ENABLED and "ENABLED" or "DISABLED"), Duration = 2.0 })
-		end)
-
-		-- 1. Change Script Password Card
 		local passCard = Instance.new("Frame")
 		passCard.Size = UDim2.new(1, 0, 0, 88)
 		passCard.BorderSizePixel = 0
@@ -2752,86 +2446,10 @@ local function LaunchTanjiroHub()
 			if updated ~= "" then
 				CurrentScriptKey = updated
 				passHeader.Text = "SCRIPT PASSWORD (Current: " .. CurrentScriptKey .. ")"
-				pcall(function()
-					PushRelayAction("set_key", { scriptKey = CurrentScriptKey })
-				end)
-				TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Script password updated!", Duration = 2.5 })
+				PushRelayAction("set_key", { scriptKey = CurrentScriptKey })
+				TanjiroUI:Notify({ Title = "OWNER", Content = "Script password updated!", Duration = 2.5 })
 			end
 		end)
-
-		-- 2. Search Any Roblox Player (Username / DisplayName / UserId) + ACCEPT / KICK
-		local searchCard = Instance.new("Frame")
-		searchCard.Size = UDim2.new(1, 0, 0, 88)
-		searchCard.BorderSizePixel = 0
-		searchCard.LayoutOrder = 2
-		searchCard.ZIndex = 20
-		searchCard.Parent = OwnerDashboardFrame
-		Instance.new("UICorner", searchCard).CornerRadius = UDim.new(0, 10)
-		ApplyGlassSurface(searchCard, Color3.fromRGB(24, 24, 28), 0.22, Color3.fromRGB(120, 255, 165), 0.45)
-
-		local searchTitle = Instance.new("TextLabel")
-		searchTitle.Size = UDim2.new(1, -20, 0, 20)
-		searchTitle.Position = UDim2.new(0, 10, 0, 8)
-		searchTitle.BackgroundTransparency = 1
-		searchTitle.Text = "🔍 SEARCH ALL ROBLOX PLAYERS (NAME / ID)"
-		searchTitle.TextColor3 = Color3.fromRGB(120, 255, 165)
-		searchTitle.Font = Enum.Font.GothamBold
-		searchTitle.TextSize = 11
-		searchTitle.TextXAlignment = Enum.TextXAlignment.Left
-		searchTitle.ZIndex = 21
-		searchTitle.Parent = searchCard
-
-		local searchBox = Instance.new("TextBox")
-		searchBox.Size = UDim2.new(0.68, -12, 0, 34)
-		searchBox.Position = UDim2.new(0, 10, 0, 38)
-		searchBox.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
-		searchBox.BackgroundTransparency = 0.25
-		searchBox.Text = OwnerSearchQuery
-		searchBox.PlaceholderText = "Search peterforyou or any name..."
-		searchBox.PlaceholderColor3 = Color3.fromRGB(175, 178, 185)
-		searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-		searchBox.Font = Enum.Font.GothamMedium
-		searchBox.TextSize = 12
-		searchBox.ClearTextOnFocus = false
-		searchBox.ZIndex = 21
-		searchBox.Parent = searchCard
-		Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 7)
-
-		local searchBtn = Instance.new("TextButton")
-		searchBtn.Size = UDim2.new(0.32, -12, 0, 34)
-		searchBtn.Position = UDim2.new(0.68, 2, 0, 38)
-		searchBtn.BackgroundColor3 = Color3.fromRGB(120, 255, 165)
-		searchBtn.BackgroundTransparency = 0.12
-		searchBtn.Text = "Search"
-		searchBtn.TextColor3 = Color3.fromRGB(15, 15, 17)
-		searchBtn.Font = Enum.Font.GothamBold
-		searchBtn.TextSize = 11
-		searchBtn.ZIndex = 21
-		searchBtn.Parent = searchCard
-		Instance.new("UICorner", searchBtn).CornerRadius = UDim.new(0, 7)
-
-		local searchResultsTitle = Instance.new("TextLabel")
-		searchResultsTitle.Size = UDim2.new(1, 0, 0, 20)
-		searchResultsTitle.BackgroundTransparency = 1
-		searchResultsTitle.Text = "★ SEARCH RESULTS & BROTHER PETERFORYOU (ACCEPT / KICK) ★"
-		searchResultsTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-		searchResultsTitle.Font = Enum.Font.GothamBold
-		searchResultsTitle.TextSize = 11
-		searchResultsTitle.TextXAlignment = Enum.TextXAlignment.Left
-		searchResultsTitle.LayoutOrder = 3
-		searchResultsTitle.ZIndex = 20
-		searchResultsTitle.Parent = OwnerDashboardFrame
-
-		local searchResultsContainer = Instance.new("Frame")
-		searchResultsContainer.Size = UDim2.new(1, 0, 0, 10)
-		searchResultsContainer.AutomaticSize = Enum.AutomaticSize.Y
-		searchResultsContainer.BackgroundTransparency = 1
-		searchResultsContainer.LayoutOrder = 4
-		searchResultsContainer.ZIndex = 20
-		searchResultsContainer.Parent = OwnerDashboardFrame
-		local sLayout = Instance.new("UIListLayout", searchResultsContainer)
-		sLayout.Padding = UDim.new(0, 6)
-		sLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 		local reqTitle = Instance.new("TextLabel")
 		reqTitle.Size = UDim2.new(1, 0, 0, 20)
@@ -2841,7 +2459,7 @@ local function LaunchTanjiroHub()
 		reqTitle.Font = Enum.Font.GothamBold
 		reqTitle.TextSize = 11
 		reqTitle.TextXAlignment = Enum.TextXAlignment.Left
-		reqTitle.LayoutOrder = 5
+		reqTitle.LayoutOrder = 2
 		reqTitle.ZIndex = 20
 		reqTitle.Parent = OwnerDashboardFrame
 
@@ -2849,7 +2467,7 @@ local function LaunchTanjiroHub()
 		pendingContainer.Size = UDim2.new(1, 0, 0, 10)
 		pendingContainer.AutomaticSize = Enum.AutomaticSize.Y
 		pendingContainer.BackgroundTransparency = 1
-		pendingContainer.LayoutOrder = 6
+		pendingContainer.LayoutOrder = 3
 		pendingContainer.ZIndex = 20
 		pendingContainer.Parent = OwnerDashboardFrame
 		local pLayout = Instance.new("UIListLayout", pendingContainer)
@@ -2864,7 +2482,7 @@ local function LaunchTanjiroHub()
 		activeTitle.Font = Enum.Font.GothamBold
 		activeTitle.TextSize = 11
 		activeTitle.TextXAlignment = Enum.TextXAlignment.Left
-		activeTitle.LayoutOrder = 7
+		activeTitle.LayoutOrder = 4
 		activeTitle.ZIndex = 20
 		activeTitle.Parent = OwnerDashboardFrame
 
@@ -2872,7 +2490,7 @@ local function LaunchTanjiroHub()
 		activeContainer.Size = UDim2.new(1, 0, 0, 10)
 		activeContainer.AutomaticSize = Enum.AutomaticSize.Y
 		activeContainer.BackgroundTransparency = 1
-		activeContainer.LayoutOrder = 8
+		activeContainer.LayoutOrder = 5
 		activeContainer.ZIndex = 20
 		activeContainer.Parent = OwnerDashboardFrame
 		local aLayout = Instance.new("UIListLayout", activeContainer)
@@ -2881,20 +2499,6 @@ local function LaunchTanjiroHub()
 
 		RefreshOwnerListsCallback = function()
 			if not OwnerUnlocked or not OwnerDashboardFrame.Parent then return end
-			pcall(ScanPlayerScriptAttributes)
-			pcall(function()
-				if SameServerBus and SameServerBus.Value ~= "" then
-					HandleIncomingSignal(SameServerBus.Value)
-				end
-				local lastSig = ReplicatedStorage:GetAttribute("TSMOS_LastSignal")
-				if type(lastSig) == "string" and lastSig ~= "" then
-					HandleIncomingSignal(lastSig)
-				end
-			end)
-
-			for _, c in ipairs(searchResultsContainer:GetChildren()) do
-				if not c:IsA("UIListLayout") then c:Destroy() end
-			end
 			for _, c in ipairs(pendingContainer:GetChildren()) do
 				if not c:IsA("UIListLayout") then c:Destroy() end
 			end
@@ -2902,71 +2506,17 @@ local function LaunchTanjiroHub()
 				if not c:IsA("UIListLayout") then c:Destroy() end
 			end
 
-			local qTrim = tostring(OwnerSearchQuery or ""):match("^%s*(.-)%s*$")
-			if qTrim:sub(1, 1) == "@" then qTrim = qTrim:sub(2) end
-			local qLower = qTrim:lower()
-
-			local matches = {}
-			local seenIds = {}
-
-			for _, plr in ipairs(Players:GetPlayers()) do
-				local uName = tostring(plr.Name or "")
-				local dName = tostring(plr.DisplayName or uName)
-				local uIdStr = tostring(plr.UserId or "")
-				if qLower == "" or uName:lower():find(qLower, 1, true) or dName:lower():find(qLower, 1, true) or uIdStr:find(qLower, 1, true) then
-					local e = EnsureRegistryEntry(plr.UserId, uName, dName)
-					table.insert(matches, e)
-					seenIds[tostring(plr.UserId)] = true
-				end
-			end
-
-			-- Always include peterforyou entry so owner can tap ACCEPT anytime
-			local peterEntry = EnsureRegistryEntry(0, "peterforyou", "peterforyou")
-			if not seenIds[tostring(peterEntry.userId)] then
-				if qLower == "" or "peterforyou":find(qLower, 1, true) then
-					table.insert(matches, peterEntry)
-					seenIds[tostring(peterEntry.userId)] = true
-				end
-			end
-
-			if LookupRobloxUserEntry and not seenIds[tostring(LookupRobloxUserEntry.userId)] then
-				local lName = tostring(LookupRobloxUserEntry.name or "")
-				local lDisp = tostring(LookupRobloxUserEntry.displayName or lName)
-				local lId = tostring(LookupRobloxUserEntry.userId or "")
-				if qLower == "" or lName:lower():find(qLower, 1, true) or lDisp:lower():find(qLower, 1, true) or lId:find(qLower, 1, true) then
-					table.insert(matches, LookupRobloxUserEntry)
-					seenIds[lId] = true
-				end
-			end
-
-			if #matches == 0 then
-				local emptySearch = Instance.new("TextLabel")
-				emptySearch.Size = UDim2.new(1, 0, 0, 26)
-				emptySearch.BackgroundTransparency = 1
-				emptySearch.Text = "No player found for \"" .. qTrim .. "\". Tap Search for full Roblox lookup."
-				emptySearch.TextColor3 = Color3.fromRGB(175, 178, 185)
-				emptySearch.Font = Enum.Font.Gotham
-				emptySearch.TextSize = 10
-				emptySearch.TextWrapped = true
-				emptySearch.ZIndex = 21
-				emptySearch.Parent = searchResultsContainer
-			else
-				for idx, mEntry in ipairs(matches) do
-					CreateOwnerPlayerRow(searchResultsContainer, idx, mEntry, true)
-				end
-			end
-
 			local pCount = 0
 			local aCount = 0
 
 			for _, entry in pairs(ScriptPlayersRegistry) do
-				if entry and not entry.kicked and (tonumber(entry.userId) or 0) > 0 then
+				if entry and not entry.kicked then
 					if entry.waitingAccept and not entry.accepted then
 						pCount += 1
-						CreateOwnerPlayerRow(pendingContainer, pCount, entry, false)
+						CreateOwnerPlayerRow(pendingContainer, pCount, entry)
 					elseif entry.accepted then
 						aCount += 1
-						CreateOwnerPlayerRow(activeContainer, aCount, entry, false)
+						CreateOwnerPlayerRow(activeContainer, aCount, entry)
 					end
 				end
 			end
@@ -2996,45 +2546,7 @@ local function LaunchTanjiroHub()
 			end
 		end
 
-		local function TriggerPlayerSearch()
-			OwnerSearchQuery = tostring(searchBox.Text or "")
-			local trimmed = OwnerSearchQuery:match("^%s*(.-)%s*$")
-			if trimmed and trimmed ~= "" then
-				task.spawn(function()
-					local okF, found = pcall(LookupRobloxPlayerByQuery, trimmed)
-					if okF and found then
-						LookupRobloxUserEntry = found
-					end
-					QueueOwnerRefresh()
-				end)
-			else
-				LookupRobloxUserEntry = nil
-				QueueOwnerRefresh()
-			end
-		end
-
-		searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-			OwnerSearchQuery = tostring(searchBox.Text or "")
-			QueueOwnerRefresh()
-		end)
-
-		searchBtn.MouseButton1Click:Connect(function()
-			TriggerPlayerSearch()
-			TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Searching Roblox players...", Duration = 1.8 })
-		end)
-
-		searchBox.FocusLost:Connect(function()
-			TriggerPlayerSearch()
-		end)
-
-		QueueOwnerRefresh()
-	end
-
-	OwnerTab._entry.OnOpen = function()
-		if OwnerUnlocked then
-			BuildOwnerDashboard()
-			QueueOwnerRefresh()
-		end
+		RefreshOwnerListsCallback()
 	end
 
 	local function UnlockOwnerPanel(silent)
@@ -3043,7 +2555,7 @@ local function LaunchTanjiroHub()
 		OwnerDashboardFrame.Visible = true
 		BuildOwnerDashboard()
 		if not silent then
-			TanjiroUI:Notify({ Title = "OWNER #" .. tostring(OWNER_NUMBER), Content = "Owner #" .. tostring(OWNER_NUMBER) .. " panel unlocked!", Duration = 2.5 })
+			TanjiroUI:Notify({ Title = "OWNER", Content = "Owner panel unlocked!", Duration = 2.5 })
 		end
 	end
 
@@ -3056,43 +2568,335 @@ local function LaunchTanjiroHub()
 			OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 70, 70)
 			task.delay(1.8, function()
 				if not OwnerUnlocked and OwnerLockTitle and OwnerLockTitle.Parent then
-					OwnerLockTitle.Text = "OWNER #" .. tostring(OWNER_NUMBER) .. " ONLY — ENTER OWNER PASSWORD"
+					OwnerLockTitle.Text = "OWNER ACCESS ONLY — ENTER OWNER PASSWORD"
 					OwnerLockTitle.TextColor3 = Color3.fromRGB(255, 224, 120)
 				end
 			end)
 		end
 	end)
 
-	-- Safe background poll (never kicks Owner or Brother)
 	task.spawn(function()
 		while PanelGui and PanelGui.Parent do
-			task.wait(1.5)
-			pcall(SyncRelayFromServer)
-			pcall(ScanPlayerScriptAttributes)
-			if not IsOwnerAccount(LocalPlayer) and not IsBrotherAccount(LocalPlayer) then
-				local myIdKey = tostring(LocalPlayer.UserId)
-				local me = ScriptPlayersRegistry[myIdKey]
-				if me and me.kicked then
-					pcall(DestroyAllTanjiroGuis)
-					pcall(function()
-						LocalPlayer:Kick("You have been kicked from the script by the Owner.")
-					end)
-					break
-				end
+			task.wait(2.5)
+			SyncRelayFromServer()
+			local myIdKey = tostring(LocalPlayer.UserId)
+			local me = ScriptPlayersRegistry[myIdKey]
+			if me and me.kicked and not IsOwnerAccount(LocalPlayer) and not OwnerUnlocked then
+				DestroyAllTanjiroGuis()
+				pcall(function()
+					LocalPlayer:Kick("You have been kicked from the script by the Owner.")
+				end)
+				break
 			end
-			if NeedsOwnerListRefresh and OwnerUnlocked and RefreshOwnerListsCallback then
-				NeedsOwnerListRefresh = false
+			if OwnerUnlocked and RefreshOwnerListsCallback then
 				pcall(RefreshOwnerListsCallback)
 			end
 		end
 	end)
 
-	-- ==================== FISHER / SET POS / ESP / AIMBOT / SPEED / SHIELD / CONFIG ====================
+	-- ==================== PVP RED TARGET + TELEPORT BEHIND + SKILL SLIDE ====================
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
 		return char and char:FindFirstChild("HumanoidRootPart")
 	end
 
+	local function GetTargetPlayerById(uid)
+		if not uid then return nil end
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.UserId == uid then
+				return plr
+			end
+		end
+		return nil
+	end
+
+	local function ClearAllPvpRedHighlights()
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.Character then
+				local oldHl = plr.Character:FindFirstChild("TanjiroPvpRedTargetHl")
+				if oldHl then
+					pcall(function() oldHl:Destroy() end)
+				end
+			end
+		end
+	end
+
+	local function ApplyRedTargetHighlightToPlayer(plr)
+		ClearAllPvpRedHighlights()
+		if not plr or not plr.Character then return end
+		local hl = Instance.new("Highlight")
+		hl.Name = "TanjiroPvpRedTargetHl"
+		hl.FillColor = Color3.fromRGB(255, 35, 35)
+		hl.OutlineColor = Color3.fromRGB(255, 95, 95)
+		hl.FillTransparency = 0.25
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Parent = plr.Character
+	end
+
+	local TargetStatusLabel = PvpTab:CreateParagraph({
+		Title = "Red Target Player",
+		Content = "No red target selected yet.\nDouble-click a player's character or select one below."
+	})
+
+	local function SetPvpTargetPlayer(plr)
+		if not plr or plr == LocalPlayer then return end
+		SelectedPvpTargetUserId = plr.UserId
+		ApplyRedTargetHighlightToPlayer(plr)
+		TargetStatusLabel:Destroy()
+		TanjiroUI:Notify({
+			Title = "PVP RED TARGET",
+			Content = "Red Target set: " .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")",
+			Duration = 2.4
+		})
+	end
+
+	local function TeleportBehindRedTarget()
+		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
+		if not targetPlr or not targetPlr.Character then
+			TanjiroUI:Notify({ Title = "PVP FIGHT", Content = "Select a red target player first!", Duration = 2.2 })
+			return false
+		end
+
+		local tHrp = targetPlr.Character:FindFirstChild("HumanoidRootPart")
+		local myHrp = GetCurrentHRP()
+		if not tHrp or not myHrp then return false end
+
+		ApplyRedTargetHighlightToPlayer(targetPlr)
+
+		local behindPos = tHrp.Position - (tHrp.CFrame.LookVector * 3.2) + Vector3.new(0, 0.35, 0)
+		local lookAtTarget = CFrame.lookAt(behindPos, Vector3.new(tHrp.Position.X, behindPos.Y, tHrp.Position.Z))
+
+		pcall(function()
+			myHrp.AssemblyLinearVelocity = Vector3.zero
+			myHrp.CFrame = lookAtTarget
+		end)
+		return true
+	end
+
+	local function SlideSkillToRedTargetOnly()
+		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
+		if not targetPlr or not targetPlr.Character then
+			return false
+		end
+
+		local tHrp = targetPlr.Character:FindFirstChild("HumanoidRootPart")
+		local tHum = targetPlr.Character:FindFirstChildOfClass("Humanoid")
+		local myHrp = GetCurrentHRP()
+		if not tHrp or not tHum or tHum.Health <= 0 or not myHrp then
+			return false
+		end
+
+		ApplyRedTargetHighlightToPlayer(targetPlr)
+
+		local toTarget = tHrp.Position - myHrp.Position
+		local flatDir = Vector3.new(toTarget.X, 0, toTarget.Z)
+		if flatDir.Magnitude > 0.05 then
+			local dirUnit = flatDir.Unit
+			local behindSpot = tHrp.Position - (tHrp.CFrame.LookVector * 2.6)
+			local slideVec = behindSpot - myHrp.Position
+			local slideFlat = Vector3.new(slideVec.X, 0, slideVec.Z)
+			local moveDir = (slideFlat.Magnitude > 0.05) and slideFlat.Unit or dirUnit
+
+			pcall(function()
+				myHrp.CFrame = CFrame.lookAt(myHrp.Position, Vector3.new(tHrp.Position.X, myHrp.Position.Y, tHrp.Position.Z))
+				local speedScale = math.clamp(PvP_SlideDistance, 18, 95)
+				myHrp.AssemblyLinearVelocity = (moveDir * speedScale) + Vector3.new(0, 6, 0)
+			end)
+		end
+		return true
+	end
+
+	local lastCharClickTick = 0
+	local lastClickedPlayerId = nil
+
+	local function GetPlayerFromHitInstance(hitInst)
+		if not hitInst then return nil end
+		local model = hitInst:FindFirstAncestorOfClass("Model")
+		if not model then return nil end
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer and plr.Character == model then
+				return plr
+			end
+		end
+		return nil
+	end
+
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			local mousePos = input.Position
+			local unitRay = Camera:ViewportPointToRay(mousePos.X, mousePos.Y)
+			local rayParams = RaycastParams.new()
+			rayParams.FilterType = Enum.RaycastFilterType.Exclude
+			if LocalPlayer.Character then
+				rayParams.FilterDescendantsInstances = { LocalPlayer.Character }
+			end
+
+			local hitResult = workspace:Raycast(unitRay.Origin, unitRay.Direction * 300, rayParams)
+			local clickedPlr = hitResult and GetPlayerFromHitInstance(hitResult.Instance) or nil
+
+			if clickedPlr then
+				local now = os.clock()
+				if lastClickedPlayerId == clickedPlr.UserId and (now - lastCharClickTick) <= 0.45 then
+					SetPvpTargetPlayer(clickedPlr)
+					lastCharClickTick = 0
+					lastClickedPlayerId = nil
+				else
+					lastCharClickTick = now
+					lastClickedPlayerId = clickedPlr.UserId
+				end
+			end
+
+			if SlideSkillOnlyToRedTarget and SelectedPvpTargetUserId then
+				local now = os.clock()
+				if (now - LastPvpSlideTick) >= 0.35 then
+					LastPvpSlideTick = now
+					SlideSkillToRedTargetOnly()
+				end
+			end
+		end
+	end)
+
+	task.spawn(function()
+		while PanelGui and PanelGui.Parent do
+			task.wait(0.25)
+			if SelectedPvpTargetUserId then
+				local tPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
+				if tPlr and tPlr.Character then
+					local existing = tPlr.Character:FindFirstChild("TanjiroPvpRedTargetHl")
+					if not existing then
+						ApplyRedTargetHighlightToPlayer(tPlr)
+					end
+				end
+				if AutoFightBehindTarget then
+					TeleportBehindRedTarget()
+				end
+			end
+		end
+	end)
+
+	local PvpPlayersHolder = Instance.new("Frame")
+	PvpPlayersHolder.Name = "PvpPlayersList"
+	PvpPlayersHolder.Size = UDim2.new(1, 0, 0, 10)
+	PvpPlayersHolder.AutomaticSize = Enum.AutomaticSize.Y
+	PvpPlayersHolder.BackgroundTransparency = 1
+	PvpPlayersHolder.LayoutOrder = PvpTab:NextOrder(PvpPlayersHolder)
+	PvpPlayersHolder.ZIndex = 19
+	PvpPlayersHolder.Parent = PvpTab.Page
+
+	local pvpListLay = Instance.new("UIListLayout", PvpPlayersHolder)
+	pvpListLay.Padding = UDim.new(0, 6)
+	pvpListLay.SortOrder = Enum.SortOrder.LayoutOrder
+
+	local function RefreshPvpPlayerButtons()
+		if not PvpPlayersHolder or not PvpPlayersHolder.Parent then return end
+		for _, child in ipairs(PvpPlayersHolder:GetChildren()) do
+			if not child:IsA("UIListLayout") then
+				child:Destroy()
+			end
+		end
+
+		local idx = 0
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer then
+				idx += 1
+				local isRed = (SelectedPvpTargetUserId == plr.UserId)
+				local pBtn = Instance.new("TextButton")
+				pBtn.Size = UDim2.new(1, 0, 0, 36)
+				pBtn.LayoutOrder = idx
+				pBtn.Text = (isRed and "[RED TARGET] " or "Target: ") .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")"
+				pBtn.TextColor3 = isRed and Color3.fromRGB(255, 95, 95) or Color3.fromRGB(255, 255, 255)
+				pBtn.Font = Enum.Font.GothamBold
+				pBtn.TextSize = 11
+				pBtn.ZIndex = 20
+				pBtn.Parent = PvpPlayersHolder
+				Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 8)
+				ApplyGlassSurface(
+					pBtn,
+					isRed and Color3.fromRGB(55, 16, 18) or Color3.fromRGB(24, 24, 28),
+					0.24,
+					isRed and Color3.fromRGB(255, 50, 50) or Color3.fromRGB(255, 255, 255),
+					0.45
+				)
+
+				pBtn.MouseButton1Click:Connect(function()
+					SetPvpTargetPlayer(plr)
+					RefreshPvpPlayerButtons()
+				end)
+			end
+		end
+	end
+
+	Players.PlayerAdded:Connect(function()
+		task.wait(0.2)
+		RefreshPvpPlayerButtons()
+	end)
+	Players.PlayerRemoving:Connect(function(remPlr)
+		if SelectedPvpTargetUserId == remPlr.UserId then
+			SelectedPvpTargetUserId = nil
+		end
+		task.wait(0.1)
+		RefreshPvpPlayerButtons()
+	end)
+	RefreshPvpPlayerButtons()
+
+	PvpTab:CreateSection("Red Target & Fight Controls")
+	PvpTab:CreateButton({
+		Name = "Fight (TP Behind Red Target)",
+		Desc = "Auto teleport behind target player (not in front)",
+		Callback = function()
+			TeleportBehindRedTarget()
+			RefreshPvpPlayerButtons()
+		end
+	})
+	PvpTab:CreateToggle({
+		Name = "Slide Skill to Red Target Only",
+		Desc = "Skill slide locks strictly to red-highlighted target only",
+		CurrentValue = true,
+		ConfigKey = "SlideSkillOnlyToRedTarget",
+		Callback = function(v)
+			SlideSkillOnlyToRedTarget = v
+		end
+	})
+	PvpTab:CreateButton({
+		Name = "Use Skill Slide Now (Red Target Only)",
+		Desc = "Slide to behind the red target player only",
+		Callback = function()
+			SlideSkillToRedTargetOnly()
+		end
+	})
+	PvpTab:CreateToggle({
+		Name = "Auto Stay Behind Red Target",
+		Desc = "Continuously teleport behind red target during fight",
+		CurrentValue = false,
+		ConfigKey = "AutoFightBehindTarget",
+		Callback = function(v)
+			AutoFightBehindTarget = v
+		end
+	})
+	PvpTab:CreateSlider({
+		Name = "Skill Slide Speed",
+		Range = {20, 95},
+		Increment = 1,
+		Suffix = " spd",
+		CurrentValue = 42,
+		ConfigKey = "PvP_SlideDistance",
+		Callback = function(v)
+			PvP_SlideDistance = v
+		end
+	})
+	PvpTab:CreateButton({
+		Name = "Refresh Target List",
+		Desc = "Update players in server & red highlight",
+		Callback = function()
+			local cur = GetTargetPlayerById(SelectedPvpTargetUserId)
+			if cur then ApplyRedTargetHighlightToPlayer(cur) end
+			RefreshPvpPlayerButtons()
+		end
+	})
+
+	-- ==================== FISHER / SET POS / ESP / AIMBOT / SPEED / SHIELD / CONFIG ====================
 	local function WalkToPosition(targetPos)
 		local hrp = GetCurrentHRP()
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
@@ -3497,7 +3301,9 @@ local function LaunchTanjiroHub()
 		DashHudLabel.Text = string.format("Knife Dash: %.1fs", DashCooldownRemaining)
 		local hrp = GetCurrentHRP()
 		if hrp then
-			local targetPos = FindNearestPlayerPos(38)
+			local redPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
+			local redHrp = redPlr and redPlr.Character and redPlr.Character:FindFirstChild("HumanoidRootPart")
+			local targetPos = (redHrp and redHrp.Position) or (not SlideSkillOnlyToRedTarget and FindNearestPlayerPos(38)) or nil
 			local dashDir = targetPos and ((targetPos - hrp.Position) * Vector3.new(1, 0, 1)).Unit or (hrp.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
 			if dashDir.Magnitude > 0.01 then
 				pcall(function()
@@ -3651,6 +3457,8 @@ local function LaunchTanjiroHub()
 				NoclipEnabled = NoclipEnabled,
 				ShiftLockEnabled = ShiftLockEnabled,
 				AntiServerShieldEnabled = AntiServerShieldEnabled,
+				SlideSkillOnlyToRedTarget = SlideSkillOnlyToRedTarget,
+				AutoFightBehindTarget = AutoFightBehindTarget,
 				AutoEquipRod = AutoEquipRod,
 				AutoCastFish = AutoCastFish,
 				AutoClickReel = AutoClickReel,
@@ -3665,6 +3473,7 @@ local function LaunchTanjiroHub()
 				HitboxSize = HitboxSize,
 				NormalSpeed = NormalSpeed,
 				NormalJump = NormalJump,
+				PvP_SlideDistance = PvP_SlideDistance,
 				SellNameClickDelay = SellNameClickDelay,
 				BuyRodDurabilityThreshold = BuyRodDurabilityThreshold,
 				MarketStandDelaySeconds = MarketStandDelaySeconds,
@@ -3881,7 +3690,7 @@ local function LaunchTanjiroHub()
 				if HitboxEnabled then
 					for _, p in ipairs(Players:GetPlayers()) do
 						if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-							local hrp = p.Character.HumanoidRootPart
+							local hrp = p.Character:FindFirstChild("HumanoidRootPart")
 							hrp.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
 							hrp.Transparency = 0.7
 							hrp.CanCollide = false
@@ -3909,7 +3718,7 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	if IsOwnerAccount(LocalPlayer) then
+	if IsOwnerAccount(LocalPlayer) or OwnerUnlocked then
 		UnlockOwnerPanel(true)
 	end
 end
@@ -3953,9 +3762,13 @@ local function ShakeKeyCardRed()
 end
 
 local function ExecuteAutoLeaveOrKick()
-	if IsOwnerAccount(LocalPlayer) or IsBrotherAccount(LocalPlayer) then return end
 	pcall(function()
 		LocalPlayer:Kick("WARNING 3: Incorrect password 3 times.")
+	end)
+	task.delay(0.4, function()
+		pcall(function()
+			if game.Shutdown then game:Shutdown() end
+		end)
 	end)
 end
 
@@ -4003,7 +3816,6 @@ local function BeginOwnerApprovalWait()
 	meEntry.waitingAccept = true
 	meEntry.accepted = false
 	meEntry.kicked = false
-	WriteLocalPlayerScriptAttribute(true, false, false)
 
 	PushRelayAction("request_key", {
 		userId = LocalPlayer.UserId,
@@ -4011,47 +3823,35 @@ local function BeginOwnerApprovalWait()
 		displayName = LocalPlayer.DisplayName
 	})
 
-	SetKeyFeedback("PASSWORD OK — WAITING OWNER #" .. tostring(OWNER_NUMBER) .. " ACCEPT...", false, true)
+	SetKeyFeedback("PASSWORD OK — WAITING OWNER ACCEPT...", false, true)
 
 	task.spawn(function()
-		local rebroadcastTimer = 0
 		while WaitingForOwnerApproval and not HubLoaded and KeyGui and KeyGui.Parent do
-			pcall(SyncRelayFromServer)
-			pcall(ScanPlayerScriptAttributes)
-
-			rebroadcastTimer += 1.2
-			if rebroadcastTimer >= 3.6 then
-				rebroadcastTimer = 0
-				WriteLocalPlayerScriptAttribute(true, false, false)
-				BroadcastSameServerSignal("request_key", LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
-			end
-
+			SyncRelayFromServer()
 			local curEntry = ScriptPlayersRegistry[myIdKey]
-			if curEntry and curEntry.kicked and not IsOwnerAccount(LocalPlayer) and not IsBrotherAccount(LocalPlayer) then
+			if curEntry and curEntry.kicked and not IsOwnerAccount(LocalPlayer) then
 				WaitingForOwnerApproval = false
 				ShakeKeyCardRed()
 				SetKeyFeedback("REJECTED / KICKED BY OWNER", true, true)
 				task.delay(0.8, function()
-					pcall(DestroyAllTanjiroGuis)
+					DestroyAllTanjiroGuis()
 					pcall(function() LocalPlayer:Kick("Kicked from script by Owner.") end)
 				end)
 				break
-			elseif (curEntry and curEntry.accepted) or IsOwnerAccount(LocalPlayer) or IsBrotherAccount(LocalPlayer) then
+			elseif (curEntry and curEntry.accepted) or IsOwnerAccount(LocalPlayer) then
 				WaitingForOwnerApproval = false
 				if curEntry then
 					curEntry.waitingAccept = false
 					curEntry.accepted = true
-					curEntry.kicked = false
 				end
-				WriteLocalPlayerScriptAttribute(false, true, false)
 				local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
 				SetKeyFeedback("CONGRATULATIONS " .. playerUser .. " HAPPY TO USE", false, true)
-				task.delay(0.6, function()
+				task.delay(1.0, function()
 					LaunchTanjiroHub()
 				end)
 				break
 			end
-			task.wait(1.2)
+			task.wait(1.5)
 		end
 	end)
 end
@@ -4060,7 +3860,7 @@ local function VerifyAndSubmitKey()
 	if HubLoaded or WaitingForOwnerApproval then return end
 	PulseSubmit()
 	BurstKeyInside30()
-	pcall(SyncRelayFromServer)
+	SyncRelayFromServer()
 
 	local entered = tostring(ActualKeyText or ""):match("^%s*(.-)%s*$")
 
@@ -4070,31 +3870,17 @@ local function VerifyAndSubmitKey()
 		local me = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
 		me.waitingAccept = false
 		me.accepted = true
-		me.kicked = false
-		WriteLocalPlayerScriptAttribute(false, true, false)
 		local playerUser = tostring(LocalPlayer and LocalPlayer.Name or "Player")
-		SetKeyFeedback("WELCOME OWNER #" .. tostring(OWNER_NUMBER) .. " " .. playerUser, false, true)
-		task.delay(0.45, function()
+		SetKeyFeedback("WELCOME OWNER " .. playerUser, false, true)
+		task.delay(0.6, function()
 			LaunchTanjiroHub()
 		end)
 		return
 	end
 
-	if entered == CurrentScriptKey or IsBrotherAccount(LocalPlayer) then
+	if entered == CurrentScriptKey then
 		WrongKeyWarnings = 0
-		if IsBrotherAccount(LocalPlayer) then
-			local bMe = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
-			bMe.waitingAccept = false
-			bMe.accepted = true
-			bMe.kicked = false
-			WriteLocalPlayerScriptAttribute(false, true, false)
-			SetKeyFeedback("WELCOME BROTHER " .. tostring(LocalPlayer.Name) .. " — JOINING...", false, true)
-			task.delay(0.5, function()
-				LaunchTanjiroHub()
-			end)
-		else
-			BeginOwnerApprovalWait()
-		end
+		BeginOwnerApprovalWait()
 	else
 		WrongKeyWarnings += 1
 		ShakeKeyCardRed()
@@ -4134,26 +3920,14 @@ KeyCloseBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- ==================== AUTO-LOGIN FOR OWNER (tanjiro_kamado10273) & BROTHER (peterforyou) ====================
+-- ==================== AUTO-LOGIN & UNLOCK OWNER TAB FOR OWNERS ====================
 if IsOwnerAccount(LocalPlayer) then
 	OwnerUnlocked = true
 	local me = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
 	me.waitingAccept = false
 	me.accepted = true
-	me.kicked = false
-	WriteLocalPlayerScriptAttribute(false, true, false)
-	SetKeyFeedback("WELCOME OWNER #" .. tostring(OWNER_NUMBER) .. " " .. tostring(LocalPlayer.Name), false, true)
+	SetKeyFeedback("WELCOME OWNER " .. tostring(LocalPlayer.Name), false, true)
 	task.delay(0.45, function()
-		LaunchTanjiroHub()
-	end)
-elseif IsBrotherAccount(LocalPlayer) then
-	local bMe = EnsureRegistryEntry(LocalPlayer.UserId, LocalPlayer.Name, LocalPlayer.DisplayName)
-	bMe.waitingAccept = false
-	bMe.accepted = true
-	bMe.kicked = false
-	WriteLocalPlayerScriptAttribute(false, true, false)
-	SetKeyFeedback("WELCOME BROTHER " .. tostring(LocalPlayer.Name) .. " — JOINING...", false, true)
-	task.delay(0.5, function()
 		LaunchTanjiroHub()
 	end)
 end
