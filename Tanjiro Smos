@@ -966,9 +966,8 @@ local function LaunchTanjiroHub()
 	-- ==================== PVP RED TARGET STATE ====================
 	local SelectedPvpTargetUserId = nil
 	local SlideSkillOnlyToRedTarget = true
-	local AutoFightBehindTarget = false
+	local AutoFightBehindTarget = true
 	local PvP_SlideDistance = 42
-	local LastPvpSlideTick = 0
 
 	local KnifeDashCooldownEnabled = false
 	local KNIFE_DASH_COOLDOWN = 1.5
@@ -2596,9 +2595,10 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- ==================== PVP RED TARGET + TELEPORT BEHIND + AUTO CANCEL ON DEATH ====================
+	-- ==================== PVP RED TARGET + INSTANT SWORD TP + NO SHAKE + AUTO CANCEL ====================
 	local RefreshPvpPlayerButtons = nil
 	local AutoStayToggleApi = nil
+	local ConnectedTools = {}
 
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
@@ -2634,21 +2634,17 @@ local function LaunchTanjiroHub()
 	end
 
 	local function CancelPvpTargetAndTp(reasonText, silentNotify)
-		local hadTarget = (SelectedPvpTargetUserId ~= nil) or AutoFightBehindTarget
+		local hadTarget = (SelectedPvpTargetUserId ~= nil)
 		SelectedPvpTargetUserId = nil
-		AutoFightBehindTarget = false
 		ClearAllPvpRedHighlights()
-		if AutoStayToggleApi and AutoStayToggleApi.Set then
-			AutoStayToggleApi:Set(false)
-		end
 		if RefreshPvpPlayerButtons then
 			pcall(RefreshPvpPlayerButtons)
 		end
 		if hadTarget and not silentNotify then
 			TanjiroUI:Notify({
 				Title = "PVP TP CANCELLED",
-				Content = tostring(reasonText or "Target died — Auto TP cancelled"),
-				Duration = 2.4
+				Content = tostring(reasonText or "Target dead — Auto TP cancelled"),
+				Duration = 2.0
 			})
 		end
 	end
@@ -2666,10 +2662,51 @@ local function LaunchTanjiroHub()
 		hl.Parent = plr.Character
 	end
 
+	local function WatchPlayerDeath(plr)
+		if not plr or plr == LocalPlayer then return end
+		local function HookChar(char)
+			if not char then return end
+			local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+			if hum then
+				hum.Died:Connect(function()
+					if SelectedPvpTargetUserId == plr.UserId then
+						CancelPvpTargetAndTp("Target died — Auto TP cancelled", false)
+					end
+				end)
+				hum:GetPropertyChangedSignal("Health"):Connect(function()
+					if SelectedPvpTargetUserId == plr.UserId and hum.Health <= 0 then
+						CancelPvpTargetAndTp("Target died — Auto TP cancelled", false)
+					end
+				end)
+			end
+		end
+		if plr.Character then HookChar(plr.Character) end
+		plr.CharacterAdded:Connect(HookChar)
+	end
+
+	for _, existingPlr in ipairs(Players:GetPlayers()) do
+		WatchPlayerDeath(existingPlr)
+	end
+	Players.PlayerAdded:Connect(WatchPlayerDeath)
+
+	local function WatchLocalDeath(char)
+		if not char then return end
+		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+		if hum then
+			hum.Died:Connect(function()
+				if SelectedPvpTargetUserId then
+					CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
+				end
+			end)
+		end
+	end
+	if LocalPlayer.Character then WatchLocalDeath(LocalPlayer.Character) end
+	LocalPlayer.CharacterAdded:Connect(WatchLocalDeath)
+
 	local function SetPvpTargetPlayer(plr)
 		if not plr or plr == LocalPlayer then return end
 		if not IsPlayerAlive(plr) then
-			TanjiroUI:Notify({ Title = "PVP RED TARGET", Content = "Player is dead or not spawned!", Duration = 2.0 })
+			TanjiroUI:Notify({ Title = "PVP RED TARGET", Content = "Player is dead or not spawned!", Duration = 1.8 })
 			return
 		end
 		SelectedPvpTargetUserId = plr.UserId
@@ -2680,11 +2717,12 @@ local function LaunchTanjiroHub()
 		TanjiroUI:Notify({
 			Title = "PVP RED TARGET",
 			Content = "Red Target: " .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")",
-			Duration = 2.2
+			Duration = 1.8
 		})
 	end
 
-	local function TeleportBehindRedTarget(silentMissing)
+	-- Smooth no-shake TP directly behind the red target (zero velocity spikes so admin/anti-cheat does not flag shake)
+	local function TeleportBehindRedTargetSmooth(silentMissing)
 		if not IsPlayerAlive(LocalPlayer) then
 			CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
 			return false
@@ -2692,7 +2730,7 @@ local function LaunchTanjiroHub()
 
 		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
 		if not targetPlr or not IsPlayerAlive(targetPlr) then
-			CancelPvpTargetAndTp("Target dead / eliminated — Auto TP cancelled", silentMissing)
+			CancelPvpTargetAndTp("Target dead — Auto TP cancelled", silentMissing)
 			return false
 		end
 
@@ -2700,53 +2738,76 @@ local function LaunchTanjiroHub()
 		local myHrp = GetCurrentHRP()
 		if not tHrp or not myHrp then return false end
 
-		ApplyRedTargetHighlightToPlayer(targetPlr)
+		if not targetPlr.Character:FindFirstChild("TanjiroPvpRedTargetHl") then
+			ApplyRedTargetHighlightToPlayer(targetPlr)
+		end
 
-		local behindPos = tHrp.Position - (tHrp.CFrame.LookVector * 3.5) + Vector3.new(0, 0.35, 0)
-		local lookAtTarget = CFrame.lookAt(behindPos, Vector3.new(tHrp.Position.X, behindPos.Y, tHrp.Position.Z))
+		local flatLook = Vector3.new(tHrp.CFrame.LookVector.X, 0, tHrp.CFrame.LookVector.Z)
+		if flatLook.Magnitude < 0.01 then
+			flatLook = Vector3.new(0, 0, -1)
+		else
+			flatLook = flatLook.Unit
+		end
+
+		local behindPos = Vector3.new(tHrp.Position.X, tHrp.Position.Y, tHrp.Position.Z) - (flatLook * 3.4)
+		local targetCFrame = CFrame.lookAt(behindPos, Vector3.new(tHrp.Position.X, behindPos.Y, tHrp.Position.Z))
 
 		pcall(function()
-			myHrp.AssemblyLinearVelocity = Vector3.zero
-			myHrp.AssemblyAngularVelocity = Vector3.zero
-			myHrp.CFrame = lookAtTarget
+			myHrp.CFrame = targetCFrame
 		end)
 		return true
 	end
 
-	local function SlideSkillToRedTargetOnly()
-		if not IsPlayerAlive(LocalPlayer) then
-			CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
-			return false
-		end
+	local function IsSwordOrMeleeTool(tool)
+		if not tool or not tool:IsA("Tool") then return false end
+		local n = tool.Name:lower()
+		return n:find("sword") or n:find("katana") or n:find("blade") or n:find("knife") or n:find("dagger") or n:find("saber") or n:find("slash") or n:find("melee") or n:find("weapon")
+	end
 
+	-- Trigger instant TP behind red target whenever Sword/Weapon is pressed or activated (no tab needed, zero delay)
+	local function OnSwordButtonOrAttackTriggered()
+		if not SelectedPvpTargetUserId then return end
 		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
 		if not targetPlr or not IsPlayerAlive(targetPlr) then
-			CancelPvpTargetAndTp("Target dead / eliminated — Auto TP cancelled", true)
-			return false
+			CancelPvpTargetAndTp("Target dead — Auto TP cancelled", false)
+			return
 		end
+		TeleportBehindRedTargetSmooth(false)
+	end
 
-		local tHrp = targetPlr.Character:FindFirstChild("HumanoidRootPart")
-		local myHrp = GetCurrentHRP()
-		if not tHrp or not myHrp then return false end
+	local function HookToolForInstantTp(tool)
+		if not tool or not tool:IsA("Tool") or ConnectedTools[tool] then return end
+		ConnectedTools[tool] = true
+		tool.Activated:Connect(function()
+			if IsSwordOrMeleeTool(tool) then
+				OnSwordButtonOrAttackTriggered()
+			end
+		end)
+	end
 
-		ApplyRedTargetHighlightToPlayer(targetPlr)
-
-		local behindSpot = tHrp.Position - (tHrp.CFrame.LookVector * 2.8)
-		local slideVec = behindSpot - myHrp.Position
-		local slideFlat = Vector3.new(slideVec.X, 0, slideVec.Z)
-		local toTarget = tHrp.Position - myHrp.Position
-		local flatDir = Vector3.new(toTarget.X, 0, toTarget.Z)
-		local moveDir = (slideFlat.Magnitude > 0.05) and slideFlat.Unit or ((flatDir.Magnitude > 0.05) and flatDir.Unit or nil)
-
-		if moveDir then
-			pcall(function()
-				myHrp.CFrame = CFrame.lookAt(myHrp.Position, Vector3.new(tHrp.Position.X, myHrp.Position.Y, tHrp.Position.Z))
-				local speedScale = math.clamp(PvP_SlideDistance, 18, 95)
-				myHrp.AssemblyLinearVelocity = (moveDir * speedScale) + Vector3.new(0, 6, 0)
+	local function ScanToolsForHook()
+		if LocalPlayer.Character then
+			for _, obj in ipairs(LocalPlayer.Character:GetChildren()) do
+				if obj:IsA("Tool") then HookToolForInstantTp(obj) end
+			end
+			LocalPlayer.Character.ChildAdded:Connect(function(ch)
+				if ch:IsA("Tool") then HookToolForInstantTp(ch) end
 			end)
 		end
-		return true
+		local bp = LocalPlayer:FindFirstChild("Backpack")
+		if bp then
+			for _, obj in ipairs(bp:GetChildren()) do
+				if obj:IsA("Tool") then HookToolForInstantTp(obj) end
+			end
+			bp.ChildAdded:Connect(function(ch)
+				if ch:IsA("Tool") then HookToolForInstantTp(ch) end
+			end)
+		end
 	end
+	ScanToolsForHook()
+	LocalPlayer.CharacterAdded:Connect(function()
+		task.defer(ScanToolsForHook)
+	end)
 
 	-- Double-click / double-tap directly on a character in the 3D game world (outside GUI)
 	local lastCharClickTick = 0
@@ -2814,53 +2875,38 @@ local function LaunchTanjiroHub()
 					SetPvpTargetPlayer(clickedPlr)
 					lastCharClickTick = 0
 					lastClickedPlayerId = nil
+					return
 				else
 					lastCharClickTick = now
 					lastClickedPlayerId = clickedPlr.UserId
 				end
 			end
 
-			if SlideSkillOnlyToRedTarget and SelectedPvpTargetUserId then
-				local now = os.clock()
-				if (now - LastPvpSlideTick) >= 0.30 then
-					LastPvpSlideTick = now
-					SlideSkillToRedTargetOnly()
-				end
+			local heldTool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+			if SelectedPvpTargetUserId and (IsSwordOrMeleeTool(heldTool) or AutoFightBehindTarget) then
+				OnSwordButtonOrAttackTriggered()
 			end
 		end
 	end)
 
-	-- Auto-cancel TP when target dies/eliminated or when LocalPlayer dies
-	task.spawn(function()
-		while PanelGui and PanelGui.Parent do
-			task.wait(0.15)
-			if not IsPlayerAlive(LocalPlayer) then
-				if SelectedPvpTargetUserId or AutoFightBehindTarget then
-					CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
-				end
-				continue
-			end
+	-- Zero-delay continuous watch & smooth follow behind red target (cancels immediately on death, no shake)
+	RunService.Heartbeat:Connect(function()
+		if not PanelGui or not PanelGui.Parent then return end
+		if not SelectedPvpTargetUserId then return end
 
-			if SelectedPvpTargetUserId then
-				local tPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
-				if not IsPlayerAlive(tPlr) then
-					CancelPvpTargetAndTp("Target dead / eliminated — Auto TP cancelled", false)
-					continue
-				end
+		if not IsPlayerAlive(LocalPlayer) then
+			CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
+			return
+		end
 
-				if tPlr and tPlr.Character then
-					local existing = tPlr.Character:FindFirstChild("TanjiroPvpRedTargetHl")
-					if not existing then
-						ApplyRedTargetHighlightToPlayer(tPlr)
-					end
-				end
+		local tPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
+		if not tPlr or not IsPlayerAlive(tPlr) then
+			CancelPvpTargetAndTp("Target dead — Auto TP cancelled", false)
+			return
+		end
 
-				if AutoFightBehindTarget then
-					TeleportBehindRedTarget(true)
-				end
-			elseif AutoFightBehindTarget then
-				CancelPvpTargetAndTp("No red target — Auto TP cancelled", true)
-			end
+		if AutoFightBehindTarget then
+			TeleportBehindRedTargetSmooth(true)
 		end
 	end)
 
@@ -2928,12 +2974,12 @@ local function LaunchTanjiroHub()
 	end)
 	RefreshPvpPlayerButtons()
 
-	PvpTab:CreateSection("Red Target & Fight Controls")
+	PvpTab:CreateSection("Red Target & Instant Sword TP (No Shake)")
 	PvpTab:CreateButton({
 		Name = "Fight (TP Behind Red Target)",
-		Desc = "TP behind red target & auto cancel if target dies/killed",
+		Desc = "Instant smooth TP behind red target; auto-cancels on death",
 		Callback = function()
-			local ok = TeleportBehindRedTarget(false)
+			local ok = TeleportBehindRedTargetSmooth(false)
 			if ok then
 				AutoFightBehindTarget = true
 				if AutoStayToggleApi and AutoStayToggleApi.Set then
@@ -2943,26 +2989,10 @@ local function LaunchTanjiroHub()
 			RefreshPvpPlayerButtons()
 		end
 	})
-	PvpTab:CreateToggle({
-		Name = "Slide Skill to Red Target Only",
-		Desc = "Skill slide locks strictly to red-highlighted target only",
-		CurrentValue = true,
-		ConfigKey = "SlideSkillOnlyToRedTarget",
-		Callback = function(v)
-			SlideSkillOnlyToRedTarget = v
-		end
-	})
-	PvpTab:CreateButton({
-		Name = "Use Skill Slide Now (Red Target Only)",
-		Desc = "Slide to behind the red target player only",
-		Callback = function()
-			SlideSkillToRedTargetOnly()
-		end
-	})
 	AutoStayToggleApi = PvpTab:CreateToggle({
-		Name = "Auto Stay Behind Red Target",
-		Desc = "TP behind red target; auto-cancels when target dies",
-		CurrentValue = false,
+		Name = "Auto Stay Behind Red Target (No Shake)",
+		Desc = "Smooth no-shake TP behind red target; auto-cancels on death",
+		CurrentValue = true,
 		ConfigKey = "AutoFightBehindTarget",
 		Callback = function(v)
 			if v then
@@ -2971,14 +3001,23 @@ local function LaunchTanjiroHub()
 					if AutoStayToggleApi and AutoStayToggleApi.Set then
 						AutoStayToggleApi:Set(false)
 					end
-					TanjiroUI:Notify({ Title = "PVP FIGHT", Content = "Select an alive red target first!", Duration = 2.0 })
+					TanjiroUI:Notify({ Title = "PVP FIGHT", Content = "Double-click a character in-game first!", Duration = 1.8 })
 					return
 				end
 				AutoFightBehindTarget = true
-				TeleportBehindRedTarget(false)
+				TeleportBehindRedTargetSmooth(false)
 			else
 				AutoFightBehindTarget = false
 			end
+		end
+	})
+	PvpTab:CreateToggle({
+		Name = "Slide Skill to Red Target Only",
+		Desc = "Lock sword/skill direction to red-highlighted target only",
+		CurrentValue = true,
+		ConfigKey = "SlideSkillOnlyToRedTarget",
+		Callback = function(v)
+			SlideSkillOnlyToRedTarget = v
 		end
 	})
 	PvpTab:CreateButton({
@@ -2986,17 +3025,6 @@ local function LaunchTanjiroHub()
 		Desc = "Stop TP & clear red highlight",
 		Callback = function()
 			CancelPvpTargetAndTp("Cancelled red target & TP", false)
-		end
-	})
-	PvpTab:CreateSlider({
-		Name = "Skill Slide Speed",
-		Range = {20, 95},
-		Increment = 1,
-		Suffix = " spd",
-		CurrentValue = 42,
-		ConfigKey = "PvP_SlideDistance",
-		Callback = function(v)
-			PvP_SlideDistance = v
 		end
 	})
 	PvpTab:CreateButton({
@@ -3423,7 +3451,7 @@ local function LaunchTanjiroHub()
 			local dashDir = targetPos and ((targetPos - hrp.Position) * Vector3.new(1, 0, 1)).Unit or (hrp.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
 			if dashDir.Magnitude > 0.01 then
 				pcall(function()
-					hrp.AssemblyLinearVelocity = dashDir * 72 + Vector3.new(0, 8, 0)
+					hrp.CFrame = CFrame.lookAt(hrp.Position + (dashDir * 6), hrp.Position + (dashDir * 12))
 				end)
 			end
 		end
