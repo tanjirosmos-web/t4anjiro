@@ -2596,7 +2596,10 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- ==================== PVP RED TARGET + TELEPORT BEHIND + SKILL SLIDE ====================
+	-- ==================== PVP RED TARGET + TELEPORT BEHIND + AUTO CANCEL ON DEATH ====================
+	local RefreshPvpPlayerButtons = nil
+	local AutoStayToggleApi = nil
+
 	local function GetCurrentHRP()
 		local char = LocalPlayer.Character
 		return char and char:FindFirstChild("HumanoidRootPart")
@@ -2612,6 +2615,13 @@ local function LaunchTanjiroHub()
 		return nil
 	end
 
+	local function IsPlayerAlive(plr)
+		if not plr or not plr.Character then return false end
+		local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+		local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+		return (hum ~= nil and hum.Health > 0 and hrp ~= nil)
+	end
+
 	local function ClearAllPvpRedHighlights()
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr.Character then
@@ -2623,40 +2633,66 @@ local function LaunchTanjiroHub()
 		end
 	end
 
+	local function CancelPvpTargetAndTp(reasonText, silentNotify)
+		local hadTarget = (SelectedPvpTargetUserId ~= nil) or AutoFightBehindTarget
+		SelectedPvpTargetUserId = nil
+		AutoFightBehindTarget = false
+		ClearAllPvpRedHighlights()
+		if AutoStayToggleApi and AutoStayToggleApi.Set then
+			AutoStayToggleApi:Set(false)
+		end
+		if RefreshPvpPlayerButtons then
+			pcall(RefreshPvpPlayerButtons)
+		end
+		if hadTarget and not silentNotify then
+			TanjiroUI:Notify({
+				Title = "PVP TP CANCELLED",
+				Content = tostring(reasonText or "Target died — Auto TP cancelled"),
+				Duration = 2.4
+			})
+		end
+	end
+
 	local function ApplyRedTargetHighlightToPlayer(plr)
 		ClearAllPvpRedHighlights()
-		if not plr or not plr.Character then return end
+		if not plr or not plr.Character or not IsPlayerAlive(plr) then return end
 		local hl = Instance.new("Highlight")
 		hl.Name = "TanjiroPvpRedTargetHl"
 		hl.FillColor = Color3.fromRGB(255, 35, 35)
 		hl.OutlineColor = Color3.fromRGB(255, 95, 95)
-		hl.FillTransparency = 0.25
+		hl.FillTransparency = 0.22
 		hl.OutlineTransparency = 0
 		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 		hl.Parent = plr.Character
 	end
 
-	local TargetStatusLabel = PvpTab:CreateParagraph({
-		Title = "Red Target Player",
-		Content = "No red target selected yet.\nDouble-click a player's character or select one below."
-	})
-
 	local function SetPvpTargetPlayer(plr)
 		if not plr or plr == LocalPlayer then return end
+		if not IsPlayerAlive(plr) then
+			TanjiroUI:Notify({ Title = "PVP RED TARGET", Content = "Player is dead or not spawned!", Duration = 2.0 })
+			return
+		end
 		SelectedPvpTargetUserId = plr.UserId
 		ApplyRedTargetHighlightToPlayer(plr)
-		TargetStatusLabel:Destroy()
+		if RefreshPvpPlayerButtons then
+			pcall(RefreshPvpPlayerButtons)
+		end
 		TanjiroUI:Notify({
 			Title = "PVP RED TARGET",
-			Content = "Red Target set: " .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")",
-			Duration = 2.4
+			Content = "Red Target: " .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")",
+			Duration = 2.2
 		})
 	end
 
-	local function TeleportBehindRedTarget()
+	local function TeleportBehindRedTarget(silentMissing)
+		if not IsPlayerAlive(LocalPlayer) then
+			CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
+			return false
+		end
+
 		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
-		if not targetPlr or not targetPlr.Character then
-			TanjiroUI:Notify({ Title = "PVP FIGHT", Content = "Select a red target player first!", Duration = 2.2 })
+		if not targetPlr or not IsPlayerAlive(targetPlr) then
+			CancelPvpTargetAndTp("Target dead / eliminated — Auto TP cancelled", silentMissing)
 			return false
 		end
 
@@ -2666,40 +2702,43 @@ local function LaunchTanjiroHub()
 
 		ApplyRedTargetHighlightToPlayer(targetPlr)
 
-		local behindPos = tHrp.Position - (tHrp.CFrame.LookVector * 3.2) + Vector3.new(0, 0.35, 0)
+		local behindPos = tHrp.Position - (tHrp.CFrame.LookVector * 3.5) + Vector3.new(0, 0.35, 0)
 		local lookAtTarget = CFrame.lookAt(behindPos, Vector3.new(tHrp.Position.X, behindPos.Y, tHrp.Position.Z))
 
 		pcall(function()
 			myHrp.AssemblyLinearVelocity = Vector3.zero
+			myHrp.AssemblyAngularVelocity = Vector3.zero
 			myHrp.CFrame = lookAtTarget
 		end)
 		return true
 	end
 
 	local function SlideSkillToRedTargetOnly()
+		if not IsPlayerAlive(LocalPlayer) then
+			CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
+			return false
+		end
+
 		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
-		if not targetPlr or not targetPlr.Character then
+		if not targetPlr or not IsPlayerAlive(targetPlr) then
+			CancelPvpTargetAndTp("Target dead / eliminated — Auto TP cancelled", true)
 			return false
 		end
 
 		local tHrp = targetPlr.Character:FindFirstChild("HumanoidRootPart")
-		local tHum = targetPlr.Character:FindFirstChildOfClass("Humanoid")
 		local myHrp = GetCurrentHRP()
-		if not tHrp or not tHum or tHum.Health <= 0 or not myHrp then
-			return false
-		end
+		if not tHrp or not myHrp then return false end
 
 		ApplyRedTargetHighlightToPlayer(targetPlr)
 
+		local behindSpot = tHrp.Position - (tHrp.CFrame.LookVector * 2.8)
+		local slideVec = behindSpot - myHrp.Position
+		local slideFlat = Vector3.new(slideVec.X, 0, slideVec.Z)
 		local toTarget = tHrp.Position - myHrp.Position
 		local flatDir = Vector3.new(toTarget.X, 0, toTarget.Z)
-		if flatDir.Magnitude > 0.05 then
-			local dirUnit = flatDir.Unit
-			local behindSpot = tHrp.Position - (tHrp.CFrame.LookVector * 2.6)
-			local slideVec = behindSpot - myHrp.Position
-			local slideFlat = Vector3.new(slideVec.X, 0, slideVec.Z)
-			local moveDir = (slideFlat.Magnitude > 0.05) and slideFlat.Unit or dirUnit
+		local moveDir = (slideFlat.Magnitude > 0.05) and slideFlat.Unit or ((flatDir.Magnitude > 0.05) and flatDir.Unit or nil)
 
+		if moveDir then
 			pcall(function()
 				myHrp.CFrame = CFrame.lookAt(myHrp.Position, Vector3.new(tHrp.Position.X, myHrp.Position.Y, tHrp.Position.Z))
 				local speedScale = math.clamp(PvP_SlideDistance, 18, 95)
@@ -2709,38 +2748,69 @@ local function LaunchTanjiroHub()
 		return true
 	end
 
+	-- Double-click / double-tap directly on a character in the 3D game world (outside GUI)
 	local lastCharClickTick = 0
 	local lastClickedPlayerId = nil
 
+	local function IsPointerOverGui(screenPos)
+		local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+		local targets = { GuiParent }
+		if pGui then table.insert(targets, pGui) end
+		for _, container in ipairs(targets) do
+			if container then
+				local ok, objs = pcall(function()
+					return container:GetGuiObjectsAtPosition(screenPos.X, screenPos.Y)
+				end)
+				if ok and type(objs) == "table" then
+					for _, guiObj in ipairs(objs) do
+						if guiObj:IsA("GuiObject") and guiObj.Visible and guiObj.Active then
+							if guiObj.Name ~= "InsideGuiStarField30" and guiObj.Name ~= "SparkleStarNode" then
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	local function GetPlayerFromHitInstance(hitInst)
 		if not hitInst then return nil end
-		local model = hitInst:FindFirstAncestorOfClass("Model")
-		if not model then return nil end
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= LocalPlayer and plr.Character == model then
-				return plr
+		local cur = hitInst
+		while cur and cur ~= workspace do
+			if cur:IsA("Model") then
+				for _, plr in ipairs(Players:GetPlayers()) do
+					if plr ~= LocalPlayer and plr.Character == cur then
+						return plr
+					end
+				end
 			end
+			cur = cur.Parent
 		end
 		return nil
 	end
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			local mousePos = input.Position
-			local unitRay = Camera:ViewportPointToRay(mousePos.X, mousePos.Y)
+			local clickPos = input.Position
+			if IsPointerOverGui(clickPos) then
+				return
+			end
+
+			local unitRay = Camera:ViewportPointToRay(clickPos.X, clickPos.Y)
 			local rayParams = RaycastParams.new()
 			rayParams.FilterType = Enum.RaycastFilterType.Exclude
 			if LocalPlayer.Character then
 				rayParams.FilterDescendantsInstances = { LocalPlayer.Character }
 			end
 
-			local hitResult = workspace:Raycast(unitRay.Origin, unitRay.Direction * 300, rayParams)
+			local hitResult = workspace:Raycast(unitRay.Origin, unitRay.Direction * 400, rayParams)
 			local clickedPlr = hitResult and GetPlayerFromHitInstance(hitResult.Instance) or nil
 
-			if clickedPlr then
+			if clickedPlr and IsPlayerAlive(clickedPlr) then
 				local now = os.clock()
-				if lastClickedPlayerId == clickedPlr.UserId and (now - lastCharClickTick) <= 0.45 then
+				if lastClickedPlayerId == clickedPlr.UserId and (now - lastCharClickTick) <= 0.55 then
 					SetPvpTargetPlayer(clickedPlr)
 					lastCharClickTick = 0
 					lastClickedPlayerId = nil
@@ -2752,7 +2822,7 @@ local function LaunchTanjiroHub()
 
 			if SlideSkillOnlyToRedTarget and SelectedPvpTargetUserId then
 				local now = os.clock()
-				if (now - LastPvpSlideTick) >= 0.35 then
+				if (now - LastPvpSlideTick) >= 0.30 then
 					LastPvpSlideTick = now
 					SlideSkillToRedTargetOnly()
 				end
@@ -2760,20 +2830,36 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
+	-- Auto-cancel TP when target dies/eliminated or when LocalPlayer dies
 	task.spawn(function()
 		while PanelGui and PanelGui.Parent do
-			task.wait(0.25)
+			task.wait(0.15)
+			if not IsPlayerAlive(LocalPlayer) then
+				if SelectedPvpTargetUserId or AutoFightBehindTarget then
+					CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
+				end
+				continue
+			end
+
 			if SelectedPvpTargetUserId then
 				local tPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
+				if not IsPlayerAlive(tPlr) then
+					CancelPvpTargetAndTp("Target dead / eliminated — Auto TP cancelled", false)
+					continue
+				end
+
 				if tPlr and tPlr.Character then
 					local existing = tPlr.Character:FindFirstChild("TanjiroPvpRedTargetHl")
 					if not existing then
 						ApplyRedTargetHighlightToPlayer(tPlr)
 					end
 				end
+
 				if AutoFightBehindTarget then
-					TeleportBehindRedTarget()
+					TeleportBehindRedTarget(true)
 				end
+			elseif AutoFightBehindTarget then
+				CancelPvpTargetAndTp("No red target — Auto TP cancelled", true)
 			end
 		end
 	end)
@@ -2791,7 +2877,7 @@ local function LaunchTanjiroHub()
 	pvpListLay.Padding = UDim.new(0, 6)
 	pvpListLay.SortOrder = Enum.SortOrder.LayoutOrder
 
-	local function RefreshPvpPlayerButtons()
+	RefreshPvpPlayerButtons = function()
 		if not PvpPlayersHolder or not PvpPlayersHolder.Parent then return end
 		for _, child in ipairs(PvpPlayersHolder:GetChildren()) do
 			if not child:IsA("UIListLayout") then
@@ -2803,7 +2889,7 @@ local function LaunchTanjiroHub()
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= LocalPlayer then
 				idx += 1
-				local isRed = (SelectedPvpTargetUserId == plr.UserId)
+				local isRed = (SelectedPvpTargetUserId == plr.UserId) and IsPlayerAlive(plr)
 				local pBtn = Instance.new("TextButton")
 				pBtn.Size = UDim2.new(1, 0, 0, 36)
 				pBtn.LayoutOrder = idx
@@ -2824,7 +2910,6 @@ local function LaunchTanjiroHub()
 
 				pBtn.MouseButton1Click:Connect(function()
 					SetPvpTargetPlayer(plr)
-					RefreshPvpPlayerButtons()
 				end)
 			end
 		end
@@ -2836,7 +2921,7 @@ local function LaunchTanjiroHub()
 	end)
 	Players.PlayerRemoving:Connect(function(remPlr)
 		if SelectedPvpTargetUserId == remPlr.UserId then
-			SelectedPvpTargetUserId = nil
+			CancelPvpTargetAndTp("Target left server — Auto TP cancelled", false)
 		end
 		task.wait(0.1)
 		RefreshPvpPlayerButtons()
@@ -2846,9 +2931,15 @@ local function LaunchTanjiroHub()
 	PvpTab:CreateSection("Red Target & Fight Controls")
 	PvpTab:CreateButton({
 		Name = "Fight (TP Behind Red Target)",
-		Desc = "Auto teleport behind target player (not in front)",
+		Desc = "TP behind red target & auto cancel if target dies/killed",
 		Callback = function()
-			TeleportBehindRedTarget()
+			local ok = TeleportBehindRedTarget(false)
+			if ok then
+				AutoFightBehindTarget = true
+				if AutoStayToggleApi and AutoStayToggleApi.Set then
+					AutoStayToggleApi:Set(true)
+				end
+			end
 			RefreshPvpPlayerButtons()
 		end
 	})
@@ -2868,13 +2959,33 @@ local function LaunchTanjiroHub()
 			SlideSkillToRedTargetOnly()
 		end
 	})
-	PvpTab:CreateToggle({
+	AutoStayToggleApi = PvpTab:CreateToggle({
 		Name = "Auto Stay Behind Red Target",
-		Desc = "Continuously teleport behind red target during fight",
+		Desc = "TP behind red target; auto-cancels when target dies",
 		CurrentValue = false,
 		ConfigKey = "AutoFightBehindTarget",
 		Callback = function(v)
-			AutoFightBehindTarget = v
+			if v then
+				if not IsPlayerAlive(GetTargetPlayerById(SelectedPvpTargetUserId)) then
+					AutoFightBehindTarget = false
+					if AutoStayToggleApi and AutoStayToggleApi.Set then
+						AutoStayToggleApi:Set(false)
+					end
+					TanjiroUI:Notify({ Title = "PVP FIGHT", Content = "Select an alive red target first!", Duration = 2.0 })
+					return
+				end
+				AutoFightBehindTarget = true
+				TeleportBehindRedTarget(false)
+			else
+				AutoFightBehindTarget = false
+			end
+		end
+	})
+	PvpTab:CreateButton({
+		Name = "Cancel Red Target & TP",
+		Desc = "Stop TP & clear red highlight",
+		Callback = function()
+			CancelPvpTargetAndTp("Cancelled red target & TP", false)
 		end
 	})
 	PvpTab:CreateSlider({
@@ -2893,7 +3004,11 @@ local function LaunchTanjiroHub()
 		Desc = "Update players in server & red highlight",
 		Callback = function()
 			local cur = GetTargetPlayerById(SelectedPvpTargetUserId)
-			if cur then ApplyRedTargetHighlightToPlayer(cur) end
+			if cur and IsPlayerAlive(cur) then
+				ApplyRedTargetHighlightToPlayer(cur)
+			elseif SelectedPvpTargetUserId then
+				CancelPvpTargetAndTp("Target dead — Auto TP cancelled", true)
+			end
 			RefreshPvpPlayerButtons()
 		end
 	})
@@ -3271,10 +3386,9 @@ local function LaunchTanjiroHub()
 		local bestPos = nil
 		local bestD = maxDist or 35
 		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= LocalPlayer and p.Character then
+			if p ~= LocalPlayer and IsPlayerAlive(p) then
 				local tHrp = p.Character:FindFirstChild("HumanoidRootPart")
-				local tHum = p.Character:FindFirstChildOfClass("Humanoid")
-				if tHrp and tHum and tHum.Health > 0 then
+				if tHrp then
 					local d = (tHrp.Position - hrp.Position).Magnitude
 					if d <= bestD then
 						bestD = d
@@ -3304,7 +3418,7 @@ local function LaunchTanjiroHub()
 		local hrp = GetCurrentHRP()
 		if hrp then
 			local redPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
-			local redHrp = redPlr and redPlr.Character and redPlr.Character:FindFirstChild("HumanoidRootPart")
+			local redHrp = (redPlr and IsPlayerAlive(redPlr) and redPlr.Character:FindFirstChild("HumanoidRootPart")) or nil
 			local targetPos = (redHrp and redHrp.Position) or (not SlideSkillOnlyToRedTarget and FindNearestPlayerPos(38)) or nil
 			local dashDir = targetPos and ((targetPos - hrp.Position) * Vector3.new(1, 0, 1)).Unit or (hrp.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
 			if dashDir.Magnitude > 0.01 then
@@ -3654,10 +3768,9 @@ local function LaunchTanjiroHub()
 					local bestHead = nil
 					local bestDist = math.huge
 					for _, p in ipairs(Players:GetPlayers()) do
-						if p ~= LocalPlayer and p.Character then
+						if p ~= LocalPlayer and IsPlayerAlive(p) then
 							local head = p.Character:FindFirstChild("Head")
-							local hum = p.Character:FindFirstChildOfClass("Humanoid")
-							if head and hum and hum.Health > 0 then
+							if head then
 								local d = (head.Position - myPos).Magnitude
 								if d < bestDist then
 									bestDist = d
