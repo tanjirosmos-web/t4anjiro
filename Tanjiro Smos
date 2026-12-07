@@ -1,5 +1,5 @@
--- [[ TANJIRO SMOS — OWNER AUTO-ACCESS (tanjiro_kamado10273, jupiekmgjo) + KEY APPROVAL SYSTEM + OWNER TAB (6767) + PVP TAB ]]
--- Owner Accounts: "tanjiro_kamado10273", "jupiekmgjo" (Instant free access + auto-unlocked OWNER tab)
+-- [[ TANJIRO SMOS — OWNER AUTO-ACCESS (tanjiro_kamado10273, jupiekmgjo, mixkrbanmarnkrbekk) + KEY APPROVAL SYSTEM + OWNER TAB (6767) + PVP TAB ]]
+-- Owner Accounts: "tanjiro_kamado10273", "jupiekmgjo", "mixkrbanmarnkrbekk" (Instant free access + auto-unlocked OWNER tab)
 -- Script Key: "123123123" (changeable by Owner) | Owner Tab Password: "6767"
 
 local Players = game:GetService("Players")
@@ -32,6 +32,7 @@ local OWNER_TAB_PASSWORD = "6767"
 local OWNER_USERNAMES = {
 	["tanjiro_kamado10273"] = true,
 	["jupiekmgjo"] = true,
+	["mixkrbanmarnkrbekk"] = true,
 }
 
 local OWNER_USER_IDS = {
@@ -2163,7 +2164,7 @@ local function LaunchTanjiroHub()
 	HomeTab:CreatePlayerProfileCard()
 	HomeTab:CreateParagraph({
 		Title = HUB_TITLE .. " — " .. HUB_VERSION,
-		Content = "Owners: tanjiro_kamado10273, jupiekmgjo (Free Instant Access)\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
+		Content = "Owners: tanjiro_kamado10273, jupiekmgjo, mixkrbanmarnkrbekk (Free Instant Access)\nTheme: White + Black Glass + Black Hole BG + 30 Inside-GUI Stars\nOpen: Slide Right -->  |  Close: Slide Left <--"
 	})
 
 	-- ==================== OWNER TAB ====================
@@ -2347,6 +2348,7 @@ local function LaunchTanjiroHub()
 		local lowerName = tostring(username or ""):lower()
 		local isSelfOwner = (lowerName == "tanjiro_kamado10273")
 			or (lowerName == "jupiekmgjo")
+			or (lowerName == "mixkrbanmarnkrbekk")
 			or (tonumber(userId) == LocalPlayer.UserId and IsOwnerAccount(LocalPlayer))
 		if not isSelfOwner then
 			local kickBtn = Instance.new("TextButton")
@@ -2924,7 +2926,7 @@ local function LaunchTanjiroHub()
 		local char = LocalPlayer.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not hum then return false end
-		local held = char:FindFirstChildOfClass("Tool")
+		local held = char:FindFirstChild("Tool")
 		if IsRodTool(held) then return true end
 		local backpack = LocalPlayer:FindFirstChild("Backpack")
 		if backpack then
