@@ -963,10 +963,10 @@ local function LaunchTanjiroHub()
 	local NoclipEnabled = false
 	local AntiServerShieldEnabled = false
 
-	-- ==================== PVP RED TARGET STATE ====================
+	-- ==================== PVP RED TARGET STATE (NO AUTO-SPAM ATTACK) ====================
 	local SelectedPvpTargetUserId = nil
 	local SlideSkillOnlyToRedTarget = true
-	local AutoFightBehindTarget = true
+	local AutoFightBehindTarget = false
 	local PvP_SlideDistance = 42
 
 	local KnifeDashCooldownEnabled = false
@@ -2595,7 +2595,7 @@ local function LaunchTanjiroHub()
 		end
 	end)
 
-	-- ==================== PVP RED TARGET + INSTANT SWORD TP + NO SHAKE + AUTO CANCEL ====================
+	-- ==================== PVP RED TARGET + MANUAL SWORD TP + NO SHAKE + NO AUTO-SPAM ====================
 	local RefreshPvpPlayerButtons = nil
 	local AutoStayToggleApi = nil
 	local ConnectedTools = {}
@@ -2636,6 +2636,10 @@ local function LaunchTanjiroHub()
 	local function CancelPvpTargetAndTp(reasonText, silentNotify)
 		local hadTarget = (SelectedPvpTargetUserId ~= nil)
 		SelectedPvpTargetUserId = nil
+		AutoFightBehindTarget = false
+		if AutoStayToggleApi and AutoStayToggleApi.Set then
+			AutoStayToggleApi:Set(false)
+		end
 		ClearAllPvpRedHighlights()
 		if RefreshPvpPlayerButtons then
 			pcall(RefreshPvpPlayerButtons)
@@ -2716,12 +2720,12 @@ local function LaunchTanjiroHub()
 		end
 		TanjiroUI:Notify({
 			Title = "PVP RED TARGET",
-			Content = "Red Target: " .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ")",
+			Content = "Red Target: " .. tostring(plr.DisplayName) .. " (@" .. tostring(plr.Name) .. ") — Swing sword to TP",
 			Duration = 1.8
 		})
 	end
 
-	-- Smooth no-shake TP directly behind the red target (zero velocity spikes so admin/anti-cheat does not flag shake)
+	-- Smooth no-shake TP directly behind the red target (zero velocity spikes, zero auto-attack)
 	local function TeleportBehindRedTargetSmooth(silentMissing)
 		if not IsPlayerAlive(LocalPlayer) then
 			CancelPvpTargetAndTp("You died — Auto TP cancelled", false)
@@ -2764,8 +2768,8 @@ local function LaunchTanjiroHub()
 		return n:find("sword") or n:find("katana") or n:find("blade") or n:find("knife") or n:find("dagger") or n:find("saber") or n:find("slash") or n:find("melee") or n:find("weapon")
 	end
 
-	-- Trigger instant TP behind red target whenever Sword/Weapon is pressed or activated (no tab needed, zero delay)
-	local function OnSwordButtonOrAttackTriggered()
+	-- Only teleports when YOU press/activate your sword or attack — never spams tool:Activate()
+	local function OnManualSwordAttack()
 		if not SelectedPvpTargetUserId then return end
 		local targetPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
 		if not targetPlr or not IsPlayerAlive(targetPlr) then
@@ -2775,12 +2779,12 @@ local function LaunchTanjiroHub()
 		TeleportBehindRedTargetSmooth(false)
 	end
 
-	local function HookToolForInstantTp(tool)
+	local function HookToolForManualTp(tool)
 		if not tool or not tool:IsA("Tool") or ConnectedTools[tool] then return end
 		ConnectedTools[tool] = true
 		tool.Activated:Connect(function()
 			if IsSwordOrMeleeTool(tool) then
-				OnSwordButtonOrAttackTriggered()
+				OnManualSwordAttack()
 			end
 		end)
 	end
@@ -2788,19 +2792,19 @@ local function LaunchTanjiroHub()
 	local function ScanToolsForHook()
 		if LocalPlayer.Character then
 			for _, obj in ipairs(LocalPlayer.Character:GetChildren()) do
-				if obj:IsA("Tool") then HookToolForInstantTp(obj) end
+				if obj:IsA("Tool") then HookToolForManualTp(obj) end
 			end
 			LocalPlayer.Character.ChildAdded:Connect(function(ch)
-				if ch:IsA("Tool") then HookToolForInstantTp(ch) end
+				if ch:IsA("Tool") then HookToolForManualTp(ch) end
 			end)
 		end
 		local bp = LocalPlayer:FindFirstChild("Backpack")
 		if bp then
 			for _, obj in ipairs(bp:GetChildren()) do
-				if obj:IsA("Tool") then HookToolForInstantTp(obj) end
+				if obj:IsA("Tool") then HookToolForManualTp(obj) end
 			end
 			bp.ChildAdded:Connect(function(ch)
-				if ch:IsA("Tool") then HookToolForInstantTp(ch) end
+				if ch:IsA("Tool") then HookToolForManualTp(ch) end
 			end)
 		end
 	end
@@ -2883,13 +2887,13 @@ local function LaunchTanjiroHub()
 			end
 
 			local heldTool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
-			if SelectedPvpTargetUserId and (IsSwordOrMeleeTool(heldTool) or AutoFightBehindTarget) then
-				OnSwordButtonOrAttackTriggered()
+			if SelectedPvpTargetUserId and IsSwordOrMeleeTool(heldTool) then
+				OnManualSwordAttack()
 			end
 		end
 	end)
 
-	-- Zero-delay continuous watch & smooth follow behind red target (cancels immediately on death, no shake)
+	-- Zero-delay death watch & optional smooth follow (never auto-activates or spams attacks)
 	RunService.Heartbeat:Connect(function()
 		if not PanelGui or not PanelGui.Parent then return end
 		if not SelectedPvpTargetUserId then return end
@@ -2974,25 +2978,19 @@ local function LaunchTanjiroHub()
 	end)
 	RefreshPvpPlayerButtons()
 
-	PvpTab:CreateSection("Red Target & Instant Sword TP (No Shake)")
+	PvpTab:CreateSection("Red Target & Manual Sword TP (No Auto-Spam)")
 	PvpTab:CreateButton({
 		Name = "Fight (TP Behind Red Target)",
-		Desc = "Instant smooth TP behind red target; auto-cancels on death",
+		Desc = "TP behind red target once; no auto-attack spam",
 		Callback = function()
-			local ok = TeleportBehindRedTargetSmooth(false)
-			if ok then
-				AutoFightBehindTarget = true
-				if AutoStayToggleApi and AutoStayToggleApi.Set then
-					AutoStayToggleApi:Set(true)
-				end
-			end
+			TeleportBehindRedTargetSmooth(false)
 			RefreshPvpPlayerButtons()
 		end
 	})
 	AutoStayToggleApi = PvpTab:CreateToggle({
 		Name = "Auto Stay Behind Red Target (No Shake)",
-		Desc = "Smooth no-shake TP behind red target; auto-cancels on death",
-		CurrentValue = true,
+		Desc = "Smooth no-shake TP behind red target (no auto-attack)",
+		CurrentValue = false,
 		ConfigKey = "AutoFightBehindTarget",
 		Callback = function(v)
 			if v then
