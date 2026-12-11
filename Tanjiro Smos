@@ -1,4 +1,4 @@
--- [[ TANJIRO SMOS — COMPACT CARD GUI | SCOPE HEAD AIM + BOOST FPS | STARTS HIDDEN | PC-ONLY | KEY Z ]]
+-- [[ TANJIRO SMOS — COMPACT CARD GUI | SCOPE HEAD AIM + BOOST FPS | VISIBLE ON LOAD + KEY Z ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -11,34 +11,6 @@ local TweenService = game:GetService("TweenService")
 
 local HUB_TITLE = "TANJIRO SMOS"
 local TOGGLE_KEY = Enum.KeyCode.Z
-
--- ==================== PC-ONLY CHECK ====================
-local function IsPcDevice()
-	local ok, isPc = pcall(function()
-		local hasKeyboard = UserInputService.KeyboardEnabled == true
-		local hasTouch = UserInputService.TouchEnabled == true
-		local isMobilePlatform = false
-		pcall(function()
-			local plat = UserInputService:GetPlatform()
-			if plat == Enum.Platform.IOS or plat == Enum.Platform.Android then
-				isMobilePlatform = true
-			end
-		end)
-		return hasKeyboard and (not hasTouch) and (not isMobilePlatform)
-	end)
-	return ok and isPc
-end
-
-if not IsPcDevice() then
-	pcall(function()
-		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = HUB_TITLE,
-			Text = "PC only — this script is restricted to PC.",
-			Duration = 4
-		})
-	end)
-	return
-end
 
 local function GetSafeGuiParent()
 	if gethui then
@@ -72,7 +44,7 @@ local C_BORDER   = Color3.fromRGB(115, 72, 205)
 -- ==================== STATES ====================
 local ScopeAimEnabled = true
 local AimSmoothness = 3.0
-local SearchRadius = 120
+local SearchRadius = 140
 local ShowRadiusCircle = false
 local BoostFpsEnabled = false
 
@@ -200,7 +172,27 @@ ScreenGui.Name = "TanjiroScopeCardGui"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 9999
 ScreenGui.Parent = GuiParent
+
+-- Small reopen chip when hidden
+local ReopenBtn = Instance.new("TextButton")
+ReopenBtn.Name = "ReopenChip"
+ReopenBtn.Size = UDim2.new(0, 74, 0, 26)
+ReopenBtn.Position = UDim2.new(0.5, -37, 0, 10)
+ReopenBtn.BackgroundColor3 = C_HEADER
+ReopenBtn.Text = "GUI [Z]"
+ReopenBtn.TextColor3 = C_TEXT
+ReopenBtn.Font = Enum.Font.GothamBold
+ReopenBtn.TextSize = 11
+ReopenBtn.BorderSizePixel = 0
+ReopenBtn.Visible = false
+ReopenBtn.ZIndex = 30
+ReopenBtn.Parent = ScreenGui
+Instance.new("UICorner", ReopenBtn).CornerRadius = UDim.new(0, 6)
+local reopenStroke = Instance.new("UIStroke", ReopenBtn)
+reopenStroke.Color = C_BORDER
+reopenStroke.Thickness = 1
 
 local function GetCardPos(w, h)
 	local vp = Camera.ViewportSize
@@ -224,7 +216,7 @@ MainCard.BackgroundTransparency = 0.06
 MainCard.BorderSizePixel = 0
 MainCard.ClipsDescendants = true
 MainCard.Active = true
-MainCard.Visible = false -- Starts hidden; press Z to show
+MainCard.Visible = true
 MainCard.ZIndex = 20
 MainCard.Parent = ScreenGui
 Instance.new("UICorner", MainCard).CornerRadius = UDim.new(0, 8)
@@ -286,7 +278,7 @@ do
 	local startPos = nil
 
 	Header.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			dragStart = input.Position
 			startPos = MainCard.Position
@@ -299,7 +291,7 @@ do
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			local vp = Camera.ViewportSize
 			local w = MainCard.Size.X.Offset
 			local h = MainCard.Size.Y.Offset
@@ -460,20 +452,20 @@ local function MakeCardSlider(order, label, minV, maxV, defaultV, fmt, cb)
 	end
 
 	bar.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			sliding = true
 			SetAlpha(input.Position.X)
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if sliding and input.UserInputType == Enum.UserInputType.MouseMovement then
+		if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			SetAlpha(input.Position.X)
 		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			sliding = false
 		end
 	end)
@@ -483,7 +475,7 @@ MakeCardSlider(3, "Smoothness", 1.0, 12.0, AimSmoothness, "%.1f", function(v)
 	AimSmoothness = v
 end)
 
-MakeCardSlider(4, "Search Radius", 30, 300, SearchRadius, "%.0f", function(v)
+MakeCardSlider(4, "Search Radius", 30, 350, SearchRadius, "%.0f", function(v)
 	SearchRadius = v
 end)
 
@@ -527,8 +519,8 @@ BoostFpsBtn.MouseButton1Click:Connect(function()
 	BoostFpsBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
 end)
 
--- ==================== HIDE / SHOW WITH KEY Z (STARTS HIDDEN) ====================
-local isVisible = false
+-- ==================== HIDE / SHOW WITH KEY Z & REOPEN CHIP ====================
+local isVisible = true
 local isTweening = false
 
 local function SetCardVisible(state)
@@ -537,6 +529,7 @@ local function SetCardVisible(state)
 	isVisible = not not state
 
 	if isVisible then
+		ReopenBtn.Visible = false
 		local sz, pos = GetCardPos(CARD_W, CARD_H)
 		MainCard.Size = sz
 		MainCard.Position = pos
@@ -556,6 +549,7 @@ local function SetCardVisible(state)
 		tw:Play()
 		tw.Completed:Connect(function()
 			MainCard.Visible = false
+			ReopenBtn.Visible = true
 			isTweening = false
 		end)
 	end
@@ -565,8 +559,11 @@ CloseBtn.MouseButton1Click:Connect(function()
 	SetCardVisible(false)
 end)
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then return end
+ReopenBtn.MouseButton1Click:Connect(function()
+	SetCardVisible(true)
+end)
+
+UserInputService.InputBegan:Connect(function(input)
 	if input.KeyCode == TOGGLE_KEY then
 		SetCardVisible(not isVisible)
 	end
