@@ -1,15 +1,15 @@
--- [[ TANJIRO SMOS — VIOLET GUI (UP/IN-BOUNDS) | SCOPE-TO-HEAD AIMBOT | PC-ONLY | KEY Z TOGGLE ]]
+-- [[ TANJIRO SMOS — COMPACT CARD GUI | SCOPE HEAD AIM + BOOST FPS | STARTS HIDDEN | PC-ONLY | KEY Z ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
+local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local HUB_TITLE = "TANJIRO SMOS"
-local HUB_SUBTITLE = "Violet Glass  •  Z"
 local TOGGLE_KEY = Enum.KeyCode.Z
 
 -- ==================== PC-ONLY CHECK ====================
@@ -53,225 +53,243 @@ end
 local GuiParent = GetSafeGuiParent()
 
 pcall(function()
-	local old = GuiParent:FindFirstChild("TanjiroVioletGui")
+	local old = GuiParent:FindFirstChild("TanjiroScopeCardGui")
 	if old then old:Destroy() end
-	RunService:UnbindFromRenderStep("TanjiroScopeHeadAimbot")
+	RunService:UnbindFromRenderStep("TanjiroScopeHeadAim")
 end)
 
--- ==================== COLOR PALETTE ====================
-local C_BG_MAIN      = Color3.fromRGB(24, 17, 46)
-local C_BG_SIDEBAR   = Color3.fromRGB(19, 13, 38)
-local C_BG_CARD      = Color3.fromRGB(33, 23, 64)
-local C_BG_INPUT     = Color3.fromRGB(45, 31, 86)
-local C_ACCENT       = Color3.fromRGB(124, 68, 235)
-local C_ACCENT_LIGHT = Color3.fromRGB(154, 108, 250)
-local C_TEXT_MAIN    = Color3.fromRGB(245, 242, 255)
-local C_TEXT_DIM     = Color3.fromRGB(178, 168, 212)
-local C_BORDER       = Color3.fromRGB(98, 66, 175)
+-- ==================== THEME COLORS ====================
+local C_BG       = Color3.fromRGB(16, 14, 24)
+local C_HEADER   = Color3.fromRGB(24, 18, 38)
+local C_ROW      = Color3.fromRGB(28, 25, 38)
+local C_BOX      = Color3.fromRGB(40, 36, 54)
+local C_ACCENT   = Color3.fromRGB(132, 74, 242)
+local C_ACCENT_L = Color3.fromRGB(162, 116, 255)
+local C_TEXT     = Color3.fromRGB(245, 243, 255)
+local C_DIM      = Color3.fromRGB(175, 168, 200)
+local C_BORDER   = Color3.fromRGB(115, 72, 205)
 
--- ==================== RUNTIME STATES ====================
-local ESP_Boxes = false
-local ESP_Names = false
-local ESP_Confidence = 50
-local ESP_Overlap = 0.50
+-- ==================== STATES ====================
+local ScopeAimEnabled = true
+local AimSmoothness = 3.0
+local SearchRadius = 120
+local ShowRadiusCircle = false
+local BoostFpsEnabled = false
 
-local AimbotEnabled = true
-local ScopeOnlyAimbot = true
-local AimbotGlideSpeed = 5.0 -- Slow smooth glide onto Head
-local ShowFovCircle = false
-local FovRadius = 130
+-- ==================== BOOST FPS LOGIC ====================
+local SavedLighting = {
+	GlobalShadows = Lighting.GlobalShadows,
+	FogEnd = Lighting.FogEnd,
+	EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+	EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+}
+local SavedPostEffects = {}
+local SavedParticles = {}
+local SavedPartProps = {}
+local FpsDescConn = nil
 
--- ==================== MAIN WINDOW (PROPERLY INSIDE SCREEN) ====================
+local function OptimizeInstance(obj)
+	if not BoostFpsEnabled or not obj then return end
+	if obj:IsA("PostEffect") then
+		if SavedPostEffects[obj] == nil then
+			SavedPostEffects[obj] = obj.Enabled
+		end
+		obj.Enabled = false
+	elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
+		if SavedParticles[obj] == nil then
+			SavedParticles[obj] = obj.Enabled
+		end
+		obj.Enabled = false
+	elseif obj:IsA("BasePart") then
+		if not SavedPartProps[obj] then
+			SavedPartProps[obj] = {
+				CastShadow = obj.CastShadow,
+				Material = obj.Material,
+				Reflectance = obj.Reflectance,
+			}
+		end
+		obj.CastShadow = false
+		obj.Reflectance = 0
+		if obj.Material ~= Enum.Material.Neon and obj.Material ~= Enum.Material.ForceField then
+			obj.Material = Enum.Material.SmoothPlastic
+		end
+	elseif obj:IsA("Decal") or obj:IsA("Texture") then
+		if SavedPartProps[obj] == nil then
+			SavedPartProps[obj] = obj.Transparency
+		end
+		obj.Transparency = 1
+	end
+end
+
+local function SetBoostFps(enabled)
+	BoostFpsEnabled = not not enabled
+	pcall(function()
+		if BoostFpsEnabled then
+			SavedLighting.GlobalShadows = Lighting.GlobalShadows
+			SavedLighting.FogEnd = Lighting.FogEnd
+			SavedLighting.EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale
+			SavedLighting.EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale
+
+			Lighting.GlobalShadows = false
+			Lighting.FogEnd = 9e9
+			Lighting.EnvironmentDiffuseScale = 0
+			Lighting.EnvironmentSpecularScale = 0
+
+			local terrain = workspace:FindFirstChildOfClass("Terrain")
+			if terrain then
+				terrain.WaterWaveSize = 0
+				terrain.WaterWaveSpeed = 0
+				terrain.WaterReflectance = 0
+				terrain.WaterTransparency = 0
+			end
+
+			for _, obj in ipairs(Lighting:GetDescendants()) do
+				OptimizeInstance(obj)
+			end
+			for _, obj in ipairs(workspace:GetDescendants()) do
+				OptimizeInstance(obj)
+			end
+
+			if not FpsDescConn then
+				FpsDescConn = workspace.DescendantAdded:Connect(function(obj)
+					if BoostFpsEnabled then
+						OptimizeInstance(obj)
+					end
+				end)
+			end
+		else
+			if FpsDescConn then
+				FpsDescConn:Disconnect()
+				FpsDescConn = nil
+			end
+
+			Lighting.GlobalShadows = SavedLighting.GlobalShadows
+			Lighting.FogEnd = SavedLighting.FogEnd
+			Lighting.EnvironmentDiffuseScale = SavedLighting.EnvironmentDiffuseScale
+			Lighting.EnvironmentSpecularScale = SavedLighting.EnvironmentSpecularScale
+
+			for obj, wasEnabled in pairs(SavedPostEffects) do
+				if obj and obj.Parent then obj.Enabled = wasEnabled end
+			end
+			table.clear(SavedPostEffects)
+
+			for obj, wasEnabled in pairs(SavedParticles) do
+				if obj and obj.Parent then obj.Enabled = wasEnabled end
+			end
+			table.clear(SavedParticles)
+
+			for obj, data in pairs(SavedPartProps) do
+				if obj and obj.Parent then
+					if obj:IsA("BasePart") and type(data) == "table" then
+						obj.CastShadow = data.CastShadow
+						obj.Material = data.Material
+						obj.Reflectance = data.Reflectance
+					elseif (obj:IsA("Decal") or obj:IsA("Texture")) and type(data) == "number" then
+						obj.Transparency = data
+					end
+				end
+			end
+			table.clear(SavedPartProps)
+		end
+	end)
+end
+
+-- ==================== SCREEN GUI & COMPACT CARD ====================
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "TanjiroVioletGui"
+ScreenGui.Name = "TanjiroScopeCardGui"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.Parent = GuiParent
 
-local function GetContainedBounds(customH)
+local function GetCardPos(w, h)
 	local vp = Camera.ViewportSize
-	local margin = 12
-	local w = math.clamp(vp.X - (margin * 2), 320, 580)
-	local targetH = customH or 340
-	local h = math.clamp(math.min(targetH, vp.Y - (margin * 2)), 42, 350)
-	local x = math.clamp((vp.X - w) * 0.5, margin, math.max(margin, vp.X - w - margin))
-	local y = math.clamp((vp.Y - h) * 0.5, margin, math.max(margin, vp.Y - h - margin))
-	return UDim2.new(0, w, 0, h), UDim2.new(0, x, 0, y)
+	local pad = 12
+	local cw = math.min(w, math.max(260, vp.X - pad * 2))
+	local ch = math.min(h, math.max(40, vp.Y - pad * 2))
+	local x = math.clamp((vp.X - cw) * 0.5, pad, math.max(pad, vp.X - cw - pad))
+	local y = math.clamp((vp.Y - ch) * 0.5, pad, math.max(pad, vp.Y - ch - pad))
+	return UDim2.new(0, cw, 0, ch), UDim2.new(0, x, 0, y)
 end
 
-local initSize, initPos = GetContainedBounds(340)
+local CARD_W, CARD_H = 310, 278
+local initSize, initPos = GetCardPos(CARD_W, CARD_H)
 
-local MainWin = Instance.new("Frame")
-MainWin.Name = "VioletMainWindow"
-MainWin.Size = initSize
-MainWin.Position = initPos
-MainWin.BackgroundColor3 = C_BG_MAIN
-MainWin.BackgroundTransparency = 0.92
-MainWin.BorderSizePixel = 0
-MainWin.ClipsDescendants = true
-MainWin.Active = true
-MainWin.Visible = false
-MainWin.ZIndex = 10
-MainWin.Parent = ScreenGui
-Instance.new("UICorner", MainWin).CornerRadius = UDim.new(0, 10)
+local MainCard = Instance.new("Frame")
+MainCard.Name = "CompactCard"
+MainCard.Size = initSize
+MainCard.Position = initPos
+MainCard.BackgroundColor3 = C_BG
+MainCard.BackgroundTransparency = 0.06
+MainCard.BorderSizePixel = 0
+MainCard.ClipsDescendants = true
+MainCard.Active = true
+MainCard.Visible = false -- Starts hidden; press Z to show
+MainCard.ZIndex = 20
+MainCard.Parent = ScreenGui
+Instance.new("UICorner", MainCard).CornerRadius = UDim.new(0, 8)
 
-local winStroke = Instance.new("UIStroke", MainWin)
-winStroke.Color = C_BORDER
-winStroke.Transparency = 0.25
-winStroke.Thickness = 1.2
+local stroke = Instance.new("UIStroke", MainCard)
+stroke.Color = C_BORDER
+stroke.Thickness = 1.2
+stroke.Transparency = 0.2
 
--- Top Bar
-local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
-TopBar.Size = UDim2.new(1, 0, 0, 42)
-TopBar.BackgroundColor3 = C_BG_SIDEBAR
-TopBar.BackgroundTransparency = 0.12
-TopBar.BorderSizePixel = 0
-TopBar.ClipsDescendants = true
-TopBar.ZIndex = 12
-TopBar.Parent = MainWin
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 34)
+Header.BackgroundColor3 = C_HEADER
+Header.BorderSizePixel = 0
+Header.ZIndex = 21
+Header.Parent = MainCard
 
-local topDivider = Instance.new("Frame")
-topDivider.Size = UDim2.new(1, 0, 0, 1)
-topDivider.Position = UDim2.new(0, 0, 1, -1)
-topDivider.BackgroundColor3 = C_BORDER
-topDivider.BackgroundTransparency = 0.45
-topDivider.BorderSizePixel = 0
-topDivider.ZIndex = 13
-topDivider.Parent = TopBar
+local HeaderTitle = Instance.new("TextLabel")
+HeaderTitle.Size = UDim2.new(1, -110, 1, 0)
+HeaderTitle.Position = UDim2.new(0, 10, 0, 0)
+HeaderTitle.BackgroundTransparency = 1
+HeaderTitle.Text = HUB_TITLE .. "  •  [Z]"
+HeaderTitle.TextColor3 = C_TEXT
+HeaderTitle.Font = Enum.Font.GothamBold
+HeaderTitle.TextSize = 12
+HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
+HeaderTitle.ZIndex = 22
+HeaderTitle.Parent = Header
 
-local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Size = UDim2.new(0, 125, 1, 0)
-TitleLbl.Position = UDim2.new(0, 12, 0, 0)
-TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = HUB_TITLE
-TitleLbl.TextColor3 = C_TEXT_MAIN
-TitleLbl.Font = Enum.Font.GothamBold
-TitleLbl.TextSize = 13
-TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-TitleLbl.ZIndex = 14
-TitleLbl.Parent = TopBar
+local FpsLbl = Instance.new("TextLabel")
+FpsLbl.Size = UDim2.new(0, 62, 1, 0)
+FpsLbl.Position = UDim2.new(1, -96, 0, 0)
+FpsLbl.BackgroundTransparency = 1
+FpsLbl.Text = "FPS: 60"
+FpsLbl.TextColor3 = C_DIM
+FpsLbl.Font = Enum.Font.GothamBold
+FpsLbl.TextSize = 10
+FpsLbl.TextXAlignment = Enum.TextXAlignment.Right
+FpsLbl.ZIndex = 22
+FpsLbl.Parent = Header
 
-local SubLbl = Instance.new("TextLabel")
-SubLbl.Size = UDim2.new(0, 130, 1, 0)
-SubLbl.Position = UDim2.new(0, 136, 0, 0)
-SubLbl.BackgroundTransparency = 1
-SubLbl.Text = HUB_SUBTITLE
-SubLbl.TextColor3 = C_TEXT_DIM
-SubLbl.Font = Enum.Font.GothamMedium
-SubLbl.TextSize = 10
-SubLbl.TextXAlignment = Enum.TextXAlignment.Left
-SubLbl.ZIndex = 14
-SubLbl.Parent = TopBar
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 24, 0, 22)
+CloseBtn.Position = UDim2.new(1, -30, 0.5, -11)
+CloseBtn.BackgroundColor3 = C_BOX
+CloseBtn.Text = "×"
+CloseBtn.TextColor3 = C_TEXT
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 14
+CloseBtn.BorderSizePixel = 0
+CloseBtn.ZIndex = 22
+CloseBtn.Parent = Header
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 5)
 
-local LiveFpsLbl = Instance.new("TextLabel")
-LiveFpsLbl.Size = UDim2.new(0, 68, 1, 0)
-LiveFpsLbl.Position = UDim2.new(1, -138, 0, 0)
-LiveFpsLbl.BackgroundTransparency = 1
-LiveFpsLbl.Text = "FPS: 60"
-LiveFpsLbl.TextColor3 = C_TEXT_DIM
-LiveFpsLbl.Font = Enum.Font.GothamBold
-LiveFpsLbl.TextSize = 11
-LiveFpsLbl.TextXAlignment = Enum.TextXAlignment.Right
-LiveFpsLbl.ZIndex = 14
-LiveFpsLbl.Parent = TopBar
-
-local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 26, 0, 26)
-MinBtn.Position = UDim2.new(1, -62, 0.5, -13)
-MinBtn.BackgroundColor3 = C_BG_INPUT
-MinBtn.Text = "—"
-MinBtn.TextColor3 = C_TEXT_MAIN
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.TextSize = 12
-MinBtn.BorderSizePixel = 0
-MinBtn.ZIndex = 14
-MinBtn.Parent = TopBar
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
-
-local HideBtn = Instance.new("TextButton")
-HideBtn.Size = UDim2.new(0, 26, 0, 26)
-HideBtn.Position = UDim2.new(1, -32, 0.5, -13)
-HideBtn.BackgroundColor3 = C_ACCENT
-HideBtn.Text = "Z"
-HideBtn.TextColor3 = C_TEXT_MAIN
-HideBtn.Font = Enum.Font.GothamBold
-HideBtn.TextSize = 12
-HideBtn.BorderSizePixel = 0
-HideBtn.ZIndex = 14
-HideBtn.Parent = TopBar
-Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(0, 6)
-
--- Body Container
-local BodyHolder = Instance.new("Frame")
-BodyHolder.Name = "BodyHolder"
-BodyHolder.Size = UDim2.new(1, 0, 1, -42)
-BodyHolder.Position = UDim2.new(0, 0, 0, 42)
-BodyHolder.BackgroundTransparency = 1
-BodyHolder.ClipsDescendants = true
-BodyHolder.ZIndex = 11
-BodyHolder.Parent = MainWin
-
-local SIDEBAR_W = 132
-
--- Left Sidebar
-local Sidebar = Instance.new("ScrollingFrame")
-Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, SIDEBAR_W, 1, 0)
-Sidebar.Position = UDim2.new(0, 0, 0, 0)
-Sidebar.BackgroundColor3 = C_BG_SIDEBAR
-Sidebar.BackgroundTransparency = 0.25
-Sidebar.BorderSizePixel = 0
-Sidebar.ScrollBarThickness = 2
-Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
-Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Sidebar.ClipsDescendants = true
-Sidebar.ZIndex = 12
-Sidebar.Parent = BodyHolder
-Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
-
-local sideDivider = Instance.new("Frame")
-sideDivider.Size = UDim2.new(0, 1, 1, 0)
-sideDivider.Position = UDim2.new(1, -1, 0, 0)
-sideDivider.BackgroundColor3 = C_BORDER
-sideDivider.BackgroundTransparency = 0.45
-sideDivider.BorderSizePixel = 0
-sideDivider.ZIndex = 13
-sideDivider.Parent = Sidebar
-
-local sideList = Instance.new("UIListLayout", Sidebar)
-sideList.Padding = UDim.new(0, 6)
-sideList.SortOrder = Enum.SortOrder.LayoutOrder
-
-local sidePad = Instance.new("UIPadding", Sidebar)
-sidePad.PaddingTop = UDim.new(0, 10)
-sidePad.PaddingBottom = UDim.new(0, 10)
-sidePad.PaddingLeft = UDim.new(0, 8)
-sidePad.PaddingRight = UDim.new(0, 8)
-
--- Right Content Area
-local ContentPane = Instance.new("Frame")
-ContentPane.Name = "ContentPane"
-ContentPane.Size = UDim2.new(1, -SIDEBAR_W, 1, 0)
-ContentPane.Position = UDim2.new(0, SIDEBAR_W, 0, 0)
-ContentPane.BackgroundTransparency = 1
-ContentPane.ClipsDescendants = true
-ContentPane.ZIndex = 12
-ContentPane.Parent = BodyHolder
-
--- Dragging TopBar clamped cleanly inside viewport
+-- Dragging Header inside screen bounds
 do
 	local dragging = false
 	local dragStart = nil
 	local startPos = nil
 
-	TopBar.InputBegan:Connect(function(input)
+	Header.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			dragging = true
 			dragStart = input.Position
-			startPos = MainWin.Position
+			startPos = MainCard.Position
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
@@ -283,561 +301,385 @@ do
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
 			local vp = Camera.ViewportSize
-			local w = MainWin.Size.X.Offset
-			local h = MainWin.Size.Y.Offset
+			local w = MainCard.Size.X.Offset
+			local h = MainCard.Size.Y.Offset
 			local delta = input.Position - dragStart
 			local nx = math.clamp(startPos.X.Offset + delta.X, 12, math.max(12, vp.X - w - 12))
 			local ny = math.clamp(startPos.Y.Offset + delta.Y, 12, math.max(12, vp.Y - h - 12))
-			MainWin.Position = UDim2.new(0, nx, 0, ny)
+			MainCard.Position = UDim2.new(0, nx, 0, ny)
 		end
 	end)
 end
 
--- ==================== OPEN / CLOSE WITH KEY Z (STARTS HIDDEN) ====================
-local isGuiOpen = false
-local isMinimized = false
+-- Body Stack
+local Body = Instance.new("Frame")
+Body.Size = UDim2.new(1, 0, 1, -34)
+Body.Position = UDim2.new(0, 0, 0, 34)
+Body.BackgroundTransparency = 1
+Body.ClipsDescendants = true
+Body.ZIndex = 21
+Body.Parent = MainCard
+
+local layout = Instance.new("UIListLayout", Body)
+layout.Padding = UDim.new(0, 7)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local pad = Instance.new("UIPadding", Body)
+pad.PaddingTop = UDim.new(0, 9)
+pad.PaddingBottom = UDim.new(0, 9)
+pad.PaddingLeft = UDim.new(0, 10)
+pad.PaddingRight = UDim.new(0, 10)
+
+-- Row 1: Scope Head Aim Toggle Button
+local AimToggleBtn = Instance.new("TextButton")
+AimToggleBtn.Size = UDim2.new(1, 0, 0, 32)
+AimToggleBtn.LayoutOrder = 1
+AimToggleBtn.BackgroundColor3 = ScopeAimEnabled and C_ACCENT or C_ROW
+AimToggleBtn.Text = ScopeAimEnabled and "Scope Head Aim: ON" or "Scope Head Aim: OFF"
+AimToggleBtn.TextColor3 = C_TEXT
+AimToggleBtn.Font = Enum.Font.GothamBold
+AimToggleBtn.TextSize = 12
+AimToggleBtn.BorderSizePixel = 0
+AimToggleBtn.ZIndex = 22
+AimToggleBtn.Parent = Body
+Instance.new("UICorner", AimToggleBtn).CornerRadius = UDim.new(0, 6)
+
+AimToggleBtn.MouseButton1Click:Connect(function()
+	ScopeAimEnabled = not ScopeAimEnabled
+	AimToggleBtn.BackgroundColor3 = ScopeAimEnabled and C_ACCENT or C_ROW
+	AimToggleBtn.Text = ScopeAimEnabled and "Scope Head Aim: ON" or "Scope Head Aim: OFF"
+end)
+
+-- Row 2: Target Mode ("Head") & Scope State
+local ModeRow = Instance.new("Frame")
+ModeRow.Size = UDim2.new(1, 0, 0, 30)
+ModeRow.LayoutOrder = 2
+ModeRow.BackgroundColor3 = C_ROW
+ModeRow.BorderSizePixel = 0
+ModeRow.ZIndex = 22
+ModeRow.Parent = Body
+Instance.new("UICorner", ModeRow).CornerRadius = UDim.new(0, 6)
+
+local ModeLbl = Instance.new("TextLabel")
+ModeLbl.Size = UDim2.new(0.45, 0, 1, 0)
+ModeLbl.Position = UDim2.new(0, 10, 0, 0)
+ModeLbl.BackgroundTransparency = 1
+ModeLbl.Text = "Target Mode"
+ModeLbl.TextColor3 = C_TEXT
+ModeLbl.Font = Enum.Font.GothamMedium
+ModeLbl.TextSize = 11
+ModeLbl.TextXAlignment = Enum.TextXAlignment.Left
+ModeLbl.ZIndex = 23
+ModeLbl.Parent = ModeRow
+
+local HeadBox = Instance.new("TextLabel")
+HeadBox.Size = UDim2.new(0, 82, 0, 20)
+HeadBox.Position = UDim2.new(0.50, 0, 0.5, -10)
+HeadBox.BackgroundColor3 = C_BOX
+HeadBox.Text = "Head"
+HeadBox.TextColor3 = C_ACCENT_L
+HeadBox.Font = Enum.Font.GothamBold
+HeadBox.TextSize = 11
+HeadBox.ZIndex = 23
+HeadBox.Parent = ModeRow
+Instance.new("UICorner", HeadBox).CornerRadius = UDim.new(0, 5)
+
+local ScopeBadge = Instance.new("TextLabel")
+ScopeBadge.Size = UDim2.new(0, 64, 0, 20)
+ScopeBadge.Position = UDim2.new(1, -72, 0.5, -10)
+ScopeBadge.BackgroundColor3 = C_BOX
+ScopeBadge.Text = "Idle"
+ScopeBadge.TextColor3 = C_DIM
+ScopeBadge.Font = Enum.Font.GothamBold
+ScopeBadge.TextSize = 10
+ScopeBadge.ZIndex = 23
+ScopeBadge.Parent = ModeRow
+Instance.new("UICorner", ScopeBadge).CornerRadius = UDim.new(0, 5)
+
+-- Helper for compact sliders
+local function MakeCardSlider(order, label, minV, maxV, defaultV, fmt, cb)
+	local val = math.clamp(defaultV, minV, maxV)
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.LayoutOrder = order
+	row.BackgroundColor3 = C_ROW
+	row.BorderSizePixel = 0
+	row.ZIndex = 22
+	row.Parent = Body
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lText = Instance.new("TextLabel")
+	lText.Size = UDim2.new(0.65, 0, 0, 16)
+	lText.Position = UDim2.new(0, 10, 0, 3)
+	lText.BackgroundTransparency = 1
+	lText.Text = label
+	lText.TextColor3 = C_TEXT
+	lText.Font = Enum.Font.GothamMedium
+	lText.TextSize = 11
+	lText.TextXAlignment = Enum.TextXAlignment.Left
+	lText.ZIndex = 23
+	lText.Parent = row
+
+	local vText = Instance.new("TextLabel")
+	vText.Size = UDim2.new(0.32, -10, 0, 16)
+	vText.Position = UDim2.new(0.68, 0, 0, 3)
+	vText.BackgroundTransparency = 1
+	vText.Text = string.format(fmt, val)
+	vText.TextColor3 = C_ACCENT_L
+	vText.Font = Enum.Font.GothamBold
+	vText.TextSize = 11
+	vText.TextXAlignment = Enum.TextXAlignment.Right
+	vText.ZIndex = 23
+	vText.Parent = row
+
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(1, -20, 0, 6)
+	bar.Position = UDim2.new(0, 10, 0, 25)
+	bar.BackgroundColor3 = C_BOX
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 23
+	bar.Parent = row
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new((val - minV) / math.max(1e-5, maxV - minV), 0, 1, 0)
+	fill.BackgroundColor3 = C_ACCENT
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 24
+	fill.Parent = bar
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+	local sliding = false
+	local function SetAlpha(xPos)
+		local a = math.clamp((xPos - bar.AbsolutePosition.X) / math.max(1, bar.AbsoluteSize.X), 0, 1)
+		val = minV + (maxV - minV) * a
+		fill.Size = UDim2.new(a, 0, 1, 0)
+		vText.Text = string.format(fmt, val)
+		if cb then cb(val) end
+	end
+
+	bar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			sliding = true
+			SetAlpha(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if sliding and input.UserInputType == Enum.UserInputType.MouseMovement then
+			SetAlpha(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			sliding = false
+		end
+	end)
+end
+
+MakeCardSlider(3, "Smoothness", 1.0, 12.0, AimSmoothness, "%.1f", function(v)
+	AimSmoothness = v
+end)
+
+MakeCardSlider(4, "Search Radius", 30, 300, SearchRadius, "%.0f", function(v)
+	SearchRadius = v
+end)
+
+-- Row 5: Search Radius Ring Toggle
+local RingBtn = Instance.new("TextButton")
+RingBtn.Size = UDim2.new(1, 0, 0, 28)
+RingBtn.LayoutOrder = 5
+RingBtn.BackgroundColor3 = C_ROW
+RingBtn.Text = "Radius Ring: OFF"
+RingBtn.TextColor3 = C_TEXT
+RingBtn.Font = Enum.Font.GothamBold
+RingBtn.TextSize = 11
+RingBtn.BorderSizePixel = 0
+RingBtn.ZIndex = 22
+RingBtn.Parent = Body
+Instance.new("UICorner", RingBtn).CornerRadius = UDim.new(0, 6)
+
+RingBtn.MouseButton1Click:Connect(function()
+	ShowRadiusCircle = not ShowRadiusCircle
+	RingBtn.BackgroundColor3 = ShowRadiusCircle and C_ACCENT or C_ROW
+	RingBtn.Text = ShowRadiusCircle and "Radius Ring: ON" or "Radius Ring: OFF"
+end)
+
+-- Row 6: Boost FPS Toggle
+local BoostFpsBtn = Instance.new("TextButton")
+BoostFpsBtn.Size = UDim2.new(1, 0, 0, 30)
+BoostFpsBtn.LayoutOrder = 6
+BoostFpsBtn.BackgroundColor3 = C_ROW
+BoostFpsBtn.Text = "Boost FPS: OFF"
+BoostFpsBtn.TextColor3 = C_TEXT
+BoostFpsBtn.Font = Enum.Font.GothamBold
+BoostFpsBtn.TextSize = 11
+BoostFpsBtn.BorderSizePixel = 0
+BoostFpsBtn.ZIndex = 22
+BoostFpsBtn.Parent = Body
+Instance.new("UICorner", BoostFpsBtn).CornerRadius = UDim.new(0, 6)
+
+BoostFpsBtn.MouseButton1Click:Connect(function()
+	SetBoostFps(not BoostFpsEnabled)
+	BoostFpsBtn.BackgroundColor3 = BoostFpsEnabled and C_ACCENT or C_ROW
+	BoostFpsBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
+end)
+
+-- ==================== HIDE / SHOW WITH KEY Z (STARTS HIDDEN) ====================
+local isVisible = false
 local isTweening = false
 
-local function SetGuiOpen(openState)
-	if isTweening then return end
-	if openState == isGuiOpen then return end
+local function SetCardVisible(state)
+	if isTweening or state == isVisible then return end
 	isTweening = true
-	isGuiOpen = not not openState
+	isVisible = not not state
 
-	if isGuiOpen then
-		local sz, pos = GetContainedBounds(isMinimized and 42 or 340)
-		MainWin.Size = sz
-		MainWin.Position = pos
-		MainWin.Visible = true
-		MainWin.BackgroundTransparency = 0.85
-		local tw = TweenService:Create(MainWin, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-			BackgroundTransparency = 0.08
+	if isVisible then
+		local sz, pos = GetCardPos(CARD_W, CARD_H)
+		MainCard.Size = sz
+		MainCard.Position = pos
+		MainCard.Visible = true
+		MainCard.BackgroundTransparency = 0.85
+		local tw = TweenService:Create(MainCard, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.06
 		})
 		tw:Play()
 		tw.Completed:Connect(function()
 			isTweening = false
 		end)
 	else
-		local tw = TweenService:Create(MainWin, TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+		local tw = TweenService:Create(MainCard, TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
 			BackgroundTransparency = 0.92
 		})
 		tw:Play()
 		tw.Completed:Connect(function()
-			MainWin.Visible = false
+			MainCard.Visible = false
 			isTweening = false
 		end)
 	end
 end
 
-HideBtn.MouseButton1Click:Connect(function()
-	SetGuiOpen(false)
-end)
-
-MinBtn.MouseButton1Click:Connect(function()
-	isMinimized = not isMinimized
-	BodyHolder.Visible = not isMinimized
-	local sz, pos = GetContainedBounds(isMinimized and 42 or 340)
-	MainWin.Size = sz
-	MainWin.Position = pos
+CloseBtn.MouseButton1Click:Connect(function()
+	SetCardVisible(false)
 end)
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then return end
 	if input.KeyCode == TOGGLE_KEY then
-		SetGuiOpen(not isGuiOpen)
+		SetCardVisible(not isVisible)
 	end
 end)
 
--- ==================== UI COMPONENT BUILDERS ====================
-local Pages = {}
-local NavButtons = {}
-local activePageName = nil
-
-local function SelectPage(name)
-	if activePageName == name then return end
-	activePageName = name
-	for pName, pageFrame in pairs(Pages) do
-		pageFrame.Visible = (pName == name)
-	end
-	for bName, btn in pairs(NavButtons) do
-		local selected = (bName == name)
-		btn.BackgroundColor3 = selected and C_ACCENT or Color3.fromRGB(28, 20, 54)
-		btn.BackgroundTransparency = selected and 0.05 or 0.55
-		btn.TextColor3 = C_TEXT_MAIN
-	end
-end
-
-local function CreateSectionPage(name, orderIdx)
-	local navBtn = Instance.new("TextButton")
-	navBtn.Name = "Nav_" .. name
-	navBtn.Size = UDim2.new(1, 0, 0, 32)
-	navBtn.LayoutOrder = orderIdx
-	navBtn.BackgroundColor3 = Color3.fromRGB(28, 20, 54)
-	navBtn.BackgroundTransparency = 0.55
-	navBtn.Text = name
-	navBtn.TextColor3 = C_TEXT_MAIN
-	navBtn.Font = Enum.Font.GothamBold
-	navBtn.TextSize = 12
-	navBtn.TextXAlignment = Enum.TextXAlignment.Left
-	navBtn.BorderSizePixel = 0
-	navBtn.ZIndex = 14
-	navBtn.Parent = Sidebar
-	Instance.new("UICorner", navBtn).CornerRadius = UDim.new(0, 7)
-
-	local pad = Instance.new("UIPadding", navBtn)
-	pad.PaddingLeft = UDim.new(0, 10)
-
-	local scroll = Instance.new("ScrollingFrame")
-	scroll.Name = "Page_" .. name
-	scroll.Size = UDim2.new(1, 0, 1, 0)
-	scroll.BackgroundTransparency = 1
-	scroll.BorderSizePixel = 0
-	scroll.ScrollBarThickness = 3
-	scroll.ScrollBarImageColor3 = C_ACCENT_LIGHT
-	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	scroll.ClipsDescendants = true
-	scroll.Visible = false
-	scroll.ZIndex = 13
-	scroll.Parent = ContentPane
-
-	local lay = Instance.new("UIListLayout", scroll)
-	lay.Padding = UDim.new(0, 8)
-	lay.SortOrder = Enum.SortOrder.LayoutOrder
-
-	local pPad = Instance.new("UIPadding", scroll)
-	pPad.PaddingTop = UDim.new(0, 12)
-	pPad.PaddingBottom = UDim.new(0, 14)
-	pPad.PaddingLeft = UDim.new(0, 14)
-	pPad.PaddingRight = UDim.new(0, 14)
-
-	local header = Instance.new("TextLabel")
-	header.Size = UDim2.new(1, 0, 0, 24)
-	header.LayoutOrder = 0
-	header.BackgroundTransparency = 1
-	header.Text = name
-	header.TextColor3 = C_TEXT_MAIN
-	header.Font = Enum.Font.GothamBold
-	header.TextSize = 17
-	header.TextXAlignment = Enum.TextXAlignment.Left
-	header.ZIndex = 14
-	header.Parent = scroll
-
-	Pages[name] = scroll
-	NavButtons[name] = navBtn
-
-	navBtn.MouseButton1Click:Connect(function()
-		SelectPage(name)
-	end)
-
-	local orderCounter = 1
-	local api = { Frame = scroll }
-
-	function api:AddBigButton(labelText, activeText, initialOn, onClick)
-		orderCounter += 1
-		local isOn = not not initialOn
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 40)
-		btn.LayoutOrder = orderCounter
-		btn.BackgroundColor3 = isOn and C_ACCENT or C_BG_INPUT
-		btn.Text = isOn and (activeText or labelText) or labelText
-		btn.TextColor3 = C_TEXT_MAIN
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 13
-		btn.BorderSizePixel = 0
-		btn.ZIndex = 14
-		btn.Parent = scroll
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-
-		local function SetState(v)
-			isOn = not not v
-			btn.BackgroundColor3 = isOn and C_ACCENT or C_BG_INPUT
-			btn.Text = isOn and (activeText or labelText) or labelText
-		end
-
-		btn.MouseButton1Click:Connect(function()
-			isOn = not isOn
-			SetState(isOn)
-			if onClick then pcall(onClick, isOn, SetState) end
-		end)
-
-		return { Button = btn, Set = SetState }
-	end
-
-	function api:AddSwitchRow(labelText, initialOn, onToggle)
-		orderCounter += 1
-		local state = not not initialOn
-
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 36)
-		row.LayoutOrder = orderCounter
-		row.BackgroundColor3 = C_BG_CARD
-		row.BackgroundTransparency = 0.25
-		row.BorderSizePixel = 0
-		row.ZIndex = 14
-		row.Parent = scroll
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -72, 1, 0)
-		lbl.Position = UDim2.new(0, 12, 0, 0)
-		lbl.BackgroundTransparency = 1
-		lbl.Text = labelText
-		lbl.TextColor3 = C_TEXT_MAIN
-		lbl.Font = Enum.Font.GothamMedium
-		lbl.TextSize = 12
-		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.ZIndex = 15
-		lbl.Parent = row
-
-		local pill = Instance.new("TextButton")
-		pill.Size = UDim2.new(0, 42, 0, 20)
-		pill.Position = UDim2.new(1, -54, 0.5, -10)
-		pill.BackgroundColor3 = state and C_ACCENT or C_BG_INPUT
-		pill.Text = ""
-		pill.BorderSizePixel = 0
-		pill.ZIndex = 15
-		pill.Parent = row
-		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
-
-		local knob = Instance.new("Frame")
-		knob.Size = UDim2.new(0, 14, 0, 14)
-		knob.Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
-		knob.BackgroundColor3 = C_TEXT_MAIN
-		knob.BorderSizePixel = 0
-		knob.ZIndex = 16
-		knob.Parent = pill
-		Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
-		local function Apply(v, fire)
-			state = not not v
-			pill.BackgroundColor3 = state and C_ACCENT or C_BG_INPUT
-			TweenService:Create(knob, TweenInfo.new(0.14), {
-				Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
-			}):Play()
-			if fire and onToggle then pcall(onToggle, state) end
-		end
-
-		pill.MouseButton1Click:Connect(function()
-			Apply(not state, true)
-		end)
-
-		return { Set = function(v) Apply(v, false) end }
-	end
-
-	function api:AddSliderRow(labelText, minV, maxV, defaultV, fmtStr, onChange)
-		orderCounter += 1
-		local val = math.clamp(defaultV, minV, maxV)
-
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 44)
-		row.LayoutOrder = orderCounter
-		row.BackgroundColor3 = C_BG_CARD
-		row.BackgroundTransparency = 0.25
-		row.BorderSizePixel = 0
-		row.ZIndex = 14
-		row.Parent = scroll
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-
-		local topLbl = Instance.new("TextLabel")
-		topLbl.Size = UDim2.new(0.68, 0, 0, 18)
-		topLbl.Position = UDim2.new(0, 12, 0, 4)
-		topLbl.BackgroundTransparency = 1
-		topLbl.Text = labelText
-		topLbl.TextColor3 = C_TEXT_MAIN
-		topLbl.Font = Enum.Font.GothamMedium
-		topLbl.TextSize = 12
-		topLbl.TextXAlignment = Enum.TextXAlignment.Left
-		topLbl.ZIndex = 15
-		topLbl.Parent = row
-
-		local valLbl = Instance.new("TextLabel")
-		valLbl.Size = UDim2.new(0.30, -12, 0, 18)
-		valLbl.Position = UDim2.new(0.70, 0, 0, 4)
-		valLbl.BackgroundTransparency = 1
-		valLbl.Text = string.format(fmtStr or "%.2f", val)
-		valLbl.TextColor3 = C_ACCENT_LIGHT
-		valLbl.Font = Enum.Font.GothamBold
-		valLbl.TextSize = 12
-		valLbl.TextXAlignment = Enum.TextXAlignment.Right
-		valLbl.ZIndex = 15
-		valLbl.Parent = row
-
-		local track = Instance.new("Frame")
-		track.Size = UDim2.new(1, -24, 0, 6)
-		track.Position = UDim2.new(0, 12, 0, 28)
-		track.BackgroundColor3 = C_BG_INPUT
-		track.BorderSizePixel = 0
-		track.ZIndex = 15
-		track.Parent = row
-		Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
-
-		local fill = Instance.new("Frame")
-		fill.Size = UDim2.new(math.clamp((val - minV) / math.max(1e-5, maxV - minV), 0, 1), 0, 1, 0)
-		fill.BackgroundColor3 = C_ACCENT_LIGHT
-		fill.BorderSizePixel = 0
-		fill.ZIndex = 16
-		fill.Parent = track
-		Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-
-		local dragging = false
-		local function UpdateAtX(xPos)
-			local alpha = math.clamp((xPos - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
-			val = minV + (maxV - minV) * alpha
-			fill.Size = UDim2.new(alpha, 0, 1, 0)
-			valLbl.Text = string.format(fmtStr or "%.2f", val)
-			if onChange then pcall(onChange, val) end
-		end
-
-		track.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 then
-				dragging = true
-				UpdateAtX(input.Position.X)
-			end
-		end)
-
-		UserInputService.InputChanged:Connect(function(input)
-			if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-				UpdateAtX(input.Position.X)
-			end
-		end)
-
-		UserInputService.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 then
-				dragging = false
-			end
-		end)
-	end
-
-	function api:AddBadgeRow(leftText, rightText)
-		orderCounter += 1
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 34)
-		row.LayoutOrder = orderCounter
-		row.BackgroundColor3 = C_BG_CARD
-		row.BackgroundTransparency = 0.25
-		row.BorderSizePixel = 0
-		row.ZIndex = 14
-		row.Parent = scroll
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-
-		local lLbl = Instance.new("TextLabel")
-		lLbl.Size = UDim2.new(0.55, 0, 1, 0)
-		lLbl.Position = UDim2.new(0, 12, 0, 0)
-		lLbl.BackgroundTransparency = 1
-		lLbl.Text = leftText
-		lLbl.TextColor3 = C_TEXT_MAIN
-		lLbl.Font = Enum.Font.GothamMedium
-		lLbl.TextSize = 12
-		lLbl.TextXAlignment = Enum.TextXAlignment.Left
-		lLbl.ZIndex = 15
-		lLbl.Parent = row
-
-		local badge = Instance.new("TextLabel")
-		badge.Size = UDim2.new(0, 114, 0, 22)
-		badge.Position = UDim2.new(1, -126, 0.5, -11)
-		badge.BackgroundColor3 = C_BG_INPUT
-		badge.Text = rightText
-		badge.TextColor3 = C_TEXT_MAIN
-		badge.Font = Enum.Font.GothamBold
-		badge.TextSize = 11
-		badge.ZIndex = 15
-		badge.Parent = row
-		Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
-
-		return badge
-	end
-
-	return api
-end
-
-local EspPage = CreateSectionPage("ESP", 1)
-local AimPage = CreateSectionPage("Aimbot", 2)
-local SettingsPage = CreateSectionPage("Settings", 3)
-
-SelectPage("Aimbot")
-
--- ==================== ESP PAGE ====================
-EspPage:AddBigButton("Boxes: OFF", "Boxes: ON", false, function(v)
-	ESP_Boxes = v
-end)
-EspPage:AddSliderRow("Confidence", 0, 100, 50, "%.0f%%", function(v)
-	ESP_Confidence = v
-end)
-EspPage:AddSliderRow("Overlap NMS", 0, 1, 0.50, "%.2f", function(v)
-	ESP_Overlap = v
-end)
-EspPage:AddSwitchRow("Display box names", false, function(v)
-	ESP_Names = v
-end)
-
--- ==================== SCOPE-TO-HEAD SLOW AIMBOT ====================
-local FovCircle = Drawing and Drawing.new("Circle") or nil
-if FovCircle then
-	FovCircle.Visible = false
-	FovCircle.Color = C_ACCENT_LIGHT
-	FovCircle.Thickness = 1.5
-	FovCircle.NumSides = 48
-	FovCircle.Filled = false
+-- ==================== SCOPE DETECTION & AUTO-AIM HEAD ====================
+local RadiusCircle = Drawing and Drawing.new("Circle") or nil
+if RadiusCircle then
+	RadiusCircle.Visible = false
+	RadiusCircle.Color = C_ACCENT_L
+	RadiusCircle.Thickness = 1.4
+	RadiusCircle.NumSides = 48
+	RadiusCircle.Filled = false
 end
 
 local function IsPlayerAlive(plr)
 	if not plr or not plr.Character then return false end
 	local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-	local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-	return (hum ~= nil and hum.Health > 0 and hrp ~= nil)
+	local head = plr.Character:FindFirstChild("Head")
+	return (hum ~= nil and hum.Health > 0 and head ~= nil and head:IsA("BasePart"))
 end
 
-local function IsScoping()
-	if not ScopeOnlyAimbot then
-		return true
-	end
-	-- Right-click / scope button held on PC
+local function IsScopingToHead()
 	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		return true
 	end
-	-- Zoomed-in camera FOV
 	if Camera.FieldOfView < 69 then
 		return true
 	end
-	-- Game-specific aiming/scoping attributes
-	if LocalPlayer:GetAttribute("Aiming") == true or LocalPlayer:GetAttribute("IsAiming") == true or LocalPlayer:GetAttribute("Scoped") == true then
+	if LocalPlayer:GetAttribute("Scoped") == true or LocalPlayer:GetAttribute("Aiming") == true or LocalPlayer:GetAttribute("IsAiming") == true then
 		return true
 	end
-	if LocalPlayer.Character then
-		if LocalPlayer.Character:GetAttribute("Aiming") == true or LocalPlayer.Character:GetAttribute("IsAiming") == true or LocalPlayer.Character:GetAttribute("Scoped") == true then
+	local char = LocalPlayer.Character
+	if char then
+		if char:GetAttribute("Scoped") == true or char:GetAttribute("Aiming") == true or char:GetAttribute("IsAiming") == true then
 			return true
 		end
-		local tool = LocalPlayer.Character:FindFirstChildOfClass("Tool")
-		if tool and (tool:GetAttribute("Aiming") == true or tool:GetAttribute("IsAiming") == true or tool:GetAttribute("Scoped") == true) then
+		local tool = char:FindFirstChildOfClass("Tool")
+		if tool and (tool:GetAttribute("Scoped") == true or tool:GetAttribute("Aiming") == true or tool:GetAttribute("IsAiming") == true) then
 			return true
 		end
 	end
 	return false
 end
 
-local AimStatusBadge = AimPage:AddBadgeRow("Scope Status", "Idle")
-AimPage:AddSwitchRow("Aim on Scope (Head)", true, function(v)
-	AimbotEnabled = v
-end)
-AimPage:AddSwitchRow("Only While Scoping (RMB)", true, function(v)
-	ScopeOnlyAimbot = v
-end)
-AimPage:AddSliderRow("Slow Glide Speed", 1.5, 14.0, 5.0, "%.1f", function(v)
-	AimbotGlideSpeed = v
-end)
-AimPage:AddSwitchRow("Show FOV", false, function(v)
-	ShowFovCircle = v
-	if FovCircle then FovCircle.Visible = v end
-end)
-AimPage:AddSliderRow("FOV size", 30, 300, 130, "%.0f", function(v)
-	FovRadius = v
-	if FovCircle then FovCircle.Radius = v end
-end)
-
--- ==================== SETTINGS PAGE ====================
-SettingsPage:AddBadgeRow("Toggle Key", "Z (Open/Close)")
-SettingsPage:AddBadgeRow("Platform", "PC Only")
-SettingsPage:AddBigButton("Hide GUI (Key: Z)", "Hide GUI (Key: Z)", false, function(_, setBtn)
-	setBtn(false)
-	SetGuiOpen(false)
-end)
-
--- ==================== AIMBOT & RENDER LOOP ====================
 local lastFpsTick = 0
-RunService:BindToRenderStep("TanjiroScopeHeadAimbot", Enum.RenderPriority.Camera.Value + 2, function(dt)
+RunService:BindToRenderStep("TanjiroScopeHeadAim", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	local now = os.clock()
-	if dt > 0 and (now - lastFpsTick) >= 0.2 then
+	if dt > 0 and (now - lastFpsTick) >= 0.25 then
 		lastFpsTick = now
-		LiveFpsLbl.Text = "FPS: " .. tostring(math.floor(1 / dt))
+		FpsLbl.Text = "FPS: " .. tostring(math.floor(1 / dt))
 	end
 
-	local scopingNow = IsScoping()
-	if AimStatusBadge and AimStatusBadge.Parent then
-		AimStatusBadge.Text = scopingNow and "Scoping" or "Idle"
+	local scoping = IsScopingToHead()
+	if ScopeBadge and ScopeBadge.Parent then
+		ScopeBadge.Text = scoping and "Scoping" or "Idle"
+		ScopeBadge.TextColor3 = scoping and C_ACCENT_L or C_DIM
 	end
 
-	if FovCircle then
+	if RadiusCircle then
 		local vp = Camera.ViewportSize
-		FovCircle.Visible = ShowFovCircle and MainWin.Visible
-		FovCircle.Position = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
-		FovCircle.Radius = FovRadius
+		RadiusCircle.Visible = ShowRadiusCircle and MainCard.Visible
+		RadiusCircle.Position = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+		RadiusCircle.Radius = SearchRadius
 	end
 
-	if AimbotEnabled and scopingNow and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-		local vp = Camera.ViewportSize
-		local center = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
-		local bestHead = nil
-		local bestDist = ShowFovCircle and FovRadius or math.huge
-
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= LocalPlayer and IsPlayerAlive(plr) then
-				local head = plr.Character:FindFirstChild("Head")
-				if head and head:IsA("BasePart") then
-					local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
-					if onScreen and screenPos.Z > 0 then
-						local d = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-						if d <= bestDist then
-							bestDist = d
-							bestHead = head
-						end
-					end
-				end
-			end
-		end
-
-		if bestHead then
-			local camPos = Camera.CFrame.Position
-			local aimAtPos = bestHead.Position
-			local desired = CFrame.lookAt(camPos, aimAtPos)
-			local safeDt = math.clamp(dt, 0.001, 0.05)
-			local slowAlpha = 1 - math.exp(-AimbotGlideSpeed * safeDt)
-			Camera.CFrame = Camera.CFrame:Lerp(desired, math.clamp(slowAlpha, 0.015, 0.20))
-
-			-- Also align character toward target direction when holding a gun/tool
-			local char = LocalPlayer.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if hrp and hum and char:FindFirstChildOfClass("Tool") then
-				hum.AutoRotate = false
-				local flatTarget = Vector3.new(aimAtPos.X, hrp.Position.Y, aimAtPos.Z)
-				if (flatTarget - hrp.Position).Magnitude > 0.1 then
-					local charDesired = CFrame.lookAt(hrp.Position, flatTarget)
-					hrp.CFrame = hrp.CFrame:Lerp(charDesired, math.clamp(slowAlpha * 1.3, 0.02, 0.25))
-				end
-			end
-		end
-	else
+	if not ScopeAimEnabled or not scoping then
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if hum and not hum.AutoRotate then
 			hum.AutoRotate = true
 		end
+		return
 	end
-end)
 
-task.spawn(function()
-	while ScreenGui and ScreenGui.Parent do
-		task.wait(0.25)
-		pcall(function()
-			for _, plr in ipairs(Players:GetPlayers()) do
-				if plr ~= LocalPlayer and plr.Character then
-					local hl = plr.Character:FindFirstChild("TanjiroBoxESP")
-					if ESP_Boxes then
-						if not hl then
-							hl = Instance.new("Highlight")
-							hl.Name = "TanjiroBoxESP"
-							hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-							hl.Parent = plr.Character
-						end
-						hl.FillColor = C_ACCENT
-						hl.OutlineColor = C_TEXT_MAIN
-						hl.FillTransparency = 0.65
-						hl.OutlineTransparency = 0.1
-					elseif hl then
-						hl:Destroy()
+	local vp = Camera.ViewportSize
+	local center = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+	local bestHead = nil
+	local bestDist = SearchRadius
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and IsPlayerAlive(plr) then
+			local head = plr.Character:FindFirstChild("Head")
+			if head and head:IsA("BasePart") then
+				local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+				if onScreen and screenPos.Z > 0 then
+					local d = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+					if d <= bestDist then
+						bestDist = d
+						bestHead = head
 					end
 				end
 			end
-		end)
+		end
+	end
+
+	if bestHead then
+		local camPos = Camera.CFrame.Position
+		local targetPos = bestHead.Position
+		local desiredCam = CFrame.lookAt(camPos, targetPos)
+		local safeDt = math.clamp(dt, 0.001, 0.05)
+		local alpha = 1 - math.exp(-AimSmoothness * safeDt)
+		Camera.CFrame = Camera.CFrame:Lerp(desiredCam, math.clamp(alpha, 0.012, 0.22))
+
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hrp and hum and char:FindFirstChildOfClass("Tool") then
+			hum.AutoRotate = false
+			local flatTarget = Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z)
+			if (flatTarget - hrp.Position).Magnitude > 0.1 then
+				local desiredChar = CFrame.lookAt(hrp.Position, flatTarget)
+				hrp.CFrame = hrp.CFrame:Lerp(desiredChar, math.clamp(alpha * 1.25, 0.015, 0.25))
+			end
+		end
 	end
 end)
