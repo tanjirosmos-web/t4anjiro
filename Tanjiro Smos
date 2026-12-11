@@ -1,4 +1,4 @@
--- [[ TANJIRO SMOS — BG IMAGE (86797070316777) | SCOPE HEAD AIM + BOOST FPS | KEY Z TOGGLE ]]
+-- [[ TANJIRO SMOS — PINAS BATTLEGROUNDS | BG 86797070316777 | SCOPE HEAD AIM + BOOST FPS | KEY Z ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -18,8 +18,8 @@ end
 
 -- ==================== SETTINGS ====================
 local ScopeAimEnabled = true
-local AimSmoothness = 4.0
-local SearchRadius = 220
+local AimSmoothness = 5.5
+local SearchRadius = 320
 local BoostFpsEnabled = false
 
 -- ==================== BOOST FPS ====================
@@ -119,6 +119,10 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local oldGui = PlayerGui:FindFirstChild("TanjiroSmosMenu")
 if oldGui then oldGui:Destroy() end
 
+pcall(function()
+	RunService:UnbindFromRenderStep("TanjiroPinasHeadAim")
+end)
+
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "TanjiroSmosMenu"
 ScreenGui.ResetOnSpawn = false
@@ -153,7 +157,6 @@ local stroke = Instance.new("UIStroke", Frame)
 stroke.Color = C_BORDER
 stroke.Thickness = 1.2
 
--- Background Image (86797070316777)
 local BgPhoto = Instance.new("ImageLabel")
 BgPhoto.Name = "BackgroundArt"
 BgPhoto.Size = UDim2.new(1, 0, 1, 0)
@@ -182,7 +185,6 @@ BgOverlay.ZIndex = 2
 BgOverlay.Parent = Frame
 Instance.new("UICorner", BgOverlay).CornerRadius = UDim.new(0, 10)
 
--- Header
 local Top = Instance.new("Frame")
 Top.Size = UDim2.new(1, 0, 0, 42)
 Top.BackgroundColor3 = C_TOP
@@ -230,7 +232,6 @@ XBtn.ZIndex = 5
 XBtn.Parent = Top
 Instance.new("UICorner", XBtn).CornerRadius = UDim.new(0, 6)
 
--- Scope Head Aim Toggle
 local AimBtn = Instance.new("TextButton")
 AimBtn.Size = UDim2.new(1, -24, 0, 34)
 AimBtn.Position = UDim2.new(0, 12, 0, 50)
@@ -251,7 +252,6 @@ AimBtn.MouseButton1Click:Connect(function()
 	AimBtn.Text = ScopeAimEnabled and "Scope Head Aim: ON" or "Scope Head Aim: OFF"
 end)
 
--- Target Mode / Scope Status
 local StatusLbl = Instance.new("TextLabel")
 StatusLbl.Size = UDim2.new(1, -24, 0, 26)
 StatusLbl.Position = UDim2.new(0, 12, 0, 90)
@@ -266,7 +266,6 @@ StatusLbl.ZIndex = 4
 StatusLbl.Parent = Frame
 Instance.new("UICorner", StatusLbl).CornerRadius = UDim.new(0, 6)
 
--- Slider Helper
 local function MakeSlider(yPos, label, minV, maxV, defV, fmt, onChange)
 	local val = math.clamp(defV, minV, maxV)
 	local box = Instance.new("Frame")
@@ -353,11 +352,10 @@ MakeSlider(122, "Smoothness", 1.0, 14.0, AimSmoothness, "%.1f", function(v)
 	AimSmoothness = v
 end)
 
-MakeSlider(170, "Search Radius", 40, 450, SearchRadius, "%.0f", function(v)
+MakeSlider(170, "Search Radius", 50, 500, SearchRadius, "%.0f", function(v)
 	SearchRadius = v
 end)
 
--- Boost FPS Button
 local FpsBtn = Instance.new("TextButton")
 FpsBtn.Size = UDim2.new(1, -24, 0, 34)
 FpsBtn.Position = UDim2.new(0, 12, 0, 218)
@@ -378,7 +376,6 @@ FpsBtn.MouseButton1Click:Connect(function()
 	FpsBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
 end)
 
--- Footer
 local Footer = Instance.new("TextLabel")
 Footer.Size = UDim2.new(1, -24, 0, 18)
 Footer.Position = UDim2.new(0, 12, 1, -22)
@@ -401,7 +398,27 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
--- ==================== SCOPE HEAD AIMBOT ====================
+-- ==================== PINAS BATTLEGROUNDS SCOPE HEAD AIMBOT ====================
+local function HasAimState(inst)
+	if not inst then return false end
+	for attrName, attrVal in pairs(inst:GetAttributes()) do
+		local low = tostring(attrName):lower()
+		if (low:find("aim") or low:find("scope")) and (attrVal == true or (type(attrVal) == "number" and attrVal > 0)) then
+			return true
+		end
+	end
+	for _, child in ipairs(inst:GetChildren()) do
+		local low = child.Name:lower()
+		if low:find("aim") or low:find("scope") then
+			if (child:IsA("BoolValue") and child.Value == true)
+				or ((child:IsA("NumberValue") or child:IsA("IntValue")) and child.Value > 0) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function IsScoping()
 	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		return true
@@ -410,16 +427,16 @@ local function IsScoping()
 	if cam and cam.FieldOfView < 69.5 then
 		return true
 	end
-	if LocalPlayer:GetAttribute("Scoped") == true or LocalPlayer:GetAttribute("Aiming") == true or LocalPlayer:GetAttribute("IsAiming") == true then
+	if HasAimState(LocalPlayer) or HasAimState(cam) then
 		return true
 	end
 	local char = LocalPlayer.Character
 	if char then
-		if char:GetAttribute("Scoped") == true or char:GetAttribute("Aiming") == true or char:GetAttribute("IsAiming") == true then
+		if HasAimState(char) then
 			return true
 		end
 		local tool = char:FindFirstChildOfClass("Tool")
-		if tool and (tool:GetAttribute("Scoped") == true or tool:GetAttribute("Aiming") == true or tool:GetAttribute("IsAiming") == true) then
+		if tool and HasAimState(tool) then
 			return true
 		end
 	end
@@ -454,7 +471,7 @@ local function GetNearestHead()
 	return bestHead
 end
 
-RunService.RenderStepped:Connect(function(dt)
+RunService:BindToRenderStep("TanjiroPinasHeadAim", Enum.RenderPriority.Camera.Value + 10, function(dt)
 	local scoping = IsScoping()
 	StatusLbl.Text = scoping and "Target: Head  |  Scoping" or "Target: Head  |  Idle"
 
@@ -470,20 +487,20 @@ RunService.RenderStepped:Connect(function(dt)
 	local head = GetNearestHead()
 	if cam and head then
 		local camPos = cam.CFrame.Position
-		local aimPos = head.Position
-		local desired = CFrame.lookAt(camPos, aimPos)
+		local headPos = head.Position
+		local desired = CFrame.lookAt(camPos, headPos)
 		local safeDt = math.clamp(dt, 0.001, 0.05)
-		local alpha = math.clamp(1 - math.exp(-AimSmoothness * safeDt), 0.03, 0.35)
+		local alpha = math.clamp(1 - math.exp(-AimSmoothness * safeDt), 0.04, 0.40)
 		cam.CFrame = cam.CFrame:Lerp(desired, alpha)
 
 		local char = LocalPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hrp and hum and char:FindFirstChildOfClass("Tool") then
+		if hrp and hum then
 			hum.AutoRotate = false
-			local flat = Vector3.new(aimPos.X, hrp.Position.Y, aimPos.Z)
+			local flat = Vector3.new(headPos.X, hrp.Position.Y, headPos.Z)
 			if (flat - hrp.Position).Magnitude > 0.1 then
-				hrp.CFrame = hrp.CFrame:Lerp(CFrame.lookAt(hrp.Position, flat), math.clamp(alpha * 1.2, 0.03, 0.35))
+				hrp.CFrame = hrp.CFrame:Lerp(CFrame.lookAt(hrp.Position, flat), math.clamp(alpha * 1.25, 0.04, 0.42))
 			end
 		end
 	end
