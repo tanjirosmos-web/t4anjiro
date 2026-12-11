@@ -1,302 +1,124 @@
--- [[ TANJIRO SMOS — NO TABS | EXTERNAL LOADSTRING + BOOST FPS | BG 86797070316777 | KEY Z ]]
-
 local Players = game:GetService("Players")
-local LocalPlayer = Players.LocalPlayer
-local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local ContentProvider = game:GetService("ContentProvider")
 
-local HUB_TITLE = "TANJIRO SMOS"
-local BG_ASSET_ID = "86797070316777"
-local BG_IMAGE_ID = "rbxassetid://" .. BG_ASSET_ID
+local LocalPlayer = Players.LocalPlayer
 local TOGGLE_KEY = Enum.KeyCode.Z
-local EXTERNAL_URL = "https://api.jnkie.com/api/v1/luascripts/public/8f73c585679d3d6aa7fcc0f3bcac84dc72b1328989eacb2cef66e9b7f34af379/download"
+local espEnabled = true
 
-local function RunExternalScript()
-	local ok, err = pcall(function()
-		loadstring(game:HttpGet(EXTERNAL_URL))()
-	end)
-	if not ok then
-		warn("External loadstring error: " .. tostring(err))
+local espFolder = Instance.new("Folder")
+espFolder.Name = "ESP_Container"
+espFolder.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local espObjects = {}
+
+local function applyVisibilityToData(data, visible)
+	if not data then return end
+	if data.box then
+		data.box.Visible = visible
 	end
-	return ok
-end
-
--- ==================== BOOST FPS ====================
-local BoostFpsEnabled = false
-local OrigLighting = {
-	GlobalShadows = Lighting.GlobalShadows,
-	FogEnd = Lighting.FogEnd,
-	EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
-	EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
-}
-local OrigEffects = {}
-local OrigParts = {}
-local AddedConn = nil
-
-local function BoostObj(obj)
-	if not BoostFpsEnabled or not obj then return end
-	if obj:IsA("PostEffect") or obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-		if OrigEffects[obj] == nil then
-			OrigEffects[obj] = obj.Enabled
-		end
-		obj.Enabled = false
-	elseif obj:IsA("BasePart") then
-		if not OrigParts[obj] then
-			OrigParts[obj] = {
-				CastShadow = obj.CastShadow,
-				Material = obj.Material,
-				Reflectance = obj.Reflectance,
-			}
-		end
-		obj.CastShadow = false
-		obj.Reflectance = 0
-		if obj.Material ~= Enum.Material.Neon and obj.Material ~= Enum.Material.ForceField then
-			obj.Material = Enum.Material.SmoothPlastic
-		end
-	elseif obj:IsA("Decal") or obj:IsA("Texture") then
-		if OrigParts[obj] == nil then
-			OrigParts[obj] = obj.Transparency
-		end
-		obj.Transparency = 1
+	if data.billboard then
+		data.billboard.Enabled = visible
 	end
 end
 
-local function ToggleBoostFps(state)
-	BoostFpsEnabled = not not state
-	pcall(function()
-		if BoostFpsEnabled then
-			Lighting.GlobalShadows = false
-			Lighting.FogEnd = 9e9
-			Lighting.EnvironmentDiffuseScale = 0
-			Lighting.EnvironmentSpecularScale = 0
+local function setEspEnabled(state)
+	espEnabled = state
+	for _, data in pairs(espObjects) do
+		applyVisibilityToData(data, espEnabled)
+	end
+end
 
-			local terrain = workspace:FindFirstChildOfClass("Terrain")
-			if terrain then
-				terrain.WaterWaveSize = 0
-				terrain.WaterWaveSpeed = 0
-				terrain.WaterReflectance = 0
-				terrain.WaterTransparency = 0
-			end
+local function clearESP(player)
+	local data = espObjects[player]
+	if not data then return end
+	if data.box then data.box:Destroy() end
+	if data.billboard then data.billboard:Destroy() end
+	espObjects[player] = nil
+end
 
-			for _, v in ipairs(Lighting:GetDescendants()) do BoostObj(v) end
-			for _, v in ipairs(workspace:GetDescendants()) do BoostObj(v) end
+local function createESP(player, character)
+	if player == LocalPlayer then return end
+	clearESP(player)
 
-			if not AddedConn then
-				AddedConn = workspace.DescendantAdded:Connect(function(v)
-					if BoostFpsEnabled then BoostObj(v) end
-				end)
-			end
-		else
-			if AddedConn then AddedConn:Disconnect(); AddedConn = nil end
-			Lighting.GlobalShadows = OrigLighting.GlobalShadows
-			Lighting.FogEnd = OrigLighting.FogEnd
-			Lighting.EnvironmentDiffuseScale = OrigLighting.EnvironmentDiffuseScale
-			Lighting.EnvironmentSpecularScale = OrigLighting.EnvironmentSpecularScale
+	local rootPart = character:WaitForChild("HumanoidRootPart", 5)
+	local head = character:WaitForChild("Head", 5)
+	if not rootPart or not head then return end
 
-			for obj, wasOn in pairs(OrigEffects) do
-				if obj and obj.Parent then obj.Enabled = wasOn end
-			end
-			table.clear(OrigEffects)
+	-- Box ESP around character bounds
+	local box = Instance.new("SelectionBox")
+	box.Name = player.Name .. "_ESPBox"
+	box.Adornee = character
+	box.Color3 = Color3.fromRGB(255, 70, 70)
+	box.LineThickness = 0.04
+	box.SurfaceTransparency = 0.85
+	box.SurfaceColor3 = Color3.fromRGB(255, 70, 70)
+	box.Parent = espFolder
 
-			for obj, saved in pairs(OrigParts) do
-				if obj and obj.Parent then
-					if obj:IsA("BasePart") and type(saved) == "table" then
-						obj.CastShadow = saved.CastShadow
-						obj.Material = saved.Material
-						obj.Reflectance = saved.Reflectance
-					elseif (obj:IsA("Decal") or obj:IsA("Texture")) and type(saved) == "number" then
-						obj.Transparency = saved
-					end
-				end
-			end
-			table.clear(OrigParts)
-		end
+	-- Name ESP above head
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = player.Name .. "_ESPName"
+	billboard.Adornee = head
+	billboard.Size = UDim2.new(0, 140, 0, 24)
+	billboard.StudsOffset = Vector3.new(0, 2.2, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Parent = espFolder
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Size = UDim2.fromScale(1, 1)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Text = player.DisplayName .. " (" .. player.Name .. ")"
+	nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nameLabel.TextStrokeTransparency = 0.25
+	nameLabel.TextScaled = true
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.Parent = billboard
+
+	local data = {
+		box = box,
+		billboard = billboard,
+	}
+	espObjects[player] = data
+	applyVisibilityToData(data, espEnabled)
+end
+
+local function hookPlayer(player)
+	if player.Character then
+		createESP(player, player.Character)
+	end
+	player.CharacterAdded:Connect(function(char)
+		createESP(player, char)
+	end)
+	player.CharacterRemoving:Connect(function()
+		clearESP(player)
 	end)
 end
 
--- ==================== SINGLE CARD GUI (NO TABS) ====================
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-local oldGui = PlayerGui:FindFirstChild("TanjiroSmosMenu")
-if oldGui then oldGui:Destroy() end
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "TanjiroSmosMenu"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.DisplayOrder = 999999
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = PlayerGui
-
-local C_BG     = Color3.fromRGB(16, 14, 24)
-local C_TOP    = Color3.fromRGB(24, 18, 38)
-local C_ROW    = Color3.fromRGB(28, 25, 38)
-local C_BOX    = Color3.fromRGB(40, 36, 54)
-local C_ON     = Color3.fromRGB(130, 72, 240)
-local C_TXT    = Color3.fromRGB(245, 243, 255)
-local C_DIM    = Color3.fromRGB(175, 168, 200)
-local C_ACCENT = Color3.fromRGB(168, 124, 255)
-local C_BORDER = Color3.fromRGB(115, 72, 205)
-
-local Frame = Instance.new("Frame")
-Frame.Name = "MainFrame"
-Frame.Size = UDim2.new(0, 300, 0, 205)
-Frame.Position = UDim2.new(0, 24, 0.5, -102)
-Frame.BackgroundColor3 = C_BG
-Frame.BorderSizePixel = 0
-Frame.ClipsDescendants = true
-Frame.Active = true
-Frame.Draggable = true
-Frame.Visible = true
-Frame.Parent = ScreenGui
-Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 10)
-
-local stroke = Instance.new("UIStroke", Frame)
-stroke.Color = C_BORDER
-stroke.Thickness = 1.2
-
-local BgPhoto = Instance.new("ImageLabel")
-BgPhoto.Name = "BackgroundArt"
-BgPhoto.Size = UDim2.new(1, 0, 1, 0)
-BgPhoto.Position = UDim2.new(0, 0, 0, 0)
-BgPhoto.BackgroundTransparency = 1
-BgPhoto.Image = BG_IMAGE_ID
-BgPhoto.ImageTransparency = 0.2
-BgPhoto.ScaleType = Enum.ScaleType.Crop
-BgPhoto.ZIndex = 1
-BgPhoto.Parent = Frame
-Instance.new("UICorner", BgPhoto).CornerRadius = UDim.new(0, 10)
-
-task.spawn(function()
-	pcall(function()
-		ContentProvider:PreloadAsync({ BgPhoto })
-	end)
-end)
-
-local BgOverlay = Instance.new("Frame")
-BgOverlay.Name = "BackgroundOverlay"
-BgOverlay.Size = UDim2.new(1, 0, 1, 0)
-BgOverlay.BackgroundColor3 = Color3.fromRGB(12, 10, 20)
-BgOverlay.BackgroundTransparency = 0.58
-BgOverlay.BorderSizePixel = 0
-BgOverlay.ZIndex = 2
-BgOverlay.Parent = Frame
-Instance.new("UICorner", BgOverlay).CornerRadius = UDim.new(0, 10)
-
-local Top = Instance.new("Frame")
-Top.Size = UDim2.new(1, 0, 0, 42)
-Top.BackgroundColor3 = C_TOP
-Top.BackgroundTransparency = 0.2
-Top.BorderSizePixel = 0
-Top.ZIndex = 4
-Top.Parent = Frame
-Instance.new("UICorner", Top).CornerRadius = UDim.new(0, 10)
-
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -50, 0, 20)
-Title.Position = UDim2.new(0, 12, 0, 4)
-Title.BackgroundTransparency = 1
-Title.Text = HUB_TITLE
-Title.TextColor3 = C_TXT
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 14
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.ZIndex = 5
-Title.Parent = Top
-
-local SubTitle = Instance.new("TextLabel")
-SubTitle.Size = UDim2.new(1, -50, 0, 14)
-SubTitle.Position = UDim2.new(0, 12, 0, 22)
-SubTitle.BackgroundTransparency = 1
-SubTitle.Text = "Z to Toggle"
-SubTitle.TextColor3 = C_DIM
-SubTitle.Font = Enum.Font.GothamMedium
-SubTitle.TextSize = 10
-SubTitle.TextXAlignment = Enum.TextXAlignment.Left
-SubTitle.ZIndex = 5
-SubTitle.Parent = Top
-
-local XBtn = Instance.new("TextButton")
-XBtn.Size = UDim2.new(0, 24, 0, 24)
-XBtn.Position = UDim2.new(1, -34, 0.5, -12)
-XBtn.BackgroundColor3 = C_BOX
-XBtn.BackgroundTransparency = 0.15
-XBtn.Text = "×"
-XBtn.TextColor3 = C_TXT
-XBtn.Font = Enum.Font.GothamBold
-XBtn.TextSize = 14
-XBtn.BorderSizePixel = 0
-XBtn.ZIndex = 5
-XBtn.Parent = Top
-Instance.new("UICorner", XBtn).CornerRadius = UDim.new(0, 6)
-
--- Loadstring Button
-local LoadBtn = Instance.new("TextButton")
-LoadBtn.Size = UDim2.new(1, -24, 0, 38)
-LoadBtn.Position = UDim2.new(0, 12, 0, 52)
-LoadBtn.BackgroundColor3 = C_ON
-LoadBtn.BackgroundTransparency = 0.12
-LoadBtn.Text = "Run Script (jnkie)"
-LoadBtn.TextColor3 = C_TXT
-LoadBtn.Font = Enum.Font.GothamBold
-LoadBtn.TextSize = 12
-LoadBtn.BorderSizePixel = 0
-LoadBtn.ZIndex = 4
-LoadBtn.Parent = Frame
-Instance.new("UICorner", LoadBtn).CornerRadius = UDim.new(0, 7)
-
-LoadBtn.MouseButton1Click:Connect(function()
-	LoadBtn.Text = "Running..."
-	local ok = RunExternalScript()
-	LoadBtn.Text = ok and "Script Executed" or "Run Failed (Check Console)"
-	task.delay(1.5, function()
-		if LoadBtn and LoadBtn.Parent then
-			LoadBtn.Text = "Run Script (jnkie)"
-		end
-	end)
-end)
-
--- Boost FPS Button
-local FpsBtn = Instance.new("TextButton")
-FpsBtn.Size = UDim2.new(1, -24, 0, 38)
-FpsBtn.Position = UDim2.new(0, 12, 0, 98)
-FpsBtn.BackgroundColor3 = C_ROW
-FpsBtn.BackgroundTransparency = 0.15
-FpsBtn.Text = "Boost FPS: OFF"
-FpsBtn.TextColor3 = C_TXT
-FpsBtn.Font = Enum.Font.GothamBold
-FpsBtn.TextSize = 12
-FpsBtn.BorderSizePixel = 0
-FpsBtn.ZIndex = 4
-FpsBtn.Parent = Frame
-Instance.new("UICorner", FpsBtn).CornerRadius = UDim.new(0, 7)
-
-FpsBtn.MouseButton1Click:Connect(function()
-	ToggleBoostFps(not BoostFpsEnabled)
-	FpsBtn.BackgroundColor3 = BoostFpsEnabled and C_ON or C_ROW
-	FpsBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
-end)
-
-local Footer = Instance.new("TextLabel")
-Footer.Size = UDim2.new(1, -24, 0, 18)
-Footer.Position = UDim2.new(0, 12, 1, -24)
-Footer.BackgroundTransparency = 1
-Footer.Text = "Asset ID: " .. BG_ASSET_ID .. "  •  Made by Tanjiro"
-Footer.TextColor3 = C_DIM
-Footer.Font = Enum.Font.GothamMedium
-Footer.TextSize = 10
-Footer.ZIndex = 5
-Footer.Parent = Frame
-
-XBtn.MouseButton1Click:Connect(function()
-	Frame.Visible = false
-end)
-
-UserInputService.InputBegan:Connect(function(input, gp)
-	if gp then return end
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
 	if input.KeyCode == TOGGLE_KEY then
-		Frame.Visible = not Frame.Visible
+		setEspEnabled(not espEnabled)
 	end
 end)
 
--- Execute external script right away
-RunExternalScript()
+for _, player in ipairs(Players:GetPlayers()) do
+	if player ~= LocalPlayer then
+		hookPlayer(player)
+	end
+end
+
+Players.PlayerAdded:Connect(hookPlayer)
+Players.PlayerRemoving:Connect(clearESP)
+
+RunService.Heartbeat:Connect(function()
+	for player, data in pairs(espObjects) do
+		if not player.Parent or not player.Character or not player.Character.Parent then
+			clearESP(player)
+		elseif data.billboard and not data.billboard.Adornee then
+			local head = player.Character:FindFirstChild("Head")
+			if head then
+				data.billboard.Adornee = head
+			end
+		end
+	end
+end)
