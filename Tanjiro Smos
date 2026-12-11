@@ -1,4 +1,4 @@
--- [[ TANJIRO SMOS — VIOLET GUI (FIXED BOUNDS, NO MOVEMENT/PVP TARGET, WORKING SLOW HEAD AIMBOT, KEY Z) ]]
+-- [[ TANJIRO SMOS — VIOLET GUI (UP/IN-BOUNDS) | SCOPE-TO-HEAD AIMBOT | PC-ONLY | KEY Z TOGGLE ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -9,7 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local HUB_TITLE = "TANJIRO SMOS"
-local HUB_SUBTITLE = "Violet Glass  •  Press Z"
+local HUB_SUBTITLE = "Violet Glass  •  Z"
 local TOGGLE_KEY = Enum.KeyCode.Z
 
 -- ==================== PC-ONLY CHECK ====================
@@ -55,7 +55,7 @@ local GuiParent = GetSafeGuiParent()
 pcall(function()
 	local old = GuiParent:FindFirstChild("TanjiroVioletGui")
 	if old then old:Destroy() end
-	RunService:UnbindFromRenderStep("TanjiroSlowHeadAimbot")
+	RunService:UnbindFromRenderStep("TanjiroScopeHeadAimbot")
 end)
 
 -- ==================== COLOR PALETTE ====================
@@ -75,13 +75,13 @@ local ESP_Names = false
 local ESP_Confidence = 50
 local ESP_Overlap = 0.50
 
-local AimbotEnabled = false
+local AimbotEnabled = true
 local ScopeOnlyAimbot = true
-local AimbotGlideSpeed = 5.0
+local AimbotGlideSpeed = 5.0 -- Slow smooth glide onto Head
 local ShowFovCircle = false
-local FovRadius = 120
+local FovRadius = 130
 
--- ==================== MAIN WINDOW (CONTAINED INSIDE VIEWPORT) ====================
+-- ==================== MAIN WINDOW (PROPERLY INSIDE SCREEN) ====================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "TanjiroVioletGui"
 ScreenGui.ResetOnSpawn = false
@@ -89,16 +89,18 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.Parent = GuiParent
 
-local function ClampWindowBounds(w, h)
+local function GetContainedBounds(customH)
 	local vp = Camera.ViewportSize
-	local maxW = math.max(360, vp.X - 32)
-	local maxH = math.max(240, vp.Y - 32)
-	local cw = math.clamp(w, 360, math.min(620, maxW))
-	local ch = math.clamp(h, 240, math.min(370, maxH))
-	return UDim2.new(0, cw, 0, ch), UDim2.new(0.5, -cw * 0.5, 0.5, -ch * 0.5)
+	local margin = 12
+	local w = math.clamp(vp.X - (margin * 2), 320, 580)
+	local targetH = customH or 340
+	local h = math.clamp(math.min(targetH, vp.Y - (margin * 2)), 42, 350)
+	local x = math.clamp((vp.X - w) * 0.5, margin, math.max(margin, vp.X - w - margin))
+	local y = math.clamp((vp.Y - h) * 0.5, margin, math.max(margin, vp.Y - h - margin))
+	return UDim2.new(0, w, 0, h), UDim2.new(0, x, 0, y)
 end
 
-local initSize, initPos = ClampWindowBounds(620, 370)
+local initSize, initPos = GetContainedBounds(340)
 
 local MainWin = Instance.new("Frame")
 MainWin.Name = "VioletMainWindow"
@@ -141,32 +143,32 @@ topDivider.ZIndex = 13
 topDivider.Parent = TopBar
 
 local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Size = UDim2.new(0, 135, 1, 0)
-TitleLbl.Position = UDim2.new(0, 14, 0, 0)
+TitleLbl.Size = UDim2.new(0, 125, 1, 0)
+TitleLbl.Position = UDim2.new(0, 12, 0, 0)
 TitleLbl.BackgroundTransparency = 1
 TitleLbl.Text = HUB_TITLE
 TitleLbl.TextColor3 = C_TEXT_MAIN
 TitleLbl.Font = Enum.Font.GothamBold
-TitleLbl.TextSize = 14
+TitleLbl.TextSize = 13
 TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 TitleLbl.ZIndex = 14
 TitleLbl.Parent = TopBar
 
 local SubLbl = Instance.new("TextLabel")
-SubLbl.Size = UDim2.new(0, 180, 1, 0)
-SubLbl.Position = UDim2.new(0, 146, 0, 0)
+SubLbl.Size = UDim2.new(0, 130, 1, 0)
+SubLbl.Position = UDim2.new(0, 136, 0, 0)
 SubLbl.BackgroundTransparency = 1
 SubLbl.Text = HUB_SUBTITLE
 SubLbl.TextColor3 = C_TEXT_DIM
 SubLbl.Font = Enum.Font.GothamMedium
-SubLbl.TextSize = 11
+SubLbl.TextSize = 10
 SubLbl.TextXAlignment = Enum.TextXAlignment.Left
 SubLbl.ZIndex = 14
 SubLbl.Parent = TopBar
 
 local LiveFpsLbl = Instance.new("TextLabel")
-LiveFpsLbl.Size = UDim2.new(0, 74, 1, 0)
-LiveFpsLbl.Position = UDim2.new(1, -148, 0, 0)
+LiveFpsLbl.Size = UDim2.new(0, 68, 1, 0)
+LiveFpsLbl.Position = UDim2.new(1, -138, 0, 0)
 LiveFpsLbl.BackgroundTransparency = 1
 LiveFpsLbl.Text = "FPS: 60"
 LiveFpsLbl.TextColor3 = C_TEXT_DIM
@@ -177,8 +179,8 @@ LiveFpsLbl.ZIndex = 14
 LiveFpsLbl.Parent = TopBar
 
 local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 28, 0, 26)
-MinBtn.Position = UDim2.new(1, -66, 0.5, -13)
+MinBtn.Size = UDim2.new(0, 26, 0, 26)
+MinBtn.Position = UDim2.new(1, -62, 0.5, -13)
 MinBtn.BackgroundColor3 = C_BG_INPUT
 MinBtn.Text = "—"
 MinBtn.TextColor3 = C_TEXT_MAIN
@@ -190,8 +192,8 @@ MinBtn.Parent = TopBar
 Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
 
 local HideBtn = Instance.new("TextButton")
-HideBtn.Size = UDim2.new(0, 28, 0, 26)
-HideBtn.Position = UDim2.new(1, -34, 0.5, -13)
+HideBtn.Size = UDim2.new(0, 26, 0, 26)
+HideBtn.Position = UDim2.new(1, -32, 0.5, -13)
 HideBtn.BackgroundColor3 = C_ACCENT
 HideBtn.Text = "Z"
 HideBtn.TextColor3 = C_TEXT_MAIN
@@ -202,7 +204,7 @@ HideBtn.ZIndex = 14
 HideBtn.Parent = TopBar
 Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(0, 6)
 
--- Body Container (strictly below TopBar and inside MainWin)
+-- Body Container
 local BodyHolder = Instance.new("Frame")
 BodyHolder.Name = "BodyHolder"
 BodyHolder.Size = UDim2.new(1, 0, 1, -42)
@@ -212,10 +214,12 @@ BodyHolder.ClipsDescendants = true
 BodyHolder.ZIndex = 11
 BodyHolder.Parent = MainWin
 
+local SIDEBAR_W = 132
+
 -- Left Sidebar
 local Sidebar = Instance.new("ScrollingFrame")
 Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 148, 1, 0)
+Sidebar.Size = UDim2.new(0, SIDEBAR_W, 1, 0)
 Sidebar.Position = UDim2.new(0, 0, 0, 0)
 Sidebar.BackgroundColor3 = C_BG_SIDEBAR
 Sidebar.BackgroundTransparency = 0.25
@@ -244,20 +248,20 @@ sideList.SortOrder = Enum.SortOrder.LayoutOrder
 local sidePad = Instance.new("UIPadding", Sidebar)
 sidePad.PaddingTop = UDim.new(0, 10)
 sidePad.PaddingBottom = UDim.new(0, 10)
-sidePad.PaddingLeft = UDim.new(0, 10)
-sidePad.PaddingRight = UDim.new(0, 10)
+sidePad.PaddingLeft = UDim.new(0, 8)
+sidePad.PaddingRight = UDim.new(0, 8)
 
 -- Right Content Area
 local ContentPane = Instance.new("Frame")
 ContentPane.Name = "ContentPane"
-ContentPane.Size = UDim2.new(1, -148, 1, 0)
-ContentPane.Position = UDim2.new(0, 148, 0, 0)
+ContentPane.Size = UDim2.new(1, -SIDEBAR_W, 1, 0)
+ContentPane.Position = UDim2.new(0, SIDEBAR_W, 0, 0)
 ContentPane.BackgroundTransparency = 1
 ContentPane.ClipsDescendants = true
 ContentPane.ZIndex = 12
 ContentPane.Parent = BodyHolder
 
--- Dragging TopBar inside viewport
+-- Dragging TopBar clamped cleanly inside viewport
 do
 	local dragging = false
 	local dragStart = nil
@@ -282,11 +286,9 @@ do
 			local w = MainWin.Size.X.Offset
 			local h = MainWin.Size.Y.Offset
 			local delta = input.Position - dragStart
-			local rawX = startPos.X.Offset + delta.X
-			local rawY = startPos.Y.Offset + delta.Y
-			local clampedX = math.clamp(rawX, -vp.X * 0.5 + 16, vp.X * 0.5 - w - 16)
-			local clampedY = math.clamp(rawY, -vp.Y * 0.5 + 16, vp.Y * 0.5 - h - 16)
-			MainWin.Position = UDim2.new(0.5, clampedX, 0.5, clampedY)
+			local nx = math.clamp(startPos.X.Offset + delta.X, 12, math.max(12, vp.X - w - 12))
+			local ny = math.clamp(startPos.Y.Offset + delta.Y, 12, math.max(12, vp.Y - h - 12))
+			MainWin.Position = UDim2.new(0, nx, 0, ny)
 		end
 	end)
 end
@@ -303,7 +305,7 @@ local function SetGuiOpen(openState)
 	isGuiOpen = not not openState
 
 	if isGuiOpen then
-		local sz, pos = ClampWindowBounds(MainWin.Size.X.Offset, isMinimized and 42 or 370)
+		local sz, pos = GetContainedBounds(isMinimized and 42 or 340)
 		MainWin.Size = sz
 		MainWin.Position = pos
 		MainWin.Visible = true
@@ -334,8 +336,7 @@ end)
 MinBtn.MouseButton1Click:Connect(function()
 	isMinimized = not isMinimized
 	BodyHolder.Visible = not isMinimized
-	local targetH = isMinimized and 42 or 370
-	local sz, pos = ClampWindowBounds(MainWin.Size.X.Offset, targetH)
+	local sz, pos = GetContainedBounds(isMinimized and 42 or 340)
 	MainWin.Size = sz
 	MainWin.Position = pos
 end)
@@ -369,7 +370,7 @@ end
 local function CreateSectionPage(name, orderIdx)
 	local navBtn = Instance.new("TextButton")
 	navBtn.Name = "Nav_" .. name
-	navBtn.Size = UDim2.new(1, 0, 0, 34)
+	navBtn.Size = UDim2.new(1, 0, 0, 32)
 	navBtn.LayoutOrder = orderIdx
 	navBtn.BackgroundColor3 = Color3.fromRGB(28, 20, 54)
 	navBtn.BackgroundTransparency = 0.55
@@ -384,7 +385,7 @@ local function CreateSectionPage(name, orderIdx)
 	Instance.new("UICorner", navBtn).CornerRadius = UDim.new(0, 7)
 
 	local pad = Instance.new("UIPadding", navBtn)
-	pad.PaddingLeft = UDim.new(0, 12)
+	pad.PaddingLeft = UDim.new(0, 10)
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "Page_" .. name
@@ -401,23 +402,23 @@ local function CreateSectionPage(name, orderIdx)
 	scroll.Parent = ContentPane
 
 	local lay = Instance.new("UIListLayout", scroll)
-	lay.Padding = UDim.new(0, 10)
+	lay.Padding = UDim.new(0, 8)
 	lay.SortOrder = Enum.SortOrder.LayoutOrder
 
 	local pPad = Instance.new("UIPadding", scroll)
-	pPad.PaddingTop = UDim.new(0, 14)
-	pPad.PaddingBottom = UDim.new(0, 16)
-	pPad.PaddingLeft = UDim.new(0, 16)
-	pPad.PaddingRight = UDim.new(0, 16)
+	pPad.PaddingTop = UDim.new(0, 12)
+	pPad.PaddingBottom = UDim.new(0, 14)
+	pPad.PaddingLeft = UDim.new(0, 14)
+	pPad.PaddingRight = UDim.new(0, 14)
 
 	local header = Instance.new("TextLabel")
-	header.Size = UDim2.new(1, 0, 0, 26)
+	header.Size = UDim2.new(1, 0, 0, 24)
 	header.LayoutOrder = 0
 	header.BackgroundTransparency = 1
 	header.Text = name
 	header.TextColor3 = C_TEXT_MAIN
 	header.Font = Enum.Font.GothamBold
-	header.TextSize = 18
+	header.TextSize = 17
 	header.TextXAlignment = Enum.TextXAlignment.Left
 	header.ZIndex = 14
 	header.Parent = scroll
@@ -436,7 +437,7 @@ local function CreateSectionPage(name, orderIdx)
 		orderCounter += 1
 		local isOn = not not initialOn
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 44)
+		btn.Size = UDim2.new(1, 0, 0, 40)
 		btn.LayoutOrder = orderCounter
 		btn.BackgroundColor3 = isOn and C_ACCENT or C_BG_INPUT
 		btn.Text = isOn and (activeText or labelText) or labelText
@@ -468,7 +469,7 @@ local function CreateSectionPage(name, orderIdx)
 		local state = not not initialOn
 
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 38)
+		row.Size = UDim2.new(1, 0, 0, 36)
 		row.LayoutOrder = orderCounter
 		row.BackgroundColor3 = C_BG_CARD
 		row.BackgroundTransparency = 0.25
@@ -478,7 +479,7 @@ local function CreateSectionPage(name, orderIdx)
 		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -76, 1, 0)
+		lbl.Size = UDim2.new(1, -72, 1, 0)
 		lbl.Position = UDim2.new(0, 12, 0, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Text = labelText
@@ -490,8 +491,8 @@ local function CreateSectionPage(name, orderIdx)
 		lbl.Parent = row
 
 		local pill = Instance.new("TextButton")
-		pill.Size = UDim2.new(0, 44, 0, 22)
-		pill.Position = UDim2.new(1, -56, 0.5, -11)
+		pill.Size = UDim2.new(0, 42, 0, 20)
+		pill.Position = UDim2.new(1, -54, 0.5, -10)
 		pill.BackgroundColor3 = state and C_ACCENT or C_BG_INPUT
 		pill.Text = ""
 		pill.BorderSizePixel = 0
@@ -500,8 +501,8 @@ local function CreateSectionPage(name, orderIdx)
 		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
 		local knob = Instance.new("Frame")
-		knob.Size = UDim2.new(0, 16, 0, 16)
-		knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+		knob.Size = UDim2.new(0, 14, 0, 14)
+		knob.Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
 		knob.BackgroundColor3 = C_TEXT_MAIN
 		knob.BorderSizePixel = 0
 		knob.ZIndex = 16
@@ -512,7 +513,7 @@ local function CreateSectionPage(name, orderIdx)
 			state = not not v
 			pill.BackgroundColor3 = state and C_ACCENT or C_BG_INPUT
 			TweenService:Create(knob, TweenInfo.new(0.14), {
-				Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+				Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
 			}):Play()
 			if fire and onToggle then pcall(onToggle, state) end
 		end
@@ -529,7 +530,7 @@ local function CreateSectionPage(name, orderIdx)
 		local val = math.clamp(defaultV, minV, maxV)
 
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 46)
+		row.Size = UDim2.new(1, 0, 0, 44)
 		row.LayoutOrder = orderCounter
 		row.BackgroundColor3 = C_BG_CARD
 		row.BackgroundTransparency = 0.25
@@ -540,7 +541,7 @@ local function CreateSectionPage(name, orderIdx)
 
 		local topLbl = Instance.new("TextLabel")
 		topLbl.Size = UDim2.new(0.68, 0, 0, 18)
-		topLbl.Position = UDim2.new(0, 12, 0, 5)
+		topLbl.Position = UDim2.new(0, 12, 0, 4)
 		topLbl.BackgroundTransparency = 1
 		topLbl.Text = labelText
 		topLbl.TextColor3 = C_TEXT_MAIN
@@ -552,7 +553,7 @@ local function CreateSectionPage(name, orderIdx)
 
 		local valLbl = Instance.new("TextLabel")
 		valLbl.Size = UDim2.new(0.30, -12, 0, 18)
-		valLbl.Position = UDim2.new(0.70, 0, 0, 5)
+		valLbl.Position = UDim2.new(0.70, 0, 0, 4)
 		valLbl.BackgroundTransparency = 1
 		valLbl.Text = string.format(fmtStr or "%.2f", val)
 		valLbl.TextColor3 = C_ACCENT_LIGHT
@@ -564,7 +565,7 @@ local function CreateSectionPage(name, orderIdx)
 
 		local track = Instance.new("Frame")
 		track.Size = UDim2.new(1, -24, 0, 6)
-		track.Position = UDim2.new(0, 12, 0, 30)
+		track.Position = UDim2.new(0, 12, 0, 28)
 		track.BackgroundColor3 = C_BG_INPUT
 		track.BorderSizePixel = 0
 		track.ZIndex = 15
@@ -611,7 +612,7 @@ local function CreateSectionPage(name, orderIdx)
 	function api:AddBadgeRow(leftText, rightText)
 		orderCounter += 1
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 36)
+		row.Size = UDim2.new(1, 0, 0, 34)
 		row.LayoutOrder = orderCounter
 		row.BackgroundColor3 = C_BG_CARD
 		row.BackgroundTransparency = 0.25
@@ -633,8 +634,8 @@ local function CreateSectionPage(name, orderIdx)
 		lLbl.Parent = row
 
 		local badge = Instance.new("TextLabel")
-		badge.Size = UDim2.new(0, 124, 0, 24)
-		badge.Position = UDim2.new(1, -136, 0.5, -12)
+		badge.Size = UDim2.new(0, 114, 0, 22)
+		badge.Position = UDim2.new(1, -126, 0.5, -11)
 		badge.BackgroundColor3 = C_BG_INPUT
 		badge.Text = rightText
 		badge.TextColor3 = C_TEXT_MAIN
@@ -670,7 +671,7 @@ EspPage:AddSwitchRow("Display box names", false, function(v)
 	ESP_Names = v
 end)
 
--- ==================== SCOPE-ONLY SLOW HEAD AIMBOT ====================
+-- ==================== SCOPE-TO-HEAD SLOW AIMBOT ====================
 local FovCircle = Drawing and Drawing.new("Circle") or nil
 if FovCircle then
 	FovCircle.Visible = false
@@ -687,16 +688,19 @@ local function IsPlayerAlive(plr)
 	return (hum ~= nil and hum.Health > 0 and hrp ~= nil)
 end
 
-local function IsScopingOrAiming()
+local function IsScoping()
 	if not ScopeOnlyAimbot then
 		return true
 	end
+	-- Right-click / scope button held on PC
 	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		return true
 	end
-	if Camera.FieldOfView < 68 then
+	-- Zoomed-in camera FOV
+	if Camera.FieldOfView < 69 then
 		return true
 	end
+	-- Game-specific aiming/scoping attributes
 	if LocalPlayer:GetAttribute("Aiming") == true or LocalPlayer:GetAttribute("IsAiming") == true or LocalPlayer:GetAttribute("Scoped") == true then
 		return true
 	end
@@ -709,30 +713,24 @@ local function IsScopingOrAiming()
 			return true
 		end
 	end
-	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-		local char = LocalPlayer.Character
-		if char and char:FindFirstChildOfClass("Tool") then
-			return true
-		end
-	end
 	return false
 end
 
 local AimStatusBadge = AimPage:AddBadgeRow("Scope Status", "Idle")
-AimPage:AddSwitchRow("Aimbot on Scope (Head)", false, function(v)
+AimPage:AddSwitchRow("Aim on Scope (Head)", true, function(v)
 	AimbotEnabled = v
 end)
-AimPage:AddSwitchRow("Require Scope (RMB / Zoom)", true, function(v)
+AimPage:AddSwitchRow("Only While Scoping (RMB)", true, function(v)
 	ScopeOnlyAimbot = v
 end)
-AimPage:AddSliderRow("Slow Glide Speed", 1.5, 16.0, 5.0, "%.1f", function(v)
+AimPage:AddSliderRow("Slow Glide Speed", 1.5, 14.0, 5.0, "%.1f", function(v)
 	AimbotGlideSpeed = v
 end)
 AimPage:AddSwitchRow("Show FOV", false, function(v)
 	ShowFovCircle = v
 	if FovCircle then FovCircle.Visible = v end
 end)
-AimPage:AddSliderRow("FOV size", 30, 300, 120, "%.0f", function(v)
+AimPage:AddSliderRow("FOV size", 30, 300, 130, "%.0f", function(v)
 	FovRadius = v
 	if FovCircle then FovCircle.Radius = v end
 end)
@@ -747,14 +745,14 @@ end)
 
 -- ==================== AIMBOT & RENDER LOOP ====================
 local lastFpsTick = 0
-RunService:BindToRenderStep("TanjiroSlowHeadAimbot", Enum.RenderPriority.Camera.Value + 1, function(dt)
+RunService:BindToRenderStep("TanjiroScopeHeadAimbot", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	local now = os.clock()
 	if dt > 0 and (now - lastFpsTick) >= 0.2 then
 		lastFpsTick = now
 		LiveFpsLbl.Text = "FPS: " .. tostring(math.floor(1 / dt))
 	end
 
-	local scopingNow = IsScopingOrAiming()
+	local scopingNow = IsScoping()
 	if AimStatusBadge and AimStatusBadge.Parent then
 		AimStatusBadge.Text = scopingNow and "Scoping" or "Idle"
 	end
@@ -767,7 +765,8 @@ RunService:BindToRenderStep("TanjiroSlowHeadAimbot", Enum.RenderPriority.Camera.
 	end
 
 	if AimbotEnabled and scopingNow and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-		local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+		local vp = Camera.ViewportSize
+		local center = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
 		local bestHead = nil
 		local bestDist = ShowFovCircle and FovRadius or math.huge
 
@@ -789,10 +788,29 @@ RunService:BindToRenderStep("TanjiroSlowHeadAimbot", Enum.RenderPriority.Camera.
 
 		if bestHead then
 			local camPos = Camera.CFrame.Position
-			local desired = CFrame.lookAt(camPos, bestHead.Position)
+			local aimAtPos = bestHead.Position
+			local desired = CFrame.lookAt(camPos, aimAtPos)
 			local safeDt = math.clamp(dt, 0.001, 0.05)
-			local slowFactor = 1 - math.exp(-AimbotGlideSpeed * safeDt)
-			Camera.CFrame = CFrame.new(camPos, camPos:Lerp(bestHead.Position, math.clamp(slowFactor, 0.015, 0.22)))
+			local slowAlpha = 1 - math.exp(-AimbotGlideSpeed * safeDt)
+			Camera.CFrame = Camera.CFrame:Lerp(desired, math.clamp(slowAlpha, 0.015, 0.20))
+
+			-- Also align character toward target direction when holding a gun/tool
+			local char = LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hrp and hum and char:FindFirstChildOfClass("Tool") then
+				hum.AutoRotate = false
+				local flatTarget = Vector3.new(aimAtPos.X, hrp.Position.Y, aimAtPos.Z)
+				if (flatTarget - hrp.Position).Magnitude > 0.1 then
+					local charDesired = CFrame.lookAt(hrp.Position, flatTarget)
+					hrp.CFrame = hrp.CFrame:Lerp(charDesired, math.clamp(slowAlpha * 1.3, 0.02, 0.25))
+				end
+			end
+		end
+	else
+		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum and not hum.AutoRotate then
+			hum.AutoRotate = true
 		end
 	end
 end)
