@@ -1,16 +1,12 @@
--- [[ TANJIRO SMOS — VIOLET SIDEBAR GUI | STARTS HIDDEN | SCOPE-ONLY SLOW HEAD AIMBOT | PC-ONLY | KEY Z TOGGLE ]]
+-- [[ TANJIRO SMOS — VIOLET GUI (FIXED BOUNDS, NO MOVEMENT/PVP TARGET, WORKING SLOW HEAD AIMBOT, KEY Z) ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
-
-local VirtualUser = nil
-pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
 local HUB_TITLE = "TANJIRO SMOS"
 local HUB_SUBTITLE = "Violet Glass  •  Press Z"
@@ -59,9 +55,10 @@ local GuiParent = GetSafeGuiParent()
 pcall(function()
 	local old = GuiParent:FindFirstChild("TanjiroVioletGui")
 	if old then old:Destroy() end
+	RunService:UnbindFromRenderStep("TanjiroSlowHeadAimbot")
 end)
 
--- ==================== COLOR PALETTE (VIDEO PURPLE/DARK THEME) ====================
+-- ==================== COLOR PALETTE ====================
 local C_BG_MAIN      = Color3.fromRGB(24, 17, 46)
 local C_BG_SIDEBAR   = Color3.fromRGB(19, 13, 38)
 local C_BG_CARD      = Color3.fromRGB(33, 23, 64)
@@ -78,28 +75,13 @@ local ESP_Names = false
 local ESP_Confidence = 50
 local ESP_Overlap = 0.50
 
-local SelectedPvpTargetUserId = nil
-local AutoStayBehindRedTarget = false
-local SlideOnlyRedTarget = true
-
 local AimbotEnabled = false
 local ScopeOnlyAimbot = true
-local AimbotGlideSpeed = 5.5 -- Lower = slower glide like the video
+local AimbotGlideSpeed = 5.0
 local ShowFovCircle = false
-local FovRadius = 110
+local FovRadius = 120
 
-local KnifeDashEnabled = false
-local DashCooldownRemaining = 0
-local LastDashTick = -10
-local KNIFE_DASH_COOLDOWN = 1.5
-
-local NormalSpeed = 16
-local NormalJump = 50
-local NoclipEnabled = false
-local FullbrightEnabled = false
-local AntiAfkEnabled = false
-
--- ==================== MAIN WINDOW ====================
+-- ==================== MAIN WINDOW (CONTAINED INSIDE VIEWPORT) ====================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "TanjiroVioletGui"
 ScreenGui.ResetOnSpawn = false
@@ -107,13 +89,25 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.Parent = GuiParent
 
+local function ClampWindowBounds(w, h)
+	local vp = Camera.ViewportSize
+	local maxW = math.max(360, vp.X - 32)
+	local maxH = math.max(240, vp.Y - 32)
+	local cw = math.clamp(w, 360, math.min(620, maxW))
+	local ch = math.clamp(h, 240, math.min(370, maxH))
+	return UDim2.new(0, cw, 0, ch), UDim2.new(0.5, -cw * 0.5, 0.5, -ch * 0.5)
+end
+
+local initSize, initPos = ClampWindowBounds(620, 370)
+
 local MainWin = Instance.new("Frame")
 MainWin.Name = "VioletMainWindow"
-MainWin.Size = UDim2.new(0, 620, 0, 380)
-MainWin.Position = UDim2.new(0.5, -310, 0.5, -190)
+MainWin.Size = initSize
+MainWin.Position = initPos
 MainWin.BackgroundColor3 = C_BG_MAIN
 MainWin.BackgroundTransparency = 0.92
 MainWin.BorderSizePixel = 0
+MainWin.ClipsDescendants = true
 MainWin.Active = true
 MainWin.Visible = false
 MainWin.ZIndex = 10
@@ -132,6 +126,7 @@ TopBar.Size = UDim2.new(1, 0, 0, 42)
 TopBar.BackgroundColor3 = C_BG_SIDEBAR
 TopBar.BackgroundTransparency = 0.12
 TopBar.BorderSizePixel = 0
+TopBar.ClipsDescendants = true
 TopBar.ZIndex = 12
 TopBar.Parent = MainWin
 Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
@@ -146,7 +141,7 @@ topDivider.ZIndex = 13
 topDivider.Parent = TopBar
 
 local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Size = UDim2.new(0, 180, 1, 0)
+TitleLbl.Size = UDim2.new(0, 135, 1, 0)
 TitleLbl.Position = UDim2.new(0, 14, 0, 0)
 TitleLbl.BackgroundTransparency = 1
 TitleLbl.Text = HUB_TITLE
@@ -158,8 +153,8 @@ TitleLbl.ZIndex = 14
 TitleLbl.Parent = TopBar
 
 local SubLbl = Instance.new("TextLabel")
-SubLbl.Size = UDim2.new(0, 220, 1, 0)
-SubLbl.Position = UDim2.new(0, 145, 0, 0)
+SubLbl.Size = UDim2.new(0, 180, 1, 0)
+SubLbl.Position = UDim2.new(0, 146, 0, 0)
 SubLbl.BackgroundTransparency = 1
 SubLbl.Text = HUB_SUBTITLE
 SubLbl.TextColor3 = C_TEXT_DIM
@@ -207,7 +202,62 @@ HideBtn.ZIndex = 14
 HideBtn.Parent = TopBar
 Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(0, 6)
 
--- Dragging TopBar on PC
+-- Body Container (strictly below TopBar and inside MainWin)
+local BodyHolder = Instance.new("Frame")
+BodyHolder.Name = "BodyHolder"
+BodyHolder.Size = UDim2.new(1, 0, 1, -42)
+BodyHolder.Position = UDim2.new(0, 0, 0, 42)
+BodyHolder.BackgroundTransparency = 1
+BodyHolder.ClipsDescendants = true
+BodyHolder.ZIndex = 11
+BodyHolder.Parent = MainWin
+
+-- Left Sidebar
+local Sidebar = Instance.new("ScrollingFrame")
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 148, 1, 0)
+Sidebar.Position = UDim2.new(0, 0, 0, 0)
+Sidebar.BackgroundColor3 = C_BG_SIDEBAR
+Sidebar.BackgroundTransparency = 0.25
+Sidebar.BorderSizePixel = 0
+Sidebar.ScrollBarThickness = 2
+Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Sidebar.ClipsDescendants = true
+Sidebar.ZIndex = 12
+Sidebar.Parent = BodyHolder
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
+
+local sideDivider = Instance.new("Frame")
+sideDivider.Size = UDim2.new(0, 1, 1, 0)
+sideDivider.Position = UDim2.new(1, -1, 0, 0)
+sideDivider.BackgroundColor3 = C_BORDER
+sideDivider.BackgroundTransparency = 0.45
+sideDivider.BorderSizePixel = 0
+sideDivider.ZIndex = 13
+sideDivider.Parent = Sidebar
+
+local sideList = Instance.new("UIListLayout", Sidebar)
+sideList.Padding = UDim.new(0, 6)
+sideList.SortOrder = Enum.SortOrder.LayoutOrder
+
+local sidePad = Instance.new("UIPadding", Sidebar)
+sidePad.PaddingTop = UDim.new(0, 10)
+sidePad.PaddingBottom = UDim.new(0, 10)
+sidePad.PaddingLeft = UDim.new(0, 10)
+sidePad.PaddingRight = UDim.new(0, 10)
+
+-- Right Content Area
+local ContentPane = Instance.new("Frame")
+ContentPane.Name = "ContentPane"
+ContentPane.Size = UDim2.new(1, -148, 1, 0)
+ContentPane.Position = UDim2.new(0, 148, 0, 0)
+ContentPane.BackgroundTransparency = 1
+ContentPane.ClipsDescendants = true
+ContentPane.ZIndex = 12
+ContentPane.Parent = BodyHolder
+
+-- Dragging TopBar inside viewport
 do
 	local dragging = false
 	local dragStart = nil
@@ -228,64 +278,18 @@ do
 
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local vp = Camera.ViewportSize
+			local w = MainWin.Size.X.Offset
+			local h = MainWin.Size.Y.Offset
 			local delta = input.Position - dragStart
-			MainWin.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
+			local rawX = startPos.X.Offset + delta.X
+			local rawY = startPos.Y.Offset + delta.Y
+			local clampedX = math.clamp(rawX, -vp.X * 0.5 + 16, vp.X * 0.5 - w - 16)
+			local clampedY = math.clamp(rawY, -vp.Y * 0.5 + 16, vp.Y * 0.5 - h - 16)
+			MainWin.Position = UDim2.new(0.5, clampedX, 0.5, clampedY)
 		end
 	end)
 end
-
--- Body Container
-local BodyHolder = Instance.new("Frame")
-BodyHolder.Name = "BodyHolder"
-BodyHolder.Size = UDim2.new(1, 0, 1, -42)
-BodyHolder.Position = UDim2.new(0, 0, 0, 42)
-BodyHolder.BackgroundTransparency = 1
-BodyHolder.ZIndex = 11
-BodyHolder.Parent = MainWin
-
--- Left Sidebar
-local Sidebar = Instance.new("Frame")
-Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 152, 1, 0)
-Sidebar.Position = UDim2.new(0, 0, 0, 0)
-Sidebar.BackgroundColor3 = C_BG_SIDEBAR
-Sidebar.BackgroundTransparency = 0.25
-Sidebar.BorderSizePixel = 0
-Sidebar.ZIndex = 12
-Sidebar.Parent = BodyHolder
-Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
-
-local sideDivider = Instance.new("Frame")
-sideDivider.Size = UDim2.new(0, 1, 1, 0)
-sideDivider.Position = UDim2.new(1, -1, 0, 0)
-sideDivider.BackgroundColor3 = C_BORDER
-sideDivider.BackgroundTransparency = 0.45
-sideDivider.BorderSizePixel = 0
-sideDivider.ZIndex = 13
-sideDivider.Parent = Sidebar
-
-local sideList = Instance.new("UIListLayout", Sidebar)
-sideList.Padding = UDim.new(0, 6)
-sideList.SortOrder = Enum.SortOrder.LayoutOrder
-
-local sidePad = Instance.new("UIPadding", Sidebar)
-sidePad.PaddingTop = UDim.new(0, 12)
-sidePad.PaddingLeft = UDim.new(0, 10)
-sidePad.PaddingRight = UDim.new(0, 10)
-
--- Right Content Area
-local ContentPane = Instance.new("Frame")
-ContentPane.Name = "ContentPane"
-ContentPane.Size = UDim2.new(1, -152, 1, 0)
-ContentPane.Position = UDim2.new(0, 152, 0, 0)
-ContentPane.BackgroundTransparency = 1
-ContentPane.ZIndex = 12
-ContentPane.Parent = BodyHolder
 
 -- ==================== OPEN / CLOSE WITH KEY Z (STARTS HIDDEN) ====================
 local isGuiOpen = false
@@ -299,6 +303,9 @@ local function SetGuiOpen(openState)
 	isGuiOpen = not not openState
 
 	if isGuiOpen then
+		local sz, pos = ClampWindowBounds(MainWin.Size.X.Offset, isMinimized and 42 or 370)
+		MainWin.Size = sz
+		MainWin.Position = pos
 		MainWin.Visible = true
 		MainWin.BackgroundTransparency = 0.85
 		local tw = TweenService:Create(MainWin, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
@@ -327,7 +334,10 @@ end)
 MinBtn.MouseButton1Click:Connect(function()
 	isMinimized = not isMinimized
 	BodyHolder.Visible = not isMinimized
-	MainWin.Size = isMinimized and UDim2.new(0, 620, 0, 42) or UDim2.new(0, 620, 0, 380)
+	local targetH = isMinimized and 42 or 370
+	local sz, pos = ClampWindowBounds(MainWin.Size.X.Offset, targetH)
+	MainWin.Size = sz
+	MainWin.Position = pos
 end)
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -385,6 +395,7 @@ local function CreateSectionPage(name, orderIdx)
 	scroll.ScrollBarImageColor3 = C_ACCENT_LIGHT
 	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.ClipsDescendants = true
 	scroll.Visible = false
 	scroll.ZIndex = 13
 	scroll.Parent = ContentPane
@@ -622,8 +633,8 @@ local function CreateSectionPage(name, orderIdx)
 		lLbl.Parent = row
 
 		local badge = Instance.new("TextLabel")
-		badge.Size = UDim2.new(0, 120, 0, 24)
-		badge.Position = UDim2.new(1, -132, 0.5, -12)
+		badge.Size = UDim2.new(0, 124, 0, 24)
+		badge.Position = UDim2.new(1, -136, 0.5, -12)
 		badge.BackgroundColor3 = C_BG_INPUT
 		badge.Text = rightText
 		badge.TextColor3 = C_TEXT_MAIN
@@ -640,12 +651,10 @@ local function CreateSectionPage(name, orderIdx)
 end
 
 local EspPage = CreateSectionPage("ESP", 1)
-local PvpPage = CreateSectionPage("PVP Target", 2)
-local AimPage = CreateSectionPage("Aimbot", 3)
-local MovePage = CreateSectionPage("Movement", 4)
-local SettingsPage = CreateSectionPage("Settings", 5)
+local AimPage = CreateSectionPage("Aimbot", 2)
+local SettingsPage = CreateSectionPage("Settings", 3)
 
-SelectPage("ESP")
+SelectPage("Aimbot")
 
 -- ==================== ESP PAGE ====================
 EspPage:AddBigButton("Boxes: OFF", "Boxes: ON", false, function(v)
@@ -661,172 +670,7 @@ EspPage:AddSwitchRow("Display box names", false, function(v)
 	ESP_Names = v
 end)
 
--- ==================== PVP RED TARGET PAGE (MANUAL SWORD TP, NO AUTO-SPAM) ====================
-local ConnectedTools = {}
-local StayBehindSwitch = nil
-local TargetStatusBadge = PvpPage:AddBadgeRow("Red Target", "None (Dbl-Click)")
-
-local function GetCurrentHRP()
-	local char = LocalPlayer.Character
-	return char and char:FindFirstChild("HumanoidRootPart")
-end
-
-local function GetTargetPlayerById(uid)
-	if not uid then return nil end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr.UserId == uid then return plr end
-	end
-	return nil
-end
-
-local function IsPlayerAlive(plr)
-	if not plr or not plr.Character then return false end
-	local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-	local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-	return (hum ~= nil and hum.Health > 0 and hrp ~= nil)
-end
-
-local function ClearRedHighlights()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr.Character then
-			local hl = plr.Character:FindFirstChild("TanjiroRedTargetHL")
-			if hl then pcall(function() hl:Destroy() end) end
-		end
-	end
-end
-
-local function CancelRedTarget()
-	SelectedPvpTargetUserId = nil
-	AutoStayBehindRedTarget = false
-	if StayBehindSwitch then StayBehindSwitch.Set(false) end
-	TargetStatusBadge.Text = "None (Dbl-Click)"
-	ClearRedHighlights()
-end
-
-local function SetRedTarget(plr)
-	if not plr or plr == LocalPlayer or not IsPlayerAlive(plr) then return end
-	ClearRedHighlights()
-	SelectedPvpTargetUserId = plr.UserId
-	TargetStatusBadge.Text = plr.Name
-	local hl = Instance.new("Highlight")
-	hl.Name = "TanjiroRedTargetHL"
-	hl.FillColor = Color3.fromRGB(255, 35, 35)
-	hl.OutlineColor = Color3.fromRGB(255, 110, 110)
-	hl.FillTransparency = 0.25
-	hl.OutlineTransparency = 0
-	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-	hl.Parent = plr.Character
-end
-
-local function TeleportBehindRedTarget()
-	if not IsPlayerAlive(LocalPlayer) then
-		CancelRedTarget()
-		return false
-	end
-	local tPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
-	if not tPlr or not IsPlayerAlive(tPlr) then
-		CancelRedTarget()
-		return false
-	end
-	local myHrp = GetCurrentHRP()
-	local tHrp = tPlr.Character:FindFirstChild("HumanoidRootPart")
-	if not myHrp or not tHrp then return false end
-
-	local flatLook = Vector3.new(tHrp.CFrame.LookVector.X, 0, tHrp.CFrame.LookVector.Z)
-	if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) else flatLook = flatLook.Unit end
-	local behindPos = Vector3.new(tHrp.Position.X, tHrp.Position.Y, tHrp.Position.Z) - (flatLook * 3.4)
-	pcall(function()
-		myHrp.CFrame = CFrame.lookAt(behindPos, Vector3.new(tHrp.Position.X, behindPos.Y, tHrp.Position.Z))
-	end)
-	return true
-end
-
-local function IsSwordOrMeleeTool(tool)
-	if not tool or not tool:IsA("Tool") then return false end
-	local n = tool.Name:lower()
-	return n:find("sword") or n:find("katana") or n:find("blade") or n:find("knife") or n:find("dagger") or n:find("saber") or n:find("slash") or n:find("melee") or n:find("weapon")
-end
-
--- Only teleports on manual sword activation — never auto-spams tool:Activate()
-local function HookTool(tool)
-	if not tool or not tool:IsA("Tool") or ConnectedTools[tool] then return end
-	ConnectedTools[tool] = true
-	tool.Activated:Connect(function()
-		if SelectedPvpTargetUserId and IsSwordOrMeleeTool(tool) then
-			TeleportBehindRedTarget()
-		end
-	end)
-end
-
-local function ScanTools()
-	if LocalPlayer.Character then
-		for _, ch in ipairs(LocalPlayer.Character:GetChildren()) do
-			if ch:IsA("Tool") then HookTool(ch) end
-		end
-		LocalPlayer.Character.ChildAdded:Connect(function(ch)
-			if ch:IsA("Tool") then HookTool(ch) end
-		end)
-	end
-	local bp = LocalPlayer:FindFirstChild("Backpack")
-	if bp then
-		for _, ch in ipairs(bp:GetChildren()) do
-			if ch:IsA("Tool") then HookTool(ch) end
-		end
-		bp.ChildAdded:Connect(function(ch)
-			if ch:IsA("Tool") then HookTool(ch) end
-		end)
-	end
-end
-ScanTools()
-LocalPlayer.CharacterAdded:Connect(function()
-	task.defer(ScanTools)
-end)
-
--- Double-click player in 3D world to mark red target
-local lastClickId = nil
-local lastClickTime = 0
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 and not gameProcessed then
-		local ray = Camera:ViewportPointToRay(input.Position.X, input.Position.Y)
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		if LocalPlayer.Character then params.FilterDescendantsInstances = { LocalPlayer.Character } end
-		local hit = workspace:Raycast(ray.Origin, ray.Direction * 400, params)
-		if hit and hit.Instance then
-			for _, plr in ipairs(Players:GetPlayers()) do
-				if plr ~= LocalPlayer and plr.Character and hit.Instance:IsDescendantOf(plr.Character) and IsPlayerAlive(plr) then
-					local now = os.clock()
-					if lastClickId == plr.UserId and (now - lastClickTime) <= 0.55 then
-						SetRedTarget(plr)
-						lastClickId = nil
-						return
-					end
-					lastClickId = plr.UserId
-					lastClickTime = now
-					break
-				end
-			end
-		end
-	end
-end)
-
-PvpPage:AddBigButton("TP Behind Red Target", "TP Behind Red Target", false, function(_, setBtn)
-	TeleportBehindRedTarget()
-	setBtn(false)
-end)
-StayBehindSwitch = PvpPage:AddSwitchRow("Stay behind red target (no spam)", false, function(v)
-	AutoStayBehindRedTarget = v
-	if v then TeleportBehindRedTarget() end
-end)
-PvpPage:AddSwitchRow("Slide dash only to red target", true, function(v)
-	SlideOnlyRedTarget = v
-end)
-PvpPage:AddBigButton("Clear Red Target", "Clear Red Target", false, function(_, setBtn)
-	CancelRedTarget()
-	setBtn(false)
-end)
-
--- ==================== SCOPE-ONLY SLOW HEAD AIMBOT & KNIFE DASH PAGE ====================
+-- ==================== SCOPE-ONLY SLOW HEAD AIMBOT ====================
 local FovCircle = Drawing and Drawing.new("Circle") or nil
 if FovCircle then
 	FovCircle.Visible = false
@@ -836,6 +680,13 @@ if FovCircle then
 	FovCircle.Filled = false
 end
 
+local function IsPlayerAlive(plr)
+	if not plr or not plr.Character then return false end
+	local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+	local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+	return (hum ~= nil and hum.Health > 0 and hrp ~= nil)
+end
+
 local function IsScopingOrAiming()
 	if not ScopeOnlyAimbot then
 		return true
@@ -843,56 +694,47 @@ local function IsScopingOrAiming()
 	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
 		return true
 	end
-	if Camera.FieldOfView < 65 then
+	if Camera.FieldOfView < 68 then
 		return true
+	end
+	if LocalPlayer:GetAttribute("Aiming") == true or LocalPlayer:GetAttribute("IsAiming") == true or LocalPlayer:GetAttribute("Scoped") == true then
+		return true
+	end
+	if LocalPlayer.Character then
+		if LocalPlayer.Character:GetAttribute("Aiming") == true or LocalPlayer.Character:GetAttribute("IsAiming") == true or LocalPlayer.Character:GetAttribute("Scoped") == true then
+			return true
+		end
+		local tool = LocalPlayer.Character:FindFirstChildOfClass("Tool")
+		if tool and (tool:GetAttribute("Aiming") == true or tool:GetAttribute("IsAiming") == true or tool:GetAttribute("Scoped") == true) then
+			return true
+		end
 	end
 	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
 		local char = LocalPlayer.Character
-		local tool = char and char:FindFirstChildOfClass("Tool")
-		if tool then
+		if char and char:FindFirstChildOfClass("Tool") then
 			return true
 		end
 	end
 	return false
 end
 
-AimPage:AddBadgeRow("Aimbot Mode", "Scope + Head Only")
+local AimStatusBadge = AimPage:AddBadgeRow("Scope Status", "Idle")
 AimPage:AddSwitchRow("Aimbot on Scope (Head)", false, function(v)
 	AimbotEnabled = v
 end)
 AimPage:AddSwitchRow("Require Scope (RMB / Zoom)", true, function(v)
 	ScopeOnlyAimbot = v
 end)
-AimPage:AddSliderRow("Slow Glide Speed", 1.5, 22.0, 5.5, "%.1f", function(v)
+AimPage:AddSliderRow("Slow Glide Speed", 1.5, 16.0, 5.0, "%.1f", function(v)
 	AimbotGlideSpeed = v
 end)
 AimPage:AddSwitchRow("Show FOV", false, function(v)
 	ShowFovCircle = v
 	if FovCircle then FovCircle.Visible = v end
 end)
-AimPage:AddSliderRow("FOV size", 30, 300, 110, "%.0f", function(v)
+AimPage:AddSliderRow("FOV size", 30, 300, 120, "%.0f", function(v)
 	FovRadius = v
 	if FovCircle then FovCircle.Radius = v end
-end)
-AimPage:AddSwitchRow("Knife Dash (1.5s CD)", false, function(v)
-	KnifeDashEnabled = v
-end)
-
--- ==================== MOVEMENT PAGE ====================
-MovePage:AddSliderRow("WalkSpeed", 16, 150, 16, "%.0f", function(v)
-	NormalSpeed = v
-end)
-MovePage:AddSliderRow("JumpPower", 50, 220, 50, "%.0f", function(v)
-	NormalJump = v
-end)
-MovePage:AddSwitchRow("Noclip", false, function(v)
-	NoclipEnabled = v
-end)
-MovePage:AddSwitchRow("Fullbright", false, function(v)
-	FullbrightEnabled = v
-end)
-MovePage:AddSwitchRow("Anti-AFK", false, function(v)
-	AntiAfkEnabled = v
 end)
 
 -- ==================== SETTINGS PAGE ====================
@@ -903,13 +745,18 @@ SettingsPage:AddBigButton("Hide GUI (Key: Z)", "Hide GUI (Key: Z)", false, funct
 	SetGuiOpen(false)
 end)
 
--- ==================== LOOPS ====================
+-- ==================== AIMBOT & RENDER LOOP ====================
 local lastFpsTick = 0
-RunService.RenderStepped:Connect(function(dt)
+RunService:BindToRenderStep("TanjiroSlowHeadAimbot", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local now = os.clock()
 	if dt > 0 and (now - lastFpsTick) >= 0.2 then
 		lastFpsTick = now
 		LiveFpsLbl.Text = "FPS: " .. tostring(math.floor(1 / dt))
+	end
+
+	local scopingNow = IsScopingOrAiming()
+	if AimStatusBadge and AimStatusBadge.Parent then
+		AimStatusBadge.Text = scopingNow and "Scoping" or "Idle"
 	end
 
 	if FovCircle then
@@ -919,21 +766,7 @@ RunService.RenderStepped:Connect(function(dt)
 		FovCircle.Radius = FovRadius
 	end
 
-	if KnifeDashEnabled and DashCooldownRemaining > 0 then
-		DashCooldownRemaining = math.max(0, KNIFE_DASH_COOLDOWN - (now - LastDashTick))
-	end
-
-	if SelectedPvpTargetUserId then
-		local tPlr = GetTargetPlayerById(SelectedPvpTargetUserId)
-		if not tPlr or not IsPlayerAlive(tPlr) or not IsPlayerAlive(LocalPlayer) then
-			CancelRedTarget()
-		elseif AutoStayBehindRedTarget then
-			TeleportBehindRedTarget()
-		end
-	end
-
-	-- Auto-target ONLY while scoping/aiming, strictly on Head, with slow smooth glide
-	if AimbotEnabled and IsScopingOrAiming() and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+	if AimbotEnabled and scopingNow and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
 		local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
 		local bestHead = nil
 		local bestDist = ShowFovCircle and FovRadius or math.huge
@@ -955,10 +788,11 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 
 		if bestHead then
-			local desired = CFrame.lookAt(Camera.CFrame.Position, bestHead.Position)
+			local camPos = Camera.CFrame.Position
+			local desired = CFrame.lookAt(camPos, bestHead.Position)
 			local safeDt = math.clamp(dt, 0.001, 0.05)
-			local slowAlpha = 1 - math.exp(-AimbotGlideSpeed * safeDt)
-			Camera.CFrame = Camera.CFrame:Lerp(desired, math.clamp(slowAlpha, 0.01, 0.25))
+			local slowFactor = 1 - math.exp(-AimbotGlideSpeed * safeDt)
+			Camera.CFrame = CFrame.new(camPos, camPos:Lerp(bestHead.Position, math.clamp(slowFactor, 0.015, 0.22)))
 		end
 	end
 end)
@@ -986,37 +820,6 @@ task.spawn(function()
 					end
 				end
 			end
-
-			local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-			if hum then
-				hum.WalkSpeed = NormalSpeed
-				hum.UseJumpPower = true
-				hum.JumpPower = NormalJump
-			end
-
-			if FullbrightEnabled then
-				Lighting.Ambient = Color3.fromRGB(255, 255, 255)
-				Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
-				Lighting.Brightness = 2
-				Lighting.ClockTime = 14
-			end
-		end)
-	end
-end)
-
-RunService.Stepped:Connect(function()
-	if NoclipEnabled and LocalPlayer.Character then
-		for _, v in ipairs(LocalPlayer.Character:GetDescendants()) do
-			if v:IsA("BasePart") then v.CanCollide = false end
-		end
-	end
-end)
-
-LocalPlayer.Idled:Connect(function()
-	if AntiAfkEnabled and VirtualUser then
-		pcall(function()
-			VirtualUser:CaptureController()
-			VirtualUser:ClickButton2(Vector2.new())
 		end)
 	end
 end)
