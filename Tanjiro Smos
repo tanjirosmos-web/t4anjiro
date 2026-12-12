@@ -4,39 +4,540 @@ local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
-local TOGGLE_KEY = Enum.KeyCode.Z
-local espEnabled = true
-
 local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local espFolder = Instance.new("Folder")
-espFolder.Name = "ESP_Container"
-espFolder.Parent = playerGui
+local GUI_TOGGLE_KEY = Enum.KeyCode.Z
+local TELEPORT_KEY = Enum.KeyCode.R
 
-local lineGui = Instance.new("ScreenGui")
-lineGui.Name = "ESP_TracerGui"
-lineGui.ResetOnSpawn = false
-lineGui.IgnoreGuiInset = true
-lineGui.Parent = playerGui
+-- State
+local guiVisible = true
+local teleportEnabled = true
+local behindDistance = 4.0
+local lineEspEnabled = true
+local nameEspEnabled = true
 
+local selectedTargetPlayer = nil
+local targetHighlight = nil
+local lastClickTime = 0
+local lastClickedPlayer = nil
+local DOUBLE_CLICK_WINDOW = 0.35
+
+-- Containers
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TanjiroSmosTeleport"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = playerGui
+
+local tracerLayer = Instance.new("Folder")
+tracerLayer.Name = "TracerLayer"
+tracerLayer.Parent = screenGui
+
+local billboardFolder = Instance.new("Folder")
+billboardFolder.Name = "NameESPLayer"
+billboardFolder.Parent = playerGui
+
+-- Main Card (No Tabs, TANJIRO SMOS Style)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 310, 0, 340)
+mainFrame.Position = UDim2.new(0.5, -155, 0.5, -170)
+mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 26)
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(75, 65, 115)
+mainStroke.Thickness = 1.2
+mainStroke.Parent = mainFrame
+
+-- Header
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 52)
+header.BackgroundColor3 = Color3.fromRGB(14, 15, 22)
+header.BorderSizePixel = 0
+header.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 26)
+titleLabel.Position = UDim2.new(0, 0, 0, 6)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "TANJIRO SMOS"
+titleLabel.TextColor3 = Color3.fromRGB(146, 102, 255)
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextSize = 18
+titleLabel.Parent = header
+
+local subTitle = Instance.new("TextLabel")
+subTitle.Size = UDim2.new(1, 0, 0, 16)
+subTitle.Position = UDim2.new(0, 0, 0, 30)
+subTitle.BackgroundTransparency = 1
+subTitle.Text = "Z to Toggle | Double-Click Target | R to TP"
+subTitle.TextColor3 = Color3.fromRGB(165, 170, 185)
+subTitle.Font = Enum.Font.Gotham
+subTitle.TextSize = 10
+subTitle.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0, 12)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.fromRGB(185, 190, 205)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 15
+closeBtn.Parent = header
+
+-- Body with Background Asset
+local body = Instance.new("Frame")
+body.Size = UDim2.new(1, 0, 1, -76)
+body.Position = UDim2.new(0, 0, 0, 52)
+body.BackgroundColor3 = Color3.fromRGB(18, 22, 36)
+body.BorderSizePixel = 0
+body.Parent = mainFrame
+
+local bgImage = Instance.new("ImageLabel")
+bgImage.Size = UDim2.fromScale(1, 1)
+bgImage.BackgroundTransparency = 1
+bgImage.Image = "rbxassetid://86797070316777"
+bgImage.ImageTransparency = 0.25
+bgImage.ScaleType = Enum.ScaleType.Crop
+bgImage.Parent = body
+
+local bodyOverlay = Instance.new("Frame")
+bodyOverlay.Size = UDim2.fromScale(1, 1)
+bodyOverlay.BackgroundColor3 = Color3.fromRGB(10, 12, 22)
+bodyOverlay.BackgroundTransparency = 0.35
+bodyOverlay.BorderSizePixel = 0
+bodyOverlay.Parent = body
+
+-- Primary Button: Teleport Behind Player (Key R)
+local tpToggleBtn = Instance.new("TextButton")
+tpToggleBtn.Size = UDim2.new(1, -24, 0, 38)
+tpToggleBtn.Position = UDim2.new(0, 12, 0, 14)
+tpToggleBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
+tpToggleBtn.Text = "Teleport Behind [R]: ON"
+tpToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+tpToggleBtn.Font = Enum.Font.GothamBold
+tpToggleBtn.TextSize = 13
+tpToggleBtn.AutoButtonColor = false
+tpToggleBtn.Parent = body
+
+local tpBtnCorner = Instance.new("UICorner")
+tpBtnCorner.CornerRadius = UDim.new(0, 8)
+tpBtnCorner.Parent = tpToggleBtn
+
+-- Target Status Pill
+local statusPill = Instance.new("Frame")
+statusPill.Size = UDim2.new(0, 220, 0, 24)
+statusPill.Position = UDim2.new(0.5, -110, 0, 60)
+statusPill.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+statusPill.BackgroundTransparency = 0.25
+statusPill.Parent = body
+
+local pillCorner = Instance.new("UICorner")
+pillCorner.CornerRadius = UDim.new(1, 0)
+pillCorner.Parent = statusPill
+
+local pillStroke = Instance.new("UIStroke")
+pillStroke.Color = Color3.fromRGB(85, 80, 125)
+pillStroke.Thickness = 1
+pillStroke.Parent = statusPill
+
+local statusText = Instance.new("TextLabel")
+statusText.Size = UDim2.fromScale(1, 1)
+statusText.BackgroundTransparency = 1
+statusText.Text = "Target: None (Double-Click)"
+statusText.TextColor3 = Color3.fromRGB(220, 224, 240)
+statusText.Font = Enum.Font.GothamSemibold
+statusText.TextSize = 11
+statusText.Parent = statusPill
+
+-- Helper for Slider Card
+local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onChanged)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -24, 0, 52)
+	card.Position = UDim2.new(0, 12, 0, yPos)
+	card.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+	card.BackgroundTransparency = 0.25
+	card.Parent = body
+
+	local cardCorner = Instance.new("UICorner")
+	cardCorner.CornerRadius = UDim.new(0, 8)
+	cardCorner.Parent = card
+
+	local cardStroke = Instance.new("UIStroke")
+	cardStroke.Color = Color3.fromRGB(75, 72, 115)
+	cardStroke.Thickness = 1
+	cardStroke.Parent = card
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(0.65, 0, 0, 20)
+	title.Position = UDim2.new(0, 12, 0, 6)
+	title.BackgroundTransparency = 1
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Text = labelText
+	title.TextColor3 = Color3.fromRGB(235, 238, 248)
+	title.Font = Enum.Font.GothamSemibold
+	title.TextSize = 12
+	title.Parent = card
+
+	local valueLabel = Instance.new("TextLabel")
+	valueLabel.Size = UDim2.new(0.3, -12, 0, 20)
+	valueLabel.Position = UDim2.new(0.7, 0, 0, 6)
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+	valueLabel.Text = string.format("%.1f", defaultVal)
+	valueLabel.TextColor3 = Color3.fromRGB(235, 238, 248)
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 12
+	valueLabel.Parent = card
+
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, -24, 0, 4)
+	track.Position = UDim2.new(0, 12, 0, 35)
+	track.BackgroundColor3 = Color3.fromRGB(55, 58, 78)
+	track.BorderSizePixel = 0
+	track.Parent = card
+
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(1, 0)
+	trackCorner.Parent = track
+
+	local initAlpha = math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(initAlpha, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = fill
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.new(0, 14, 0, 14)
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	knob.Position = UDim2.new(initAlpha, 0, 0.5, 0)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	knob.Parent = track
+
+	local knobCorner = Instance.new("UICorner")
+	knobCorner.CornerRadius = UDim.new(1, 0)
+	knobCorner.Parent = knob
+
+	local dragging = false
+
+	local function updateFromInput(inputX)
+		local rel = math.clamp((inputX - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+		fill.Size = UDim2.new(rel, 0, 1, 0)
+		knob.Position = UDim2.new(rel, 0, 0.5, 0)
+		local raw = minVal + (maxVal - minVal) * rel
+		local val = math.floor(raw * 10 + 0.5) / 10
+		valueLabel.Text = string.format("%.1f", val)
+		onChanged(val)
+	end
+
+	card.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			updateFromInput(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			updateFromInput(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- Slider: Studs Behind Player
+createSliderCard(92, "Behind Offset (Studs)", 1.5, 12.0, behindDistance, function(val)
+	behindDistance = val
+end)
+
+-- ESP Toggle Row (Line ESP + Name ESP)
+local espCard = Instance.new("Frame")
+espCard.Size = UDim2.new(1, -24, 0, 44)
+espCard.Position = UDim2.new(0, 12, 0, 152)
+espCard.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+espCard.BackgroundTransparency = 0.25
+espCard.Parent = body
+
+local espCardCorner = Instance.new("UICorner")
+espCardCorner.CornerRadius = UDim.new(0, 8)
+espCardCorner.Parent = espCard
+
+local espCardStroke = Instance.new("UIStroke")
+espCardStroke.Color = Color3.fromRGB(75, 72, 115)
+espCardStroke.Thickness = 1
+espCardStroke.Parent = espCard
+
+local lineEspBtn = Instance.new("TextButton")
+lineEspBtn.Size = UDim2.new(0.5, -6, 1, -8)
+lineEspBtn.Position = UDim2.new(0, 4, 0, 4)
+lineEspBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
+lineEspBtn.Text = "Line ESP: ON"
+lineEspBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+lineEspBtn.Font = Enum.Font.GothamBold
+lineEspBtn.TextSize = 11
+lineEspBtn.AutoButtonColor = false
+lineEspBtn.Parent = espCard
+
+local lineCorner = Instance.new("UICorner")
+lineCorner.CornerRadius = UDim.new(0, 6)
+lineCorner.Parent = lineEspBtn
+
+local nameEspBtn = Instance.new("TextButton")
+nameEspBtn.Size = UDim2.new(0.5, -6, 1, -8)
+nameEspBtn.Position = UDim2.new(0.5, 2, 0, 4)
+nameEspBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
+nameEspBtn.Text = "Name ESP: ON"
+nameEspBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+nameEspBtn.Font = Enum.Font.GothamBold
+nameEspBtn.TextSize = 11
+nameEspBtn.AutoButtonColor = false
+nameEspBtn.Parent = espCard
+
+local nameCorner = Instance.new("UICorner")
+nameCorner.CornerRadius = UDim.new(0, 6)
+nameCorner.Parent = nameEspBtn
+
+-- Clear Red Target Button
+local clearTargetBtn = Instance.new("TextButton")
+clearTargetBtn.Size = UDim2.new(1, -24, 0, 38)
+clearTargetBtn.Position = UDim2.new(0, 12, 0, 206)
+clearTargetBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+clearTargetBtn.BackgroundTransparency = 0.2
+clearTargetBtn.Text = "Clear Red Target"
+clearTargetBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
+clearTargetBtn.Font = Enum.Font.GothamBold
+clearTargetBtn.TextSize = 13
+clearTargetBtn.AutoButtonColor = false
+clearTargetBtn.Parent = body
+
+local clearCorner = Instance.new("UICorner")
+clearCorner.CornerRadius = UDim.new(0, 8)
+clearCorner.Parent = clearTargetBtn
+
+local clearStroke = Instance.new("UIStroke")
+clearStroke.Color = Color3.fromRGB(75, 72, 115)
+clearStroke.Thickness = 1
+clearStroke.Parent = clearTargetBtn
+
+-- Footer
+local footer = Instance.new("Frame")
+footer.Size = UDim2.new(1, 0, 0, 24)
+footer.Position = UDim2.new(0, 0, 1, -24)
+footer.BackgroundColor3 = Color3.fromRGB(14, 15, 22)
+footer.BorderSizePixel = 0
+footer.Parent = mainFrame
+
+local footerLabel = Instance.new("TextLabel")
+footerLabel.Size = UDim2.fromScale(1, 1)
+footerLabel.BackgroundTransparency = 1
+footerLabel.Text = "Asset ID: 86797070316777 • Made by Tanjiro"
+footerLabel.TextColor3 = Color3.fromRGB(130, 135, 150)
+footerLabel.Font = Enum.Font.Gotham
+footerLabel.TextSize = 10
+footerLabel.Parent = footer
+
+-- Draggable Window via Header
+local dragActive, dragStart, startPos
+header.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragActive = true
+		dragStart = input.Position
+		startPos = mainFrame.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragActive and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragActive = false
+	end
+end)
+
+-- Red Target Highlight Management
+local function clearRedTarget()
+	selectedTargetPlayer = nil
+	if targetHighlight then
+		targetHighlight:Destroy()
+		targetHighlight = nil
+	end
+	statusText.Text = "Target: None (Double-Click)"
+	statusText.TextColor3 = Color3.fromRGB(220, 224, 240)
+	pillStroke.Color = Color3.fromRGB(85, 80, 125)
+end
+
+local function applyRedHighlightToCharacter(character)
+	if targetHighlight then
+		targetHighlight:Destroy()
+		targetHighlight = nil
+	end
+	if not character then return end
+
+	local hl = Instance.new("Highlight")
+	hl.Name = "RedTeleportTarget"
+	hl.Adornee = character
+	hl.FillColor = Color3.fromRGB(255, 35, 35)
+	hl.OutlineColor = Color3.fromRGB(255, 90, 90)
+	hl.FillTransparency = 0.45
+	hl.OutlineTransparency = 0
+	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	hl.Parent = character
+	targetHighlight = hl
+end
+
+local function setRedTarget(player)
+	if not player or player == LocalPlayer then
+		clearRedTarget()
+		return
+	end
+
+	selectedTargetPlayer = player
+	if player.Character then
+		applyRedHighlightToCharacter(player.Character)
+	end
+
+	statusText.Text = "Target [RED]: " .. player.DisplayName
+	statusText.TextColor3 = Color3.fromRGB(255, 95, 95)
+	pillStroke.Color = Color3.fromRGB(255, 55, 55)
+end
+
+-- Raycast helper to detect clicked player character
+local function getPlayerFromScreenPos(screenPos)
+	Camera = workspace.CurrentCamera
+	if not Camera then return nil end
+
+	local ray = Camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	if LocalPlayer.Character then
+		params.FilterDescendantsInstances = { LocalPlayer.Character }
+	end
+
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+	if not result or not result.Instance then return nil end
+
+	local model = result.Instance:FindFirstAncestorOfClass("Model")
+	while model do
+		local plr = Players:GetPlayerFromCharacter(model)
+		if plr and plr ~= LocalPlayer then
+			return plr
+		end
+		model = model.Parent and model.Parent:FindFirstAncestorOfClass("Model")
+	end
+
+	return nil
+end
+
+-- Instant One-Time Teleport Behind Red Target (No Freeze/Loop)
+local function teleportBehindRedTarget()
+	if not teleportEnabled then return end
+	if not selectedTargetPlayer or not selectedTargetPlayer.Parent then return end
+
+	local targetChar = selectedTargetPlayer.Character
+	local myChar = LocalPlayer.Character
+	if not targetChar or not myChar then return end
+
+	local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+	local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+	if not targetRoot or not myRoot then return end
+
+	-- Single CFrame move behind target's look direction; does NOT anchor or loop
+	local destinationCFrame = targetRoot.CFrame * CFrame.new(0, 0, behindDistance)
+	myRoot.CFrame = CFrame.lookAt(destinationCFrame.Position, targetRoot.Position)
+end
+
+-- Button Actions
+tpToggleBtn.MouseButton1Click:Connect(function()
+	teleportEnabled = not teleportEnabled
+	tpToggleBtn.Text = teleportEnabled and "Teleport Behind [R]: ON" or "Teleport Behind [R]: OFF"
+	tpToggleBtn.BackgroundColor3 = teleportEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
+end)
+
+lineEspBtn.MouseButton1Click:Connect(function()
+	lineEspEnabled = not lineEspEnabled
+	lineEspBtn.Text = lineEspEnabled and "Line ESP: ON" or "Line ESP: OFF"
+	lineEspBtn.BackgroundColor3 = lineEspEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
+end)
+
+nameEspBtn.MouseButton1Click:Connect(function()
+	nameEspEnabled = not nameEspEnabled
+	nameEspBtn.Text = nameEspEnabled and "Name ESP: ON" or "Name ESP: OFF"
+	nameEspBtn.BackgroundColor3 = nameEspEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
+end)
+
+clearTargetBtn.MouseButton1Click:Connect(clearRedTarget)
+
+-- Open / Close GUI with Z (and X button)
+local function setGuiVisible(visible)
+	guiVisible = visible
+	mainFrame.Visible = guiVisible
+end
+
+closeBtn.MouseButton1Click:Connect(function()
+	setGuiVisible(false)
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+
+	-- Z toggles GUI open/close
+	if input.KeyCode == GUI_TOGGLE_KEY then
+		setGuiVisible(not guiVisible)
+		return
+	end
+
+	-- R teleports behind the red-highlighted player
+	if input.KeyCode == TELEPORT_KEY then
+		teleportBehindRedTarget()
+		return
+	end
+
+	-- Double-click on a player character to apply Red target highlight
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		local clickedPlayer = getPlayerFromScreenPos(input.Position)
+		local now = tick()
+		if clickedPlayer and clickedPlayer == lastClickedPlayer and (now - lastClickTime) <= DOUBLE_CLICK_WINDOW then
+			if selectedTargetPlayer == clickedPlayer then
+				clearRedTarget()
+			else
+				setRedTarget(clickedPlayer)
+			end
+			lastClickedPlayer = nil
+			lastClickTime = 0
+		else
+			lastClickedPlayer = clickedPlayer
+			lastClickTime = now
+		end
+	end
+end)
+
+-- Line ESP + Name ESP
 local espObjects = {}
-
-local function applyVisibilityToData(data, visible)
-	if not data then return end
-	if data.line then
-		data.line.Visible = visible
-	end
-	if data.billboard then
-		data.billboard.Enabled = visible
-	end
-end
-
-local function setEspEnabled(state)
-	espEnabled = state
-	for _, data in pairs(espObjects) do
-		applyVisibilityToData(data, espEnabled)
-	end
-end
 
 local function clearESP(player)
 	local data = espObjects[player]
@@ -54,23 +555,21 @@ local function createESP(player, character)
 	local head = character:WaitForChild("Head", 5)
 	if not rootPart or not head then return end
 
-	-- Line ESP (tracer from bottom-center of screen to character root)
 	local line = Instance.new("Frame")
 	line.Name = player.Name .. "_ESPLine"
 	line.AnchorPoint = Vector2.new(0.5, 0.5)
-	line.BackgroundColor3 = Color3.fromRGB(255, 70, 70)
+	line.BackgroundColor3 = Color3.fromRGB(146, 102, 255)
 	line.BorderSizePixel = 0
 	line.Visible = false
-	line.Parent = lineGui
+	line.Parent = tracerLayer
 
-	-- Name ESP above head
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = player.Name .. "_ESPName"
 	billboard.Adornee = head
-	billboard.Size = UDim2.new(0, 140, 0, 24)
+	billboard.Size = UDim2.new(0, 140, 0, 22)
 	billboard.StudsOffset = Vector3.new(0, 2.2, 0)
 	billboard.AlwaysOnTop = true
-	billboard.Parent = espFolder
+	billboard.Parent = billboardFolder
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Size = UDim2.fromScale(1, 1)
@@ -82,39 +581,16 @@ local function createESP(player, character)
 	nameLabel.Font = Enum.Font.GothamBold
 	nameLabel.Parent = billboard
 
-	local data = {
+	espObjects[player] = {
 		line = line,
 		billboard = billboard,
+		nameLabel = nameLabel,
 		rootPart = rootPart,
 	}
-	espObjects[player] = data
-	applyVisibilityToData(data, espEnabled)
-end
 
-local function updateLine(lineFrame, targetPos)
-	if not Camera then
-		Camera = workspace.CurrentCamera
-		if not Camera then return end
+	if player == selectedTargetPlayer then
+		applyRedHighlightToCharacter(character)
 	end
-
-	local screenPos, onScreen = Camera:WorldToViewportPoint(targetPos)
-	if not onScreen then
-		lineFrame.Visible = false
-		return
-	end
-
-	local viewportSize = Camera.ViewportSize
-	local startPos = Vector2.new(viewportSize.X * 0.5, viewportSize.Y)
-	local endPos = Vector2.new(screenPos.X, screenPos.Y)
-	local delta = endPos - startPos
-	local length = delta.Magnitude
-	local midPoint = (startPos + endPos) * 0.5
-	local angleDeg = math.deg(math.atan2(delta.Y, delta.X))
-
-	lineFrame.Size = UDim2.new(0, length, 0, 2)
-	lineFrame.Position = UDim2.new(0, midPoint.X, 0, midPoint.Y)
-	lineFrame.Rotation = angleDeg
-	lineFrame.Visible = espEnabled
 end
 
 local function hookPlayer(player)
@@ -129,13 +605,6 @@ local function hookPlayer(player)
 	end)
 end
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then return end
-	if input.KeyCode == TOGGLE_KEY then
-		setEspEnabled(not espEnabled)
-	end
-end)
-
 for _, player in ipairs(Players:GetPlayers()) do
 	if player ~= LocalPlayer then
 		hookPlayer(player)
@@ -143,19 +612,26 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerAdded:Connect(hookPlayer)
-Players.PlayerRemoving:Connect(clearESP)
+Players.PlayerRemoving:Connect(function(player)
+	clearESP(player)
+	if player == selectedTargetPlayer then
+		clearRedTarget()
+	end
+end)
 
 RunService.RenderStepped:Connect(function()
+	Camera = workspace.CurrentCamera
+	if not Camera then return end
+
+	local viewportSize = Camera.ViewportSize
+	local startPos = Vector2.new(viewportSize.X * 0.5, viewportSize.Y)
+
 	for player, data in pairs(espObjects) do
 		if not player.Parent or not player.Character or not player.Character.Parent then
 			clearESP(player)
 		else
-			if data.billboard and not data.billboard.Adornee then
-				local head = player.Character:FindFirstChild("Head")
-				if head then
-					data.billboard.Adornee = head
-				end
-			end
+			local isRedTarget = (player == selectedTargetPlayer)
+			local activeColor = isRedTarget and Color3.fromRGB(255, 45, 45) or Color3.fromRGB(146, 102, 255)
 
 			local root = data.rootPart
 			if not root or not root.Parent then
@@ -163,9 +639,32 @@ RunService.RenderStepped:Connect(function()
 				data.rootPart = root
 			end
 
+			if data.billboard then
+				if not data.billboard.Adornee then
+					local head = player.Character:FindFirstChild("Head")
+					if head then data.billboard.Adornee = head end
+				end
+				data.billboard.Enabled = nameEspEnabled
+				if data.nameLabel then
+					data.nameLabel.TextColor3 = isRedTarget and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(255, 255, 255)
+				end
+			end
+
 			if data.line and root then
-				if espEnabled then
-					updateLine(data.line, root.Position)
+				if lineEspEnabled then
+					local screenPos, onScreen = Camera:WorldToViewportPoint(root.Position)
+					if onScreen then
+						local endPos = Vector2.new(screenPos.X, screenPos.Y)
+						local delta = endPos - startPos
+						local midPoint = (startPos + endPos) * 0.5
+						data.line.BackgroundColor3 = activeColor
+						data.line.Size = UDim2.new(0, delta.Magnitude, 0, 2)
+						data.line.Position = UDim2.new(0, midPoint.X, 0, midPoint.Y)
+						data.line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+						data.line.Visible = true
+					else
+						data.line.Visible = false
+					end
 				else
 					data.line.Visible = false
 				end
