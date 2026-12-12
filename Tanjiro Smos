@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
@@ -14,7 +15,9 @@ local TELEPORT_KEY = Enum.KeyCode.R
 local guiVisible = true
 local teleportEnabled = true
 local autoLeftClickEnabled = true
+local boostFpsEnabled = false
 local behindDistance = 4.0
+local leftClickDelay = 0.05 -- Delay in seconds between teleport and single left click
 local lineEspEnabled = true
 local nameEspEnabled = true
 
@@ -23,7 +26,10 @@ local targetHighlight = nil
 local lastClickTime = 0
 local lastClickedPlayer = nil
 local DOUBLE_CLICK_WINDOW = 0.35
-local isActionRunning = false -- Prevents spamming on rapid R presses
+local isActionRunning = false
+local savedLightingProps = nil
+local savedTerrainProps = nil
+local modifiedParts = {}
 
 -- Containers
 local screenGui = Instance.new("ScreenGui")
@@ -43,8 +49,8 @@ billboardFolder.Parent = playerGui
 -- Main Card (No Tabs, TANJIRO SMOS Style)
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 310, 0, 340)
-mainFrame.Position = UDim2.new(0.5, -155, 0.5, -170)
+mainFrame.Size = UDim2.new(0, 310, 0, 415)
+mainFrame.Position = UDim2.new(0.5, -155, 0.5, -207)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 26)
 mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = true
@@ -122,7 +128,7 @@ bodyOverlay.Parent = body
 -- Primary Button: Teleport Behind + Single Left Click [R]
 local tpToggleBtn = Instance.new("TextButton")
 tpToggleBtn.Size = UDim2.new(1, -24, 0, 38)
-tpToggleBtn.Position = UDim2.new(0, 12, 0, 14)
+tpToggleBtn.Position = UDim2.new(0, 12, 0, 12)
 tpToggleBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
 tpToggleBtn.Text = "TP + 1x Left Click [R]: ON"
 tpToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -137,8 +143,8 @@ tpBtnCorner.Parent = tpToggleBtn
 
 -- Target Status Pill
 local statusPill = Instance.new("Frame")
-statusPill.Size = UDim2.new(0, 220, 0, 24)
-statusPill.Position = UDim2.new(0.5, -110, 0, 60)
+statusPill.Size = UDim2.new(0, 220, 0, 22)
+statusPill.Position = UDim2.new(0.5, -110, 0, 56)
 statusPill.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 statusPill.BackgroundTransparency = 0.25
 statusPill.Parent = body
@@ -162,9 +168,9 @@ statusText.TextSize = 11
 statusText.Parent = statusPill
 
 -- Helper for Slider Card
-local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onChanged)
+local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, decimals, suffix, onChanged)
 	local card = Instance.new("Frame")
-	card.Size = UDim2.new(1, -24, 0, 52)
+	card.Size = UDim2.new(1, -24, 0, 50)
 	card.Position = UDim2.new(0, 12, 0, yPos)
 	card.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 	card.BackgroundTransparency = 0.25
@@ -181,7 +187,7 @@ local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onC
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(0.65, 0, 0, 20)
-	title.Position = UDim2.new(0, 12, 0, 6)
+	title.Position = UDim2.new(0, 12, 0, 5)
 	title.BackgroundTransparency = 1
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Text = labelText
@@ -192,10 +198,10 @@ local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onC
 
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.Size = UDim2.new(0.3, -12, 0, 20)
-	valueLabel.Position = UDim2.new(0.7, 0, 0, 6)
+	valueLabel.Position = UDim2.new(0.7, 0, 0, 5)
 	valueLabel.BackgroundTransparency = 1
 	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
-	valueLabel.Text = string.format("%.1f", defaultVal)
+	valueLabel.Text = string.format("%." .. decimals .. "f", defaultVal) .. (suffix or "")
 	valueLabel.TextColor3 = Color3.fromRGB(235, 238, 248)
 	valueLabel.Font = Enum.Font.GothamBold
 	valueLabel.TextSize = 12
@@ -203,7 +209,7 @@ local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onC
 
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(1, -24, 0, 4)
-	track.Position = UDim2.new(0, 12, 0, 35)
+	track.Position = UDim2.new(0, 12, 0, 34)
 	track.BackgroundColor3 = Color3.fromRGB(55, 58, 78)
 	track.BorderSizePixel = 0
 	track.Parent = card
@@ -237,14 +243,15 @@ local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onC
 	knobCorner.Parent = knob
 
 	local dragging = false
+	local scale = 10 ^ decimals
 
 	local function updateFromInput(inputX)
 		local rel = math.clamp((inputX - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
 		fill.Size = UDim2.new(rel, 0, 1, 0)
 		knob.Position = UDim2.new(rel, 0, 0.5, 0)
 		local raw = minVal + (maxVal - minVal) * rel
-		local val = math.floor(raw * 10 + 0.5) / 10
-		valueLabel.Text = string.format("%.1f", val)
+		local val = math.floor(raw * scale + 0.5) / scale
+		valueLabel.Text = string.format("%." .. decimals .. "f", val) .. (suffix or "")
 		onChanged(val)
 	end
 
@@ -268,15 +275,20 @@ local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onC
 	end)
 end
 
--- Slider: Studs Behind Player
-createSliderCard(92, "Behind Offset (Studs)", 1.5, 12.0, behindDistance, function(val)
+-- Slider 1: Studs Behind Player
+createSliderCard(85, "Behind Offset (Studs)", 1.5, 12.0, behindDistance, 1, "", function(val)
 	behindDistance = val
+end)
+
+-- Slider 2: Left Click Delay After Teleport
+createSliderCard(141, "Left Click Delay", 0.00, 1.00, leftClickDelay, 2, "s", function(val)
+	leftClickDelay = val
 end)
 
 -- ESP Toggle Row (Line ESP + Name ESP)
 local espCard = Instance.new("Frame")
-espCard.Size = UDim2.new(1, -24, 0, 44)
-espCard.Position = UDim2.new(0, 12, 0, 152)
+espCard.Size = UDim2.new(1, -24, 0, 42)
+espCard.Position = UDim2.new(0, 12, 0, 197)
 espCard.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 espCard.BackgroundTransparency = 0.25
 espCard.Parent = body
@@ -320,16 +332,38 @@ local nameCorner = Instance.new("UICorner")
 nameCorner.CornerRadius = UDim.new(0, 6)
 nameCorner.Parent = nameEspBtn
 
+-- Boost FPS Toggle Button
+local boostFpsBtn = Instance.new("TextButton")
+boostFpsBtn.Size = UDim2.new(1, -24, 0, 36)
+boostFpsBtn.Position = UDim2.new(0, 12, 0, 245)
+boostFpsBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+boostFpsBtn.BackgroundTransparency = 0.2
+boostFpsBtn.Text = "Boost FPS: OFF"
+boostFpsBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
+boostFpsBtn.Font = Enum.Font.GothamBold
+boostFpsBtn.TextSize = 12
+boostFpsBtn.AutoButtonColor = false
+boostFpsBtn.Parent = body
+
+local fpsCorner = Instance.new("UICorner")
+fpsCorner.CornerRadius = UDim.new(0, 8)
+fpsCorner.Parent = boostFpsBtn
+
+local fpsStroke = Instance.new("UIStroke")
+fpsStroke.Color = Color3.fromRGB(75, 72, 115)
+fpsStroke.Thickness = 1
+fpsStroke.Parent = boostFpsBtn
+
 -- Clear Red Target Button
 local clearTargetBtn = Instance.new("TextButton")
-clearTargetBtn.Size = UDim2.new(1, -24, 0, 38)
-clearTargetBtn.Position = UDim2.new(0, 12, 0, 206)
+clearTargetBtn.Size = UDim2.new(1, -24, 0, 34)
+clearTargetBtn.Position = UDim2.new(0, 12, 0, 287)
 clearTargetBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 clearTargetBtn.BackgroundTransparency = 0.2
 clearTargetBtn.Text = "Clear Red Target"
 clearTargetBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
 clearTargetBtn.Font = Enum.Font.GothamBold
-clearTargetBtn.TextSize = 13
+clearTargetBtn.TextSize = 12
 clearTargetBtn.AutoButtonColor = false
 clearTargetBtn.Parent = body
 
@@ -381,6 +415,94 @@ UserInputService.InputEnded:Connect(function(input)
 		dragActive = false
 	end
 end)
+
+-- Boost FPS Logic (Reversible)
+local function setBoostFps(enabled)
+	boostFpsEnabled = enabled
+	boostFpsBtn.Text = boostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
+	boostFpsBtn.BackgroundColor3 = boostFpsEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(18, 20, 32)
+	boostFpsBtn.BackgroundTransparency = boostFpsEnabled and 0 or 0.2
+
+	if boostFpsEnabled then
+		if not savedLightingProps then
+			savedLightingProps = {
+				GlobalShadows = Lighting.GlobalShadows,
+				EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+				EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+			}
+		end
+		pcall(function()
+			Lighting.GlobalShadows = false
+			Lighting.EnvironmentDiffuseScale = 0
+			Lighting.EnvironmentSpecularScale = 0
+		end)
+
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if terrain and not savedTerrainProps then
+			savedTerrainProps = {
+				WaterWaveSize = terrain.WaterWaveSize,
+				WaterWaveSpeed = terrain.WaterWaveSpeed,
+				WaterReflectance = terrain.WaterReflectance,
+				WaterTransparency = terrain.WaterTransparency,
+			}
+			pcall(function()
+				terrain.WaterWaveSize = 0
+				terrain.WaterWaveSpeed = 0
+				terrain.WaterReflectance = 0
+				terrain.WaterTransparency = 1
+			end)
+		end
+
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and not Players:GetPlayerFromCharacter(obj.Parent) and not Players:GetPlayerFromCharacter(obj.Parent and obj.Parent.Parent) then
+				if not modifiedParts[obj] then
+					modifiedParts[obj] = {
+						Material = obj.Material,
+						CastShadow = obj.CastShadow,
+					}
+				end
+				pcall(function()
+					obj.Material = Enum.Material.SmoothPlastic
+					obj.CastShadow = false
+				end)
+			elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+				if modifiedParts[obj] == nil then
+					modifiedParts[obj] = { Enabled = obj.Enabled }
+				end
+				pcall(function()
+					obj.Enabled = false
+				end)
+			end
+		end
+	else
+		if savedLightingProps then
+			pcall(function()
+				Lighting.GlobalShadows = savedLightingProps.GlobalShadows
+				Lighting.EnvironmentDiffuseScale = savedLightingProps.EnvironmentDiffuseScale
+				Lighting.EnvironmentSpecularScale = savedLightingProps.EnvironmentSpecularScale
+			end)
+		end
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if terrain and savedTerrainProps then
+			pcall(function()
+				terrain.WaterWaveSize = savedTerrainProps.WaterWaveSize
+				terrain.WaterWaveSpeed = savedTerrainProps.WaterWaveSpeed
+				terrain.WaterReflectance = savedTerrainProps.WaterReflectance
+				terrain.WaterTransparency = savedTerrainProps.WaterTransparency
+			end)
+		end
+		for obj, props in pairs(modifiedParts) do
+			if obj and obj.Parent then
+				pcall(function()
+					if props.Material then obj.Material = props.Material end
+					if props.CastShadow ~= nil then obj.CastShadow = props.CastShadow end
+					if props.Enabled ~= nil then obj.Enabled = props.Enabled end
+				end)
+			end
+		end
+		modifiedParts = {}
+	end
+end
 
 -- Red Target Highlight Management
 local function clearRedTarget()
@@ -456,11 +578,10 @@ local function getPlayerFromScreenPos(screenPos)
 	return nil
 end
 
--- Single Fast Left Click Helper (No Spam)
+-- Single Left Click Helper (No Spam)
 local function performSingleLeftClick()
 	if not autoLeftClickEnabled then return end
 
-	-- 1. Activate equipped Tool (e.g., Knife) directly if held
 	local myChar = LocalPlayer.Character
 	if myChar then
 		local equippedTool = myChar:FindFirstChildOfClass("Tool")
@@ -471,7 +592,6 @@ local function performSingleLeftClick()
 		end
 	end
 
-	-- 2. Send a single mouse left-button down + up at current cursor position
 	local mousePos = UserInputService:GetMouseLocation()
 	if typeof(mouse1click) == "function" then
 		pcall(mouse1click)
@@ -484,7 +604,7 @@ local function performSingleLeftClick()
 	end
 end
 
--- Step 1: Teleport Behind Red Target -> Step 2: Single Fast Left Click
+-- Step 1: Teleport Behind Red Target -> Wait Left Click Delay -> Step 2: Single Left Click
 local function teleportAndSingleClick()
 	if not teleportEnabled or isActionRunning then return end
 	if not selectedTargetPlayer or not selectedTargetPlayer.Parent then return end
@@ -503,11 +623,14 @@ local function teleportAndSingleClick()
 	local destinationCFrame = targetRoot.CFrame * CFrame.new(0, 0, behindDistance)
 	myRoot.CFrame = CFrame.lookAt(destinationCFrame.Position, targetRoot.Position)
 
-	-- SECOND: Fast single left click right after CFrame updates
-	RunService.Heartbeat:Wait()
+	-- SECOND: Wait configured delay, then fire one single left click
+	if leftClickDelay > 0 then
+		task.wait(leftClickDelay)
+	else
+		RunService.Heartbeat:Wait()
+	end
 	performSingleLeftClick()
 
-	-- Short cooldown so holding/tapping R doesn't spam left clicks
 	task.delay(0.18, function()
 		isActionRunning = false
 	end)
@@ -533,6 +656,10 @@ nameEspBtn.MouseButton1Click:Connect(function()
 	nameEspBtn.BackgroundColor3 = nameEspEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
 end)
 
+boostFpsBtn.MouseButton1Click:Connect(function()
+	setBoostFps(not boostFpsEnabled)
+end)
+
 clearTargetBtn.MouseButton1Click:Connect(clearRedTarget)
 
 -- Open / Close GUI with Z (and X button)
@@ -548,19 +675,16 @@ end)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then return end
 
-	-- Z toggles GUI open/close
 	if input.KeyCode == GUI_TOGGLE_KEY then
 		setGuiVisible(not guiVisible)
 		return
 	end
 
-	-- R: Teleport behind red target first, then 1 fast left click
 	if input.KeyCode == TELEPORT_KEY then
 		teleportAndSingleClick()
 		return
 	end
 
-	-- Double-click on a player character to apply Red target highlight
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		local clickedPlayer = getPlayerFromScreenPos(input.Position)
 		local now = tick()
