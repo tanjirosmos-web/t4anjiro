@@ -1,4 +1,4 @@
--- [[ TANJIRO SMOS — KEY R TELEPORT + FAST LEFT CLICK | LOADSTRING + BOOST FPS | BG 86797070316777 | KEY Z ]]
+-- [[ TANJIRO SMOS — KEY R TELEPORT + SINGLE LEFT CLICK | LOADSTRING + BOOST FPS | BG 86797070316777 | KEY Z ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -160,7 +160,7 @@ local function ToggleBoostFps(state)
 	end)
 end
 
--- ==================== KEY R TELEPORT + FAST LEFT CLICK ====================
+-- ==================== KEY R TELEPORT + SINGLE FAST LEFT CLICK ====================
 local function GetNearestTargetRoot()
 	local myChar = LocalPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
@@ -186,35 +186,32 @@ local function GetNearestTargetRoot()
 	return bestHrp
 end
 
-local function FireFastLeftClick()
+local function FireSingleLeftClick()
 	local char = LocalPlayer.Character
 	local tool = char and char:FindFirstChildOfClass("Tool")
 
-	-- Fast repeated left-click bursts (knife/weapon swing)
-	for _ = 1, 5 do
-		pcall(function()
-			if tool then
-				tool:Activate()
-			end
-		end)
-		pcall(function()
-			if mouse1press and mouse1release then
-				mouse1press()
-				task.wait(0.015)
-				mouse1release()
-			elseif VirtualInputManager then
-				local cam = workspace.CurrentCamera
-				local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-				VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, true, game, 1)
-				task.wait(0.015)
-				VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 1)
-			end
-		end)
-		task.wait(0.025)
-	end
+	pcall(function()
+		if tool then
+			tool:Activate()
+		end
+	end)
+
+	pcall(function()
+		if mouse1press and mouse1release then
+			mouse1press()
+			task.wait(0.015)
+			mouse1release()
+		elseif VirtualInputManager then
+			local cam = workspace.CurrentCamera
+			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+			VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, true, game, 1)
+			task.wait(0.015)
+			VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 1)
+		end
+	end)
 end
 
-local function TriggerTeleportAndFastClick()
+local function TriggerTeleportAndSingleClick()
 	if not RComboEnabled or isRComboRunning then return end
 	isRComboRunning = true
 
@@ -241,8 +238,8 @@ local function TriggerTeleportAndFastClick()
 				end
 			end
 
-			-- 2. Immediately follow with fast left click (knife/tool attack)
-			FireFastLeftClick()
+			-- 2. Immediately follow with ONE single left click
+			FireSingleLeftClick()
 		end)
 		isRComboRunning = false
 	end)
@@ -338,7 +335,7 @@ local SubTitle = Instance.new("TextLabel")
 SubTitle.Size = UDim2.new(1, -50, 0, 14)
 SubTitle.Position = UDim2.new(0, 12, 0, 22)
 SubTitle.BackgroundTransparency = 1
-SubTitle.Text = "Z: GUI  |  R: TP + Fast Click"
+SubTitle.Text = "Z: GUI  |  R: TP + 1 Click"
 SubTitle.TextColor3 = C_DIM
 SubTitle.Font = Enum.Font.GothamMedium
 SubTitle.TextSize = 10
@@ -365,7 +362,7 @@ RComboBtn.Size = UDim2.new(1, -24, 0, 36)
 RComboBtn.Position = UDim2.new(0, 12, 0, 52)
 RComboBtn.BackgroundColor3 = RComboEnabled and C_ON or C_ROW
 RComboBtn.BackgroundTransparency = 0.15
-RComboBtn.Text = RComboEnabled and "R Teleport + Click: ON" or "R Teleport + Click: OFF"
+RComboBtn.Text = RComboEnabled and "R Teleport + 1 Click: ON" or "R Teleport + 1 Click: OFF"
 RComboBtn.TextColor3 = C_TXT
 RComboBtn.Font = Enum.Font.GothamBold
 RComboBtn.TextSize = 12
@@ -377,7 +374,7 @@ Instance.new("UICorner", RComboBtn).CornerRadius = UDim.new(0, 7)
 RComboBtn.MouseButton1Click:Connect(function()
 	RComboEnabled = not RComboEnabled
 	RComboBtn.BackgroundColor3 = RComboEnabled and C_ON or C_ROW
-	RComboBtn.Text = RComboEnabled and "R Teleport + Click: ON" or "R Teleport + Click: OFF"
+	RComboBtn.Text = RComboEnabled and "R Teleport + 1 Click: ON" or "R Teleport + 1 Click: OFF"
 end)
 
 local FpsBtn = Instance.new("TextButton")
@@ -438,7 +435,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	if input.KeyCode == TOGGLE_KEY then
 		Frame.Visible = not Frame.Visible
 	elseif input.KeyCode == TELEPORT_CLICK_KEY then
-		TriggerTeleportAndFastClick()
+		TriggerTeleportAndSingleClick()
 	end
 end)
 
