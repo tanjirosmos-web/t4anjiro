@@ -3,19 +3,28 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
 local TOGGLE_KEY = Enum.KeyCode.Z
 local espEnabled = true
 
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+
 local espFolder = Instance.new("Folder")
 espFolder.Name = "ESP_Container"
-espFolder.Parent = LocalPlayer:WaitForChild("PlayerGui")
+espFolder.Parent = playerGui
+
+local lineGui = Instance.new("ScreenGui")
+lineGui.Name = "ESP_TracerGui"
+lineGui.ResetOnSpawn = false
+lineGui.IgnoreGuiInset = true
+lineGui.Parent = playerGui
 
 local espObjects = {}
 
 local function applyVisibilityToData(data, visible)
 	if not data then return end
-	if data.box then
-		data.box.Visible = visible
+	if data.line then
+		data.line.Visible = visible
 	end
 	if data.billboard then
 		data.billboard.Enabled = visible
@@ -32,7 +41,7 @@ end
 local function clearESP(player)
 	local data = espObjects[player]
 	if not data then return end
-	if data.box then data.box:Destroy() end
+	if data.line then data.line:Destroy() end
 	if data.billboard then data.billboard:Destroy() end
 	espObjects[player] = nil
 end
@@ -45,15 +54,14 @@ local function createESP(player, character)
 	local head = character:WaitForChild("Head", 5)
 	if not rootPart or not head then return end
 
-	-- Box ESP around character bounds
-	local box = Instance.new("SelectionBox")
-	box.Name = player.Name .. "_ESPBox"
-	box.Adornee = character
-	box.Color3 = Color3.fromRGB(255, 70, 70)
-	box.LineThickness = 0.04
-	box.SurfaceTransparency = 0.85
-	box.SurfaceColor3 = Color3.fromRGB(255, 70, 70)
-	box.Parent = espFolder
+	-- Line ESP (tracer from bottom-center of screen to character root)
+	local line = Instance.new("Frame")
+	line.Name = player.Name .. "_ESPLine"
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.BackgroundColor3 = Color3.fromRGB(255, 70, 70)
+	line.BorderSizePixel = 0
+	line.Visible = false
+	line.Parent = lineGui
 
 	-- Name ESP above head
 	local billboard = Instance.new("BillboardGui")
@@ -75,11 +83,38 @@ local function createESP(player, character)
 	nameLabel.Parent = billboard
 
 	local data = {
-		box = box,
+		line = line,
 		billboard = billboard,
+		rootPart = rootPart,
 	}
 	espObjects[player] = data
 	applyVisibilityToData(data, espEnabled)
+end
+
+local function updateLine(lineFrame, targetPos)
+	if not Camera then
+		Camera = workspace.CurrentCamera
+		if not Camera then return end
+	end
+
+	local screenPos, onScreen = Camera:WorldToViewportPoint(targetPos)
+	if not onScreen then
+		lineFrame.Visible = false
+		return
+	end
+
+	local viewportSize = Camera.ViewportSize
+	local startPos = Vector2.new(viewportSize.X * 0.5, viewportSize.Y)
+	local endPos = Vector2.new(screenPos.X, screenPos.Y)
+	local delta = endPos - startPos
+	local length = delta.Magnitude
+	local midPoint = (startPos + endPos) * 0.5
+	local angleDeg = math.deg(math.atan2(delta.Y, delta.X))
+
+	lineFrame.Size = UDim2.new(0, length, 0, 2)
+	lineFrame.Position = UDim2.new(0, midPoint.X, 0, midPoint.Y)
+	lineFrame.Rotation = angleDeg
+	lineFrame.Visible = espEnabled
 end
 
 local function hookPlayer(player)
@@ -110,14 +145,30 @@ end
 Players.PlayerAdded:Connect(hookPlayer)
 Players.PlayerRemoving:Connect(clearESP)
 
-RunService.Heartbeat:Connect(function()
+RunService.RenderStepped:Connect(function()
 	for player, data in pairs(espObjects) do
 		if not player.Parent or not player.Character or not player.Character.Parent then
 			clearESP(player)
-		elseif data.billboard and not data.billboard.Adornee then
-			local head = player.Character:FindFirstChild("Head")
-			if head then
-				data.billboard.Adornee = head
+		else
+			if data.billboard and not data.billboard.Adornee then
+				local head = player.Character:FindFirstChild("Head")
+				if head then
+					data.billboard.Adornee = head
+				end
+			end
+
+			local root = data.rootPart
+			if not root or not root.Parent then
+				root = player.Character:FindFirstChild("HumanoidRootPart")
+				data.rootPart = root
+			end
+
+			if data.line and root then
+				if espEnabled then
+					updateLine(data.line, root.Position)
+				else
+					data.line.Visible = false
+				end
 			end
 		end
 	end
