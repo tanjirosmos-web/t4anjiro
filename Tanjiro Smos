@@ -10,14 +10,16 @@ local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local GUI_TOGGLE_KEY = Enum.KeyCode.Z
 local TELEPORT_KEY = Enum.KeyCode.R
+local SHIFTLOCK_KEY = Enum.KeyCode.V
 
 -- State
 local guiVisible = true
 local teleportEnabled = true
 local autoLeftClickEnabled = true
 local boostFpsEnabled = false
+local shiftLockEnabled = false
 local behindDistance = 4.0
-local leftClickDelay = 0.05 -- Delay in seconds between teleport and single left click
+local leftClickDelay = 0.05
 local lineEspEnabled = true
 local nameEspEnabled = true
 
@@ -30,6 +32,27 @@ local isActionRunning = false
 local savedLightingProps = nil
 local savedTerrainProps = nil
 local modifiedParts = {}
+
+-- Shift Lock Visual & Camera State
+local shiftLockGui = Instance.new("ScreenGui")
+shiftLockGui.Name = "TanjiroShiftLockGui"
+shiftLockGui.ResetOnSpawn = false
+shiftLockGui.IgnoreGuiInset = true
+shiftLockGui.Parent = playerGui
+
+local lockIcon = Instance.new("ImageLabel")
+lockIcon.Name = "ShiftLockIcon"
+lockIcon.Size = UDim2.new(0, 24, 0, 24)
+lockIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+lockIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+lockIcon.BackgroundTransparency = 1
+lockIcon.Image = "rbxasset://textures/ui/mouseLock_on.png"
+lockIcon.Visible = false
+lockIcon.Parent = shiftLockGui
+
+local shiftLockOffset = Vector3.new(1.75, 0, 0)
+local savedMouseBehavior = nil
+local savedCameraType = nil
 
 -- Containers
 local screenGui = Instance.new("ScreenGui")
@@ -49,8 +72,8 @@ billboardFolder.Parent = playerGui
 -- Main Card (No Tabs, TANJIRO SMOS Style)
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 310, 0, 415)
-mainFrame.Position = UDim2.new(0.5, -155, 0.5, -207)
+mainFrame.Size = UDim2.new(0, 310, 0, 455)
+mainFrame.Position = UDim2.new(0.5, -155, 0.5, -227)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 26)
 mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = true
@@ -86,7 +109,7 @@ local subTitle = Instance.new("TextLabel")
 subTitle.Size = UDim2.new(1, 0, 0, 16)
 subTitle.Position = UDim2.new(0, 0, 0, 30)
 subTitle.BackgroundTransparency = 1
-subTitle.Text = "Z to Toggle | Double-Click Target | R: TP + Click"
+subTitle.Text = "Z: GUI | V: ShiftLock | R: TP + Click"
 subTitle.TextColor3 = Color3.fromRGB(165, 170, 185)
 subTitle.Font = Enum.Font.Gotham
 subTitle.TextSize = 10
@@ -332,10 +355,32 @@ local nameCorner = Instance.new("UICorner")
 nameCorner.CornerRadius = UDim.new(0, 6)
 nameCorner.Parent = nameEspBtn
 
+-- Shift Lock Toggle Button [V]
+local shiftLockBtn = Instance.new("TextButton")
+shiftLockBtn.Size = UDim2.new(1, -24, 0, 34)
+shiftLockBtn.Position = UDim2.new(0, 12, 0, 245)
+shiftLockBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+shiftLockBtn.BackgroundTransparency = 0.2
+shiftLockBtn.Text = "Shift Lock [V]: OFF"
+shiftLockBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
+shiftLockBtn.Font = Enum.Font.GothamBold
+shiftLockBtn.TextSize = 12
+shiftLockBtn.AutoButtonColor = false
+shiftLockBtn.Parent = body
+
+local shiftCorner = Instance.new("UICorner")
+shiftCorner.CornerRadius = UDim.new(0, 8)
+shiftCorner.Parent = shiftLockBtn
+
+local shiftStroke = Instance.new("UIStroke")
+shiftStroke.Color = Color3.fromRGB(75, 72, 115)
+shiftStroke.Thickness = 1
+shiftStroke.Parent = shiftLockBtn
+
 -- Boost FPS Toggle Button
 local boostFpsBtn = Instance.new("TextButton")
-boostFpsBtn.Size = UDim2.new(1, -24, 0, 36)
-boostFpsBtn.Position = UDim2.new(0, 12, 0, 245)
+boostFpsBtn.Size = UDim2.new(1, -24, 0, 34)
+boostFpsBtn.Position = UDim2.new(0, 12, 0, 284)
 boostFpsBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 boostFpsBtn.BackgroundTransparency = 0.2
 boostFpsBtn.Text = "Boost FPS: OFF"
@@ -356,8 +401,8 @@ fpsStroke.Parent = boostFpsBtn
 
 -- Clear Red Target Button
 local clearTargetBtn = Instance.new("TextButton")
-clearTargetBtn.Size = UDim2.new(1, -24, 0, 34)
-clearTargetBtn.Position = UDim2.new(0, 12, 0, 287)
+clearTargetBtn.Size = UDim2.new(1, -24, 0, 32)
+clearTargetBtn.Position = UDim2.new(0, 12, 0, 323)
 clearTargetBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 clearTargetBtn.BackgroundTransparency = 0.2
 clearTargetBtn.Text = "Clear Red Target"
@@ -413,6 +458,48 @@ end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragActive = false
+	end
+end)
+
+-- Shift Lock Logic (Key V On / Same Key V Off)
+local function setShiftLock(enabled)
+	shiftLockEnabled = enabled
+	shiftLockBtn.Text = shiftLockEnabled and "Shift Lock [V]: ON" or "Shift Lock [V]: OFF"
+	shiftLockBtn.BackgroundColor3 = shiftLockEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(18, 20, 32)
+	shiftLockBtn.BackgroundTransparency = shiftLockEnabled and 0 or 0.2
+	lockIcon.Visible = shiftLockEnabled
+
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+	if shiftLockEnabled then
+		savedMouseBehavior = UserInputService.MouseBehavior
+		if hum then
+			hum.AutoRotate = false
+		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	else
+		if hum then
+			hum.AutoRotate = true
+		end
+		if savedMouseBehavior then
+			UserInputService.MouseBehavior = savedMouseBehavior
+		else
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end
+		if Camera then
+			Camera.CameraOffset = Vector3.zero
+		end
+	end
+end
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+	if shiftLockEnabled then
+		local hum = char:WaitForChild("Humanoid", 5)
+		if hum then
+			hum.AutoRotate = false
+		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	end
 end)
 
@@ -656,6 +743,10 @@ nameEspBtn.MouseButton1Click:Connect(function()
 	nameEspBtn.BackgroundColor3 = nameEspEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
 end)
 
+shiftLockBtn.MouseButton1Click:Connect(function()
+	setShiftLock(not shiftLockEnabled)
+end)
+
 boostFpsBtn.MouseButton1Click:Connect(function()
 	setBoostFps(not boostFpsEnabled)
 end)
@@ -677,6 +768,11 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 
 	if input.KeyCode == GUI_TOGGLE_KEY then
 		setGuiVisible(not guiVisible)
+		return
+	end
+
+	if input.KeyCode == SHIFTLOCK_KEY then
+		setShiftLock(not shiftLockEnabled)
 		return
 	end
 
@@ -789,6 +885,20 @@ end)
 RunService.RenderStepped:Connect(function()
 	Camera = workspace.CurrentCamera
 	if not Camera then return end
+
+	-- Maintain Shift Lock character alignment & camera offset while active
+	if shiftLockEnabled then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		Camera.CameraOffset = shiftLockOffset
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root and hum and hum.Health > 0 then
+			hum.AutoRotate = false
+			local _, camYaw, _ = Camera.CFrame:ToOrientation()
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, camYaw, 0)
+		end
+	end
 
 	local viewportSize = Camera.ViewportSize
 	local startPos = Vector2.new(viewportSize.X * 0.5, viewportSize.Y)
