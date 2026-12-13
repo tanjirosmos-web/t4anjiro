@@ -33,7 +33,7 @@ local savedLightingProps = nil
 local savedTerrainProps = nil
 local modifiedParts = {}
 
--- Shift Lock Visual & Camera State
+-- Shift Lock State
 local shiftLockGui = Instance.new("ScreenGui")
 shiftLockGui.Name = "TanjiroShiftLockGui"
 shiftLockGui.ResetOnSpawn = false
@@ -50,9 +50,11 @@ lockIcon.Image = "rbxasset://textures/ui/mouseLock_on.png"
 lockIcon.Visible = false
 lockIcon.Parent = shiftLockGui
 
-local shiftLockOffset = Vector3.new(1.75, 0, 0)
-local savedMouseBehavior = nil
-local savedCameraType = nil
+local shiftLockOffset = Vector3.new(1.75, 0.25, 0)
+local yaw = 0
+local pitch = -0.15
+local sensitivityX = 0.004
+local sensitivityY = 0.0035
 
 -- Containers
 local screenGui = Instance.new("ScreenGui")
@@ -453,6 +455,12 @@ UserInputService.InputChanged:Connect(function(input)
 		local delta = input.Position - dragStart
 		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 	end
+
+	-- Rotate Shift Lock camera yaw & pitch with mouse movement
+	if shiftLockEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
+		yaw = yaw - input.Delta.X * sensitivityX
+		pitch = math.clamp(pitch - input.Delta.Y * sensitivityY, -1.25, 1.15)
+	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
@@ -462,6 +470,46 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- Shift Lock Logic (Key V On / Same Key V Off)
+local SHIFT_LOCK_BIND_NAME = "TanjiroShiftLockStep"
+
+local function syncYawPitchFromCamera()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local look = cam.CFrame.LookVector
+	yaw = math.atan2(-look.X, -look.Z)
+	pitch = math.clamp(math.asin(math.clamp(look.Y, -1, 1)), -1.25, 1.15)
+end
+
+local function updateShiftLockFrame()
+	if not shiftLockEnabled then return end
+
+	local cam = workspace.CurrentCamera
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+
+	if hum and hum.Health > 0 then
+		hum.AutoRotate = false
+	end
+
+	if cam and root then
+		local rotCFrame = CFrame.fromOrientation(pitch, yaw, 0)
+		local focusPos = root.Position + Vector3.new(0, 1.5, 0)
+		local rightOffset = rotCFrame.RightVector * shiftLockOffset.X + Vector3.new(0, shiftLockOffset.Y, 0)
+		local camDist = math.clamp((cam.CFrame.Position - focusPos).Magnitude, 4, 16)
+		local camPos = focusPos + rightOffset - rotCFrame.LookVector * camDist
+
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame = CFrame.lookAt(camPos, focusPos + rightOffset)
+
+		if hum and hum.Health > 0 then
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+		end
+	end
+end
+
 local function setShiftLock(enabled)
 	shiftLockEnabled = enabled
 	shiftLockBtn.Text = shiftLockEnabled and "Shift Lock [V]: ON" or "Shift Lock [V]: OFF"
@@ -471,35 +519,33 @@ local function setShiftLock(enabled)
 
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local cam = workspace.CurrentCamera
+
+	RunService:UnbindFromRenderStep(SHIFT_LOCK_BIND_NAME)
 
 	if shiftLockEnabled then
-		savedMouseBehavior = UserInputService.MouseBehavior
+		syncYawPitchFromCamera()
 		if hum then
 			hum.AutoRotate = false
 		end
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		RunService:BindToRenderStep(SHIFT_LOCK_BIND_NAME, Enum.RenderPriority.Camera.Value + 1, updateShiftLockFrame)
 	else
 		if hum then
 			hum.AutoRotate = true
 		end
-		if savedMouseBehavior then
-			UserInputService.MouseBehavior = savedMouseBehavior
-		else
-			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		if cam then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.CameraOffset = Vector3.zero
 		end
-		if Camera then
-			Camera.CameraOffset = Vector3.zero
-		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	end
 end
 
-LocalPlayer.CharacterAdded:Connect(function(char)
+LocalPlayer.CharacterAdded:Connect(function()
 	if shiftLockEnabled then
-		local hum = char:WaitForChild("Humanoid", 5)
-		if hum then
-			hum.AutoRotate = false
-		end
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		task.wait(0.1)
+		setShiftLock(true)
 	end
 end)
 
@@ -710,6 +756,10 @@ local function teleportAndSingleClick()
 	local destinationCFrame = targetRoot.CFrame * CFrame.new(0, 0, behindDistance)
 	myRoot.CFrame = CFrame.lookAt(destinationCFrame.Position, targetRoot.Position)
 
+	-- Sync yaw when teleporting so Shift Lock faces the target direction immediately
+	local look = (targetRoot.Position - myRoot.Position).Unit
+	yaw = math.atan2(-look.X, -look.Z)
+
 	-- SECOND: Wait configured delay, then fire one single left click
 	if leftClickDelay > 0 then
 		task.wait(leftClickDelay)
@@ -885,20 +935,6 @@ end)
 RunService.RenderStepped:Connect(function()
 	Camera = workspace.CurrentCamera
 	if not Camera then return end
-
-	-- Maintain Shift Lock character alignment & camera offset while active
-	if shiftLockEnabled then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-		Camera.CameraOffset = shiftLockOffset
-		local char = LocalPlayer.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if root and hum and hum.Health > 0 then
-			hum.AutoRotate = false
-			local _, camYaw, _ = Camera.CFrame:ToOrientation()
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, camYaw, 0)
-		end
-	end
 
 	local viewportSize = Camera.ViewportSize
 	local startPos = Vector2.new(viewportSize.X * 0.5, viewportSize.Y)
