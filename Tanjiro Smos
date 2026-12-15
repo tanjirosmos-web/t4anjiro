@@ -20,8 +20,6 @@ local boostFpsEnabled = false
 local shiftLockEnabled = false
 local behindDistance = 4.0
 local leftClickDelay = 0.05
-local lineEspEnabled = true
-local nameEspEnabled = true
 
 local selectedTargetPlayer = nil
 local targetHighlight = nil
@@ -56,26 +54,18 @@ local pitch = -0.15
 local sensitivityX = 0.004
 local sensitivityY = 0.0035
 
--- Containers
+-- Main GUI Container
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "TanjiroSmosTeleport"
 screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.Parent = playerGui
 
-local tracerLayer = Instance.new("Folder")
-tracerLayer.Name = "TracerLayer"
-tracerLayer.Parent = screenGui
-
-local billboardFolder = Instance.new("Folder")
-billboardFolder.Name = "NameESPLayer"
-billboardFolder.Parent = playerGui
-
 -- Main Card (No Tabs, TANJIRO SMOS Style)
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 310, 0, 455)
-mainFrame.Position = UDim2.new(0.5, -155, 0.5, -227)
+mainFrame.Size = UDim2.new(0, 310, 0, 405)
+mainFrame.Position = UDim2.new(0.5, -155, 0.5, -202)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 26)
 mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = true
@@ -310,57 +300,10 @@ createSliderCard(141, "Left Click Delay", 0.00, 1.00, leftClickDelay, 2, "s", fu
 	leftClickDelay = val
 end)
 
--- ESP Toggle Row (Line ESP + Name ESP)
-local espCard = Instance.new("Frame")
-espCard.Size = UDim2.new(1, -24, 0, 42)
-espCard.Position = UDim2.new(0, 12, 0, 197)
-espCard.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
-espCard.BackgroundTransparency = 0.25
-espCard.Parent = body
-
-local espCardCorner = Instance.new("UICorner")
-espCardCorner.CornerRadius = UDim.new(0, 8)
-espCardCorner.Parent = espCard
-
-local espCardStroke = Instance.new("UIStroke")
-espCardStroke.Color = Color3.fromRGB(75, 72, 115)
-espCardStroke.Thickness = 1
-espCardStroke.Parent = espCard
-
-local lineEspBtn = Instance.new("TextButton")
-lineEspBtn.Size = UDim2.new(0.5, -6, 1, -8)
-lineEspBtn.Position = UDim2.new(0, 4, 0, 4)
-lineEspBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
-lineEspBtn.Text = "Line ESP: ON"
-lineEspBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-lineEspBtn.Font = Enum.Font.GothamBold
-lineEspBtn.TextSize = 11
-lineEspBtn.AutoButtonColor = false
-lineEspBtn.Parent = espCard
-
-local lineCorner = Instance.new("UICorner")
-lineCorner.CornerRadius = UDim.new(0, 6)
-lineCorner.Parent = lineEspBtn
-
-local nameEspBtn = Instance.new("TextButton")
-nameEspBtn.Size = UDim2.new(0.5, -6, 1, -8)
-nameEspBtn.Position = UDim2.new(0.5, 2, 0, 4)
-nameEspBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
-nameEspBtn.Text = "Name ESP: ON"
-nameEspBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-nameEspBtn.Font = Enum.Font.GothamBold
-nameEspBtn.TextSize = 11
-nameEspBtn.AutoButtonColor = false
-nameEspBtn.Parent = espCard
-
-local nameCorner = Instance.new("UICorner")
-nameCorner.CornerRadius = UDim.new(0, 6)
-nameCorner.Parent = nameEspBtn
-
 -- Shift Lock Toggle Button [V]
 local shiftLockBtn = Instance.new("TextButton")
 shiftLockBtn.Size = UDim2.new(1, -24, 0, 34)
-shiftLockBtn.Position = UDim2.new(0, 12, 0, 245)
+shiftLockBtn.Position = UDim2.new(0, 12, 0, 198)
 shiftLockBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 shiftLockBtn.BackgroundTransparency = 0.2
 shiftLockBtn.Text = "Shift Lock [V]: OFF"
@@ -382,7 +325,7 @@ shiftStroke.Parent = shiftLockBtn
 -- Boost FPS Toggle Button
 local boostFpsBtn = Instance.new("TextButton")
 boostFpsBtn.Size = UDim2.new(1, -24, 0, 34)
-boostFpsBtn.Position = UDim2.new(0, 12, 0, 284)
+boostFpsBtn.Position = UDim2.new(0, 12, 0, 238)
 boostFpsBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 boostFpsBtn.BackgroundTransparency = 0.2
 boostFpsBtn.Text = "Boost FPS: OFF"
@@ -404,7 +347,7 @@ fpsStroke.Parent = boostFpsBtn
 -- Clear Red Target Button
 local clearTargetBtn = Instance.new("TextButton")
 clearTargetBtn.Size = UDim2.new(1, -24, 0, 32)
-clearTargetBtn.Position = UDim2.new(0, 12, 0, 323)
+clearTargetBtn.Position = UDim2.new(0, 12, 0, 278)
 clearTargetBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
 clearTargetBtn.BackgroundTransparency = 0.2
 clearTargetBtn.Text = "Clear Red Target"
@@ -684,6 +627,28 @@ local function setRedTarget(player)
 	pillStroke.Color = Color3.fromRGB(255, 55, 55)
 end
 
+-- Re-apply red highlight if targeted player respawns
+local function hookPlayer(player)
+	player.CharacterAdded:Connect(function(char)
+		if player == selectedTargetPlayer then
+			applyRedHighlightToCharacter(char)
+		end
+	end)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if player ~= LocalPlayer then
+		hookPlayer(player)
+	end
+end
+
+Players.PlayerAdded:Connect(hookPlayer)
+Players.PlayerRemoving:Connect(function(player)
+	if player == selectedTargetPlayer then
+		clearRedTarget()
+	end
+end)
+
 -- Raycast helper to detect clicked player character
 local function getPlayerFromScreenPos(screenPos)
 	Camera = workspace.CurrentCamera
@@ -781,18 +746,6 @@ tpToggleBtn.MouseButton1Click:Connect(function()
 	tpToggleBtn.BackgroundColor3 = teleportEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
 end)
 
-lineEspBtn.MouseButton1Click:Connect(function()
-	lineEspEnabled = not lineEspEnabled
-	lineEspBtn.Text = lineEspEnabled and "Line ESP: ON" or "Line ESP: OFF"
-	lineEspBtn.BackgroundColor3 = lineEspEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
-end)
-
-nameEspBtn.MouseButton1Click:Connect(function()
-	nameEspEnabled = not nameEspEnabled
-	nameEspBtn.Text = nameEspEnabled and "Name ESP: ON" or "Name ESP: OFF"
-	nameEspBtn.BackgroundColor3 = nameEspEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
-end)
-
 shiftLockBtn.MouseButton1Click:Connect(function()
 	setShiftLock(not shiftLockEnabled)
 end)
@@ -845,143 +798,6 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		else
 			lastClickedPlayer = clickedPlayer
 			lastClickTime = now
-		end
-	end
-end)
-
--- Line ESP + Name ESP
-local espObjects = {}
-
-local function clearESP(player)
-	local data = espObjects[player]
-	if not data then return end
-	if data.line then data.line:Destroy() end
-	if data.billboard then data.billboard:Destroy() end
-	espObjects[player] = nil
-end
-
-local function createESP(player, character)
-	if player == LocalPlayer then return end
-	clearESP(player)
-
-	local rootPart = character:WaitForChild("HumanoidRootPart", 5)
-	local head = character:WaitForChild("Head", 5)
-	if not rootPart or not head then return end
-
-	local line = Instance.new("Frame")
-	line.Name = player.Name .. "_ESPLine"
-	line.AnchorPoint = Vector2.new(0.5, 0.5)
-	line.BackgroundColor3 = Color3.fromRGB(146, 102, 255)
-	line.BorderSizePixel = 0
-	line.Visible = false
-	line.Parent = tracerLayer
-
-	local billboard = Instance.new("BillboardGui")
-	billboard.Name = player.Name .. "_ESPName"
-	billboard.Adornee = head
-	billboard.Size = UDim2.new(0, 140, 0, 22)
-	billboard.StudsOffset = Vector3.new(0, 2.2, 0)
-	billboard.AlwaysOnTop = true
-	billboard.Parent = billboardFolder
-
-	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Size = UDim2.fromScale(1, 1)
-	nameLabel.BackgroundTransparency = 1
-	nameLabel.Text = player.DisplayName .. " (" .. player.Name .. ")"
-	nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	nameLabel.TextStrokeTransparency = 0.25
-	nameLabel.TextScaled = true
-	nameLabel.Font = Enum.Font.GothamBold
-	nameLabel.Parent = billboard
-
-	espObjects[player] = {
-		line = line,
-		billboard = billboard,
-		nameLabel = nameLabel,
-		rootPart = rootPart,
-	}
-
-	if player == selectedTargetPlayer then
-		applyRedHighlightToCharacter(character)
-	end
-end
-
-local function hookPlayer(player)
-	if player.Character then
-		createESP(player, player.Character)
-	end
-	player.CharacterAdded:Connect(function(char)
-		createESP(player, char)
-	end)
-	player.CharacterRemoving:Connect(function()
-		clearESP(player)
-	end)
-end
-
-for _, player in ipairs(Players:GetPlayers()) do
-	if player ~= LocalPlayer then
-		hookPlayer(player)
-	end
-end
-
-Players.PlayerAdded:Connect(hookPlayer)
-Players.PlayerRemoving:Connect(function(player)
-	clearESP(player)
-	if player == selectedTargetPlayer then
-		clearRedTarget()
-	end
-end)
-
-RunService.RenderStepped:Connect(function()
-	Camera = workspace.CurrentCamera
-	if not Camera then return end
-
-	local viewportSize = Camera.ViewportSize
-	local startPos = Vector2.new(viewportSize.X * 0.5, viewportSize.Y)
-
-	for player, data in pairs(espObjects) do
-		if not player.Parent or not player.Character or not player.Character.Parent then
-			clearESP(player)
-		else
-			local isRedTarget = (player == selectedTargetPlayer)
-			local activeColor = isRedTarget and Color3.fromRGB(255, 45, 45) or Color3.fromRGB(146, 102, 255)
-
-			local root = data.rootPart
-			if not root or not root.Parent then
-				root = player.Character:FindFirstChild("HumanoidRootPart")
-				data.rootPart = root
-			end
-
-			if data.billboard then
-				if not data.billboard.Adornee then
-					local head = player.Character:FindFirstChild("Head")
-					if head then data.billboard.Adornee = head end
-				end
-				data.billboard.Enabled = nameEspEnabled
-				if data.nameLabel then
-					data.nameLabel.TextColor3 = isRedTarget and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(255, 255, 255)
-				end
-			end
-
-			if data.line and root then
-				if lineEspEnabled then
-					local screenPos, onScreen = Camera:WorldToViewportPoint(root.Position)
-					if onScreen then
-						local endPos = Vector2.new(screenPos.X, screenPos.Y)
-						local delta = endPos - startPos
-						local midPoint = (startPos + endPos) * 0.5
-						data.line.BackgroundColor3 = activeColor
-						data.line.Size = UDim2.new(0, delta.Magnitude, 0, 2)
-						data.line.Position = UDim2.new(0, midPoint.X, 0, midPoint.Y)
-						data.line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
-						data.line.Visible = true
-					else
-						data.line.Visible = false
-					end
-				else
-					data.line.Visible = false
-				end
-			end
 		end
 	end
 end)
