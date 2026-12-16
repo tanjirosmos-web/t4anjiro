@@ -1,53 +1,38 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
 local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local GUI_TOGGLE_KEY = Enum.KeyCode.Z
-local SHIFTLOCK_KEY = Enum.KeyCode.V
 
 -- State
 local guiVisible = true
-local shiftLockEnabled = false
+local oneTapHeadEnabled = true
+local headEffectEnabled = true
+local searchRadius = 220
+local effectDuration = 0.45
 
--- Shift Lock Visual & Camera State
-local shiftLockGui = Instance.new("ScreenGui")
-shiftLockGui.Name = "TanjiroShiftLockGui"
-shiftLockGui.ResetOnSpawn = false
-shiftLockGui.IgnoreGuiInset = true
-shiftLockGui.Parent = playerGui
-
-local lockIcon = Instance.new("ImageLabel")
-lockIcon.Name = "ShiftLockIcon"
-lockIcon.Size = UDim2.new(0, 24, 0, 24)
-lockIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-lockIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
-lockIcon.BackgroundTransparency = 1
-lockIcon.Image = "rbxasset://textures/ui/mouseLock_on.png"
-lockIcon.Visible = false
-lockIcon.Parent = shiftLockGui
-
-local shiftLockOffset = Vector3.new(1.75, 0.25, 0)
-local yaw = 0
-local pitch = -0.15
-local sensitivityX = 0.004
-local sensitivityY = 0.0035
-local SHIFT_LOCK_BIND_NAME = "TanjiroShiftLockStep"
-
--- Main GUI Container
+-- Containers
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "TanjiroSmosGui"
+screenGui.Name = "TanjiroOneTapGui"
 screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.Parent = playerGui
 
--- Main Card (No Tabs)
+local effectFolder = Instance.new("Folder")
+effectFolder.Name = "HeadHitEffects"
+effectFolder.Parent = playerGui
+
+-- Main Window (No Tabs, Shift Lock Removed)
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.new(0, 310, 0, 230)
-mainFrame.Position = UDim2.new(0.5, -155, 0.5, -115)
+mainFrame.Size = UDim2.new(0, 310, 0, 325)
+mainFrame.Position = UDim2.new(0.5, -155, 0.5, -162)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 26)
 mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = true
@@ -83,7 +68,8 @@ local subTitle = Instance.new("TextLabel")
 subTitle.Size = UDim2.new(1, 0, 0, 16)
 subTitle.Position = UDim2.new(0, 0, 0, 30)
 subTitle.BackgroundTransparency = 1
-subTitle.Text = "Z: GUI | V: ShiftLock"
+subTitle.Text = "Z to Toggle | Tap/Click: Head Snap + Effect"
+titleLabel.TextColor3 = Color3.fromRGB(146, 102, 255)
 subTitle.TextColor3 = Color3.fromRGB(165, 170, 185)
 subTitle.Font = Enum.Font.Gotham
 subTitle.TextSize = 10
@@ -99,7 +85,7 @@ closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 15
 closeBtn.Parent = header
 
--- Body with Background Picture
+-- Body with Background Image
 local body = Instance.new("Frame")
 body.Size = UDim2.new(1, 0, 1, -76)
 body.Position = UDim2.new(0, 0, 0, 52)
@@ -122,27 +108,180 @@ bodyOverlay.BackgroundTransparency = 0.35
 bodyOverlay.BorderSizePixel = 0
 bodyOverlay.Parent = body
 
--- Shift Lock Toggle Button [V]
-local shiftLockBtn = Instance.new("TextButton")
-shiftLockBtn.Size = UDim2.new(1, -24, 0, 40)
-shiftLockBtn.Position = UDim2.new(0, 12, 0.5, -20)
-shiftLockBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
-shiftLockBtn.BackgroundTransparency = 0.2
-shiftLockBtn.Text = "Shift Lock [V]: OFF"
-shiftLockBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
-shiftLockBtn.Font = Enum.Font.GothamBold
-shiftLockBtn.TextSize = 13
-shiftLockBtn.AutoButtonColor = false
-shiftLockBtn.Parent = body
+-- Primary Toggle: One Tap Head Aim
+local oneTapBtn = Instance.new("TextButton")
+oneTapBtn.Size = UDim2.new(1, -24, 0, 38)
+oneTapBtn.Position = UDim2.new(0, 12, 0, 14)
+oneTapBtn.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
+oneTapBtn.Text = "One Tap Head: ON"
+oneTapBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+oneTapBtn.Font = Enum.Font.GothamBold
+oneTapBtn.TextSize = 13
+oneTapBtn.AutoButtonColor = false
+oneTapBtn.Parent = body
 
-local shiftCorner = Instance.new("UICorner")
-shiftCorner.CornerRadius = UDim.new(0, 8)
-shiftCorner.Parent = shiftLockBtn
+local oneTapCorner = Instance.new("UICorner")
+oneTapCorner.CornerRadius = UDim.new(0, 8)
+oneTapCorner.Parent = oneTapBtn
 
-local shiftStroke = Instance.new("UIStroke")
-shiftStroke.Color = Color3.fromRGB(75, 72, 115)
-shiftStroke.Thickness = 1
-shiftStroke.Parent = shiftLockBtn
+-- Status Pill
+local statusPill = Instance.new("Frame")
+statusPill.Size = UDim2.new(0, 210, 0, 24)
+statusPill.Position = UDim2.new(0.5, -105, 0, 60)
+statusPill.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+statusPill.BackgroundTransparency = 0.25
+statusPill.Parent = body
+
+local pillCorner = Instance.new("UICorner")
+pillCorner.CornerRadius = UDim.new(1, 0)
+pillCorner.Parent = statusPill
+
+local pillStroke = Instance.new("UIStroke")
+pillStroke.Color = Color3.fromRGB(85, 80, 125)
+pillStroke.Thickness = 1
+pillStroke.Parent = statusPill
+
+local statusText = Instance.new("TextLabel")
+statusText.Size = UDim2.fromScale(1, 1)
+statusText.BackgroundTransparency = 1
+statusText.Text = "Target: Head | Effect: Skull"
+statusText.TextColor3 = Color3.fromRGB(220, 224, 240)
+statusText.Font = Enum.Font.GothamSemibold
+statusText.TextSize = 11
+statusText.Parent = statusPill
+
+-- Slider Card Helper
+local function createSliderCard(yPos, labelText, minVal, maxVal, defaultVal, onChanged)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -24, 0, 52)
+	card.Position = UDim2.new(0, 12, 0, yPos)
+	card.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+	card.BackgroundTransparency = 0.25
+	card.Parent = body
+
+	local cardCorner = Instance.new("UICorner")
+	cardCorner.CornerRadius = UDim.new(0, 8)
+	cardCorner.Parent = card
+
+	local cardStroke = Instance.new("UIStroke")
+	cardStroke.Color = Color3.fromRGB(75, 72, 115)
+	cardStroke.Thickness = 1
+	cardStroke.Parent = card
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(0.65, 0, 0, 20)
+	title.Position = UDim2.new(0, 12, 0, 6)
+	title.BackgroundTransparency = 1
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Text = labelText
+	title.TextColor3 = Color3.fromRGB(235, 238, 248)
+	title.Font = Enum.Font.GothamSemibold
+	title.TextSize = 12
+	title.Parent = card
+
+	local valueLabel = Instance.new("TextLabel")
+	valueLabel.Size = UDim2.new(0.3, -12, 0, 20)
+	valueLabel.Position = UDim2.new(0.7, 0, 0, 6)
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+	valueLabel.Text = tostring(defaultVal)
+	valueLabel.TextColor3 = Color3.fromRGB(235, 238, 248)
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 12
+	valueLabel.Parent = card
+
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, -24, 0, 4)
+	track.Position = UDim2.new(0, 12, 0, 35)
+	track.BackgroundColor3 = Color3.fromRGB(55, 58, 78)
+	track.BorderSizePixel = 0
+	track.Parent = card
+
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(1, 0)
+	trackCorner.Parent = track
+
+	local initAlpha = math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(initAlpha, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(134, 92, 245)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = fill
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.new(0, 14, 0, 14)
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	knob.Position = UDim2.new(initAlpha, 0, 0.5, 0)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	knob.Parent = track
+
+	local knobCorner = Instance.new("UICorner")
+	knobCorner.CornerRadius = UDim.new(1, 0)
+	knobCorner.Parent = knob
+
+	local dragging = false
+
+	local function updateFromInput(inputX)
+		local rel = math.clamp((inputX - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+		fill.Size = UDim2.new(rel, 0, 1, 0)
+		knob.Position = UDim2.new(rel, 0, 0.5, 0)
+		local val = math.floor((minVal + (maxVal - minVal) * rel) + 0.5)
+		valueLabel.Text = tostring(val)
+		onChanged(val)
+	end
+
+	card.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			updateFromInput(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			updateFromInput(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- Search Radius Slider
+createSliderCard(94, "Search Radius", 50, 600, searchRadius, function(val)
+	searchRadius = val
+end)
+
+-- Head Effect Toggle Button
+local effectBtn = Instance.new("TextButton")
+effectBtn.Size = UDim2.new(1, -24, 0, 38)
+effectBtn.Position = UDim2.new(0, 12, 0, 156)
+effectBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+effectBtn.BackgroundTransparency = 0.2
+effectBtn.Text = "Head Hit Effect: ON"
+effectBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
+effectBtn.Font = Enum.Font.GothamBold
+effectBtn.TextSize = 13
+effectBtn.AutoButtonColor = false
+effectBtn.Parent = body
+
+local effectCorner = Instance.new("UICorner")
+effectCorner.CornerRadius = UDim.new(0, 8)
+effectCorner.Parent = effectBtn
+
+local effectStroke = Instance.new("UIStroke")
+effectStroke.Color = Color3.fromRGB(75, 72, 115)
+effectStroke.Thickness = 1
+effectStroke.Parent = effectBtn
 
 -- Footer
 local footer = Instance.new("Frame")
@@ -161,7 +300,7 @@ footerLabel.Font = Enum.Font.Gotham
 footerLabel.TextSize = 10
 footerLabel.Parent = footer
 
--- Draggable Window via Header
+-- Draggable Header
 local dragActive, dragStart, startPos
 header.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -172,14 +311,9 @@ header.InputBegan:Connect(function(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if dragActive and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+	if dragActive and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - dragStart
 		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-	end
-
-	if shiftLockEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
-		yaw = yaw - input.Delta.X * sensitivityX
-		pitch = math.clamp(pitch - input.Delta.Y * sensitivityY, -1.25, 1.15)
 	end
 end)
 
@@ -189,89 +323,139 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Shift Lock Logic (Key V On / Same Key V Off)
-local function syncYawPitchFromCamera()
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	local look = cam.CFrame.LookVector
-	yaw = math.atan2(-look.X, -look.Z)
-	pitch = math.clamp(math.asin(math.clamp(look.Y, -1, 1)), -1.25, 1.15)
-end
+-- Find closest player Head near screen center / cursor within searchRadius
+local function getClosestHeadTarget()
+	Camera = workspace.CurrentCamera
+	if not Camera then return nil, nil end
 
-local function updateShiftLockFrame()
-	if not shiftLockEnabled then return end
+	local mousePos = UserInputService:GetMouseLocation()
+	local bestHead = nil
+	local bestPlayer = nil
+	local closestDist = searchRadius
 
-	local cam = workspace.CurrentCamera
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-
-	if hum and hum.Health > 0 then
-		hum.AutoRotate = false
-	end
-
-	if cam and root then
-		local rotCFrame = CFrame.fromOrientation(pitch, yaw, 0)
-		local focusPos = root.Position + Vector3.new(0, 1.5, 0)
-		local rightOffset = rotCFrame.RightVector * shiftLockOffset.X + Vector3.new(0, shiftLockOffset.Y, 0)
-		local camDist = math.clamp((cam.CFrame.Position - focusPos).Magnitude, 4, 16)
-		local camPos = focusPos + rightOffset - rotCFrame.LookVector * camDist
-
-		cam.CameraType = Enum.CameraType.Scriptable
-		cam.CFrame = CFrame.lookAt(camPos, focusPos + rightOffset)
-
-		if hum and hum.Health > 0 then
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character then
+			local head = plr.Character:FindFirstChild("Head")
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			if head and hum and hum.Health > 0 then
+				local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+				if onScreen then
+					local dist = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
+					if dist < closestDist then
+						closestDist = dist
+						bestHead = head
+						bestPlayer = plr
+					end
+				end
+			end
 		end
 	end
+
+	return bestHead, bestPlayer
 end
 
-local function setShiftLock(enabled)
-	shiftLockEnabled = enabled
-	shiftLockBtn.Text = shiftLockEnabled and "Shift Lock [V]: ON" or "Shift Lock [V]: OFF"
-	shiftLockBtn.BackgroundColor3 = shiftLockEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(18, 20, 32)
-	shiftLockBtn.BackgroundTransparency = shiftLockEnabled and 0 or 0.2
-	lockIcon.Visible = shiftLockEnabled
+-- Spawn Skull + Slash/Hit Effect at the Target's Head
+local function playHeadHitEffect(headPart)
+	if not headEffectEnabled or not headPart or not headPart.Parent then return end
 
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local cam = workspace.CurrentCamera
+	local anchor = Instance.new("Part")
+	anchor.Name = "HeadEffectAnchor"
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CFrame = CFrame.new(headPart.Position + Vector3.new(0, 1.1, 0))
+	anchor.Parent = workspace
 
-	RunService:UnbindFromRenderStep(SHIFT_LOCK_BIND_NAME)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.new(0, 68, 0, 68)
+	bb.StudsOffset = Vector3.new(0, 0.4, 0)
+	bb.AlwaysOnTop = true
+	bb.Parent = anchor
 
-	if shiftLockEnabled then
-		syncYawPitchFromCamera()
-		if hum then
-			hum.AutoRotate = false
-		end
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-		RunService:BindToRenderStep(SHIFT_LOCK_BIND_NAME, Enum.RenderPriority.Camera.Value + 1, updateShiftLockFrame)
+	local skullLabel = Instance.new("TextLabel")
+	skullLabel.Size = UDim2.fromScale(1, 1)
+	skullLabel.BackgroundTransparency = 1
+	skullLabel.Text = "💀"
+	skullLabel.TextColor3 = Color3.fromRGB(255, 55, 55)
+	skullLabel.TextScaled = true
+	skullLabel.Font = Enum.Font.GothamBlack
+	skullLabel.Parent = bb
+
+	local flash = Instance.new("SelectionBox")
+	flash.Adornee = headPart
+	flash.Color3 = Color3.fromRGB(90, 210, 255)
+	flash.LineThickness = 0.05
+	flash.SurfaceColor3 = Color3.fromRGB(255, 65, 65)
+	flash.SurfaceTransparency = 0.45
+	flash.Parent = effectFolder
+
+	local tween = TweenService:Create(
+		bb,
+		TweenInfo.new(effectDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ StudsOffset = Vector3.new(0, 2.2, 0) }
+	)
+	tween:Play()
+
+	task.delay(effectDuration, function()
+		flash:Destroy()
+		anchor:Destroy()
+	end)
+end
+
+-- One-Tap Head Snap + Single Tap/Click
+local tapDebounce = false
+local function triggerOneTapHead()
+	if not oneTapHeadEnabled or tapDebounce then return end
+	local headPart, targetPlr = getClosestHeadTarget()
+	if not headPart or not targetPlr then return end
+
+	tapDebounce = true
+	Camera = workspace.CurrentCamera
+	if Camera then
+		Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, headPart.Position)
+	end
+
+	playHeadHitEffect(headPart)
+
+	local myChar = LocalPlayer.Character
+	local tool = myChar and myChar:FindFirstChildOfClass("Tool")
+	if tool then
+		pcall(function()
+			tool:Activate()
+		end)
+	end
+
+	local mousePos = UserInputService:GetMouseLocation()
+	if typeof(mouse1click) == "function" then
+		pcall(mouse1click)
 	else
-		if hum then
-			hum.AutoRotate = true
-		end
-		if cam then
-			cam.CameraType = Enum.CameraType.Custom
-			cam.CameraOffset = Vector3.zero
-		end
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(mousePos.X, mousePos.Y, 0, true, game, 1)
+			task.wait(0.02)
+			VirtualInputManager:SendMouseButtonEvent(mousePos.X, mousePos.Y, 0, false, game, 1)
+		end)
 	end
+
+	task.delay(0.16, function()
+		tapDebounce = false
+	end)
 end
 
-LocalPlayer.CharacterAdded:Connect(function()
-	if shiftLockEnabled then
-		task.wait(0.1)
-		setShiftLock(true)
-	end
+-- Button & Keybind Connections
+oneTapBtn.MouseButton1Click:Connect(function()
+	oneTapHeadEnabled = not oneTapHeadEnabled
+	oneTapBtn.Text = oneTapHeadEnabled and "One Tap Head: ON" or "One Tap Head: OFF"
+	oneTapBtn.BackgroundColor3 = oneTapHeadEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(45, 48, 66)
 end)
 
-shiftLockBtn.MouseButton1Click:Connect(function()
-	setShiftLock(not shiftLockEnabled)
+effectBtn.MouseButton1Click:Connect(function()
+	headEffectEnabled = not headEffectEnabled
+	effectBtn.Text = headEffectEnabled and "Head Hit Effect: ON" or "Head Hit Effect: OFF"
+	effectBtn.BackgroundColor3 = headEffectEnabled and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(18, 20, 32)
+	effectBtn.BackgroundTransparency = headEffectEnabled and 0 or 0.2
 end)
 
--- Open / Close GUI with Z (and X button)
 local function setGuiVisible(visible)
 	guiVisible = visible
 	mainFrame.Visible = guiVisible
@@ -289,8 +473,18 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return
 	end
 
-	if input.KeyCode == SHIFTLOCK_KEY then
-		setShiftLock(not shiftLockEnabled)
-		return
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		triggerOneTapHead()
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	local _, targetPlr = getClosestHeadTarget()
+	if oneTapHeadEnabled and targetPlr then
+		statusText.Text = "Head Lock: " .. targetPlr.DisplayName
+		statusText.TextColor3 = Color3.fromRGB(255, 110, 110)
+	else
+		statusText.Text = "Target: Head | Effect: Skull"
+		statusText.TextColor3 = Color3.fromRGB(220, 224, 240)
 	end
 end)
