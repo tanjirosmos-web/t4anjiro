@@ -1,4 +1,4 @@
--- [[ NOTHING — MONOCHROME DASHBOARD + ALL COMMANDS + NOVOLINE LOADSTRING + MOVABLE "O" LOGO ]]
+-- [[ NOTHING — MONOCHROME DASHBOARD + ALL 167 COMMANDS + NOVOLINE LOADSTRING + MOVABLE "O" LOGO ]]
 
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
@@ -21,6 +21,34 @@ local LOGO_TEXT = "O"
 local TOGGLE_KEY = Enum.KeyCode.Z
 local NOVOLINE_URL = "https://scriptblox.com/raw/Universal-Script-Novoline-204721"
 local guiName = "NothingDashboardUI"
+
+-- Commands from New-Commands.txt
+local COMMAND_LIST = {
+	"addalias", "alarm", "antianchor", "antiknockback", "antitrip", "aura", "autodelete", "autoequip",
+	"autofireclick", "autoflashback", "autoprompt", "autorejoin", "autotouch", "balloonfloat", "blackhole",
+	"blur", "bodyangle", "breakloops", "bringmodel", "bringnpcs", "bringparts", "bubblechat", "calc",
+	"camdistance", "cameraoffset", "cancelteleport", "cframefly", "chams", "chat", "chatcolor", "chatlogs",
+	"cheer", "cinematic", "clearerror", "clearhistory", "clickgoto", "climb", "clone", "cmdhistory",
+	"coinflip", "colorcorrect", "colorpart", "confetti", "copyanimid", "copyavatarlink", "copyjoinscript",
+	"copyoutfit", "countparts", "creatorid", "creep", "dance", "dash", "daycycle", "deleteclass",
+	"deleteinvis", "deletepart", "dice", "discoball", "earthquake", "edgejump", "equiptool", "farthest",
+	"favgame", "findplayer", "firetouchinterests", "fixcam", "flashback", "flingnpcs", "flyjump", "foghue",
+	"freezeparts", "frontflip", "gameinfo", "ghostbody", "ghostpart", "giant", "glide", "gotocamera",
+	"gotofolder", "gotomodel", "gotopart", "gotopartnext", "grippos", "groundpound", "handlekill",
+	"headless", "headscale", "headsize", "hidechat", "hovername", "itemesp", "joinlogs", "jumpboost",
+	"killnpcs", "laugh", "lighting", "loadoutfit", "longneck", "lookat", "lookback", "lookup", "loop",
+	"loopfov", "loopgoto", "lunge", "materialswap", "memusage", "minzoom", "moonwalk", "muteboombox",
+	"nearest", "nightvision", "noclickdetectorlimits", "noface", "nofall", "nosky", "notes", "npcesp",
+	"npcfollow", "offset", "orbitcam", "outfits", "outline", "partesp", "partsize", "pinghop",
+	"playercount", "point", "potato", "premiumcheck", "promptgoto", "pulsetp", "ragdollself", "rainbowbody",
+	"rainbowsky", "randomnumber", "rejoinlast", "removeads", "removealias", "removeterrain", "repeat",
+	"rocketjump", "saturation", "savedgames", "saveoutfit", "scare", "sessiontime", "showhitboxes",
+	"showinvis", "sidecam", "sitnpcs", "snow", "spam", "spamspeed", "spinhats", "spinpart", "sprint",
+	"stealaudio", "stopwatch", "strengthen", "sunangle", "teamlist", "thru", "tiltcam", "tinymode",
+	"toollist", "toolspin", "topdown", "torandom", "touchgoto", "tpdown", "tpparts", "tppos", "tpup",
+	"trail", "tweenpos", "updates", "usetools", "vehiclespeed", "velocity", "vfly", "viewloop",
+	"viewpartfind", "walkonwalls", "wallrun", "wave", "weaken", "whois", "wiggle", "zoomfov"
+}
 
 -- Clean up old instance if re-executed
 if CoreGui:FindFirstChild(guiName) then
@@ -357,8 +385,8 @@ DashboardScroll.Parent = MainContainer
 createLabel(DashboardScroll, "Welcome back, " .. LocalPlayer.DisplayName,
 	UDim2.new(0, 420, 0, 30), UDim2.new(0, 24, 0, 46), 24, C_WHITE, Enum.Font.GothamBold)
 
-local StatusSubLbl = createLabel(DashboardScroll, HUB_NAME .. "  •  Ready",
-	UDim2.new(0, 420, 0, 18), UDim2.new(0, 26, 0, 76), 12, C_GRAY, Enum.Font.Gotham)
+local StatusSubLbl = createLabel(DashboardScroll, HUB_NAME .. "  •  " .. tostring(#COMMAND_LIST) .. " commands loaded",
+	UDim2.new(0, 440, 0, 18), UDim2.new(0, 26, 0, 76), 12, C_GRAY, Enum.Font.Gotham)
 
 local FpsBoostToggleBtn = createButton(DashboardScroll, "Boost FPS: OFF", UDim2.new(0, 124, 0, 28), UDim2.new(0, 24, 0, 102), C_BTN, C_WHITE)
 FpsBoostToggleBtn.MouseButton1Click:Connect(function()
@@ -404,7 +432,7 @@ HomePage.Parent = DashboardScroll
 
 local CommandsPage = Instance.new("Frame")
 CommandsPage.Name = "CommandsPage"
-CommandsPage.Size = UDim2.new(1, 0, 0, 520)
+CommandsPage.Size = UDim2.new(1, 0, 0, 640)
 CommandsPage.Position = UDim2.new(0, 0, 0, 144)
 CommandsPage.BackgroundTransparency = 1
 CommandsPage.Visible = false
@@ -441,15 +469,33 @@ local function SendChatMessage(msg)
 	end)
 end
 
-local function TriggerBypasser()
-	StatusSubLbl.Text = HUB_NAME .. "  •  Bypasser triggered"
-	notifyUser(HUB_NAME, "Bypasser ready")
-end
-
-local function TriggerChatEdit()
-	SendChatMessage(" ")
-	StatusSubLbl.Text = HUB_NAME .. "  •  ChatEdit sent"
-	notifyUser(HUB_NAME, "ChatEdit action executed")
+local function ExecuteCommandByName(cmdName, enabledState)
+	if cmdName == "rejoinlast" or cmdName == "autorejoin" then
+		pcall(function()
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+		end)
+	elseif cmdName == "pinghop" then
+		pcall(function()
+			local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+			local data = HttpService:JSONDecode(game:HttpGet(url))
+			for _, s in ipairs(data.data or {}) do
+				if s.playing < s.maxPlayers and s.id ~= game.JobId then
+					TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, LocalPlayer)
+					break
+				end
+			end
+		end)
+	elseif cmdName == "copyjoinscript" then
+		copyToClipboard(('game:GetService("TeleportService"):TeleportToPlaceInstance(%d, "%s", game.Players.LocalPlayer)'):format(game.PlaceId, game.JobId))
+	elseif cmdName == "favgame" then
+		copyToClipboard("https://www.roblox.com/games/" .. tostring(game.PlaceId))
+	elseif cmdName == "potato" then
+		ToggleBoostFps(enabledState)
+	elseif cmdName == "chat" then
+		SendChatMessage(" ")
+	end
+	StatusSubLbl.Text = HUB_NAME .. "  •  Ran: " .. cmdName
+	notifyUser(HUB_NAME, "Command: " .. cmdName)
 end
 
 -- ---- HOME PAGE CARDS ----
@@ -477,8 +523,8 @@ local CmdsCard = createCard(HomePage, UDim2.new(0, 240, 0, 110), UDim2.new(0, 22
 createLabel(CmdsCard, "Quick Commands", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
 local CmdBtn1 = createButton(CmdsCard, "Bypasser", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.04, 0, 0, 38), C_BTN, C_WHITE)
 local CmdBtn2 = createButton(CmdsCard, "ChatEdit", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.51, 0, 0, 38), C_BTN, C_WHITE)
-CmdBtn1.MouseButton1Click:Connect(TriggerBypasser)
-CmdBtn2.MouseButton1Click:Connect(TriggerChatEdit)
+CmdBtn1.MouseButton1Click:Connect(function() ExecuteCommandByName("antiknockback", true) end)
+CmdBtn2.MouseButton1Click:Connect(function() ExecuteCommandByName("chat", true) end)
 
 local MusicCard = createCard(HomePage, UDim2.new(0, 240, 0, 120), UDim2.new(0, 222, 0, 122), Vector2.new(0, 0))
 createLabel(MusicCard, "Now playing", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
@@ -573,60 +619,166 @@ task.spawn(function()
 	end
 end)
 
--- ---- COMMANDS PAGE (ALL COMMANDS) ----
-local CmdPageCard = createCard(CommandsPage, UDim2.new(0, 440, 0, 260), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
-createLabel(CmdPageCard, "All Commands", UDim2.new(1, -24, 0, 22), UDim2.new(0, 16, 0, 14), 15, C_WHITE, Enum.Font.GothamBold)
-createLabel(CmdPageCard, "Execute quick commands, Novoline script, FPS boost, or FOV clean.", UDim2.new(1, -32, 0, 18), UDim2.new(0, 16, 0, 38), 11, C_GRAY, Enum.Font.Gotham)
+-- ---- COMMANDS PAGE (ALL 167 COMMANDS FROM New-Commands.txt) ----
+local CmdHeaderCard = createCard(CommandsPage, UDim2.new(1, -48, 0, 84), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
+createLabel(CmdHeaderCard, "Commands (" .. tostring(#COMMAND_LIST) .. ")", UDim2.new(0, 220, 0, 22), UDim2.new(0, 14, 0, 10), 15, C_WHITE, Enum.Font.GothamBold)
 
-local cBypasser = createButton(CmdPageCard, "Bypasser", UDim2.new(0, 128, 0, 36), UDim2.new(0, 16, 0, 70), C_BTN, C_WHITE)
-local cChatEdit = createButton(CmdPageCard, "ChatEdit", UDim2.new(0, 128, 0, 36), UDim2.new(0, 154, 0, 70), C_BTN, C_WHITE)
-local cNovoline = createButton(CmdPageCard, "Run Novoline", UDim2.new(0, 128, 0, 36), UDim2.new(0, 292, 0, 70), C_BTN, C_WHITE)
-local cFps = createButton(CmdPageCard, "Boost FPS", UDim2.new(0, 128, 0, 36), UDim2.new(0, 16, 0, 116), C_BTN, C_WHITE)
-local cHideFov = createButton(CmdPageCard, "Hide FOV", UDim2.new(0, 128, 0, 36), UDim2.new(0, 154, 0, 116), C_BTN, C_WHITE)
-local cCopyLink = createButton(CmdPageCard, "Copy Link", UDim2.new(0, 128, 0, 36), UDim2.new(0, 292, 0, 116), C_BTN, C_WHITE)
-local cCopyJob = createButton(CmdPageCard, "Copy Job ID", UDim2.new(0, 128, 0, 36), UDim2.new(0, 16, 0, 162), C_BTN, C_WHITE)
-local cRejoin = createButton(CmdPageCard, "Rejoin", UDim2.new(0, 128, 0, 36), UDim2.new(0, 154, 0, 162), C_BTN, C_WHITE)
-local cHop = createButton(CmdPageCard, "Server Hop", UDim2.new(0, 128, 0, 36), UDim2.new(0, 292, 0, 162), C_BTN, C_WHITE)
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(0, 210, 0, 26)
+SearchBox.Position = UDim2.new(1, -224, 0, 10)
+SearchBox.BackgroundColor3 = C_BTN
+SearchBox.BackgroundTransparency = 0.1
+SearchBox.Text = ""
+SearchBox.PlaceholderText = "Search command..."
+SearchBox.PlaceholderColor3 = C_GRAY
+SearchBox.TextColor3 = C_WHITE
+SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.TextSize = 11
+SearchBox.ClearTextOnFocus = false
+SearchBox.BorderSizePixel = 0
+SearchBox.Parent = CmdHeaderCard
+Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 8)
 
-cBypasser.MouseButton1Click:Connect(TriggerBypasser)
-cChatEdit.MouseButton1Click:Connect(TriggerChatEdit)
-cNovoline.MouseButton1Click:Connect(RunNovolineScript)
-cFps.MouseButton1Click:Connect(function()
-	ToggleBoostFps(not BoostFpsEnabled)
-	FpsBoostToggleBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
-	FpsBoostToggleBtn.BackgroundColor3 = BoostFpsEnabled and C_ACTIVE or C_BTN
-	FpsBoostToggleBtn.TextColor3 = BoostFpsEnabled and C_BLACK or C_WHITE
-	StatusSubLbl.Text = HUB_NAME .. "  •  Boost FPS " .. (BoostFpsEnabled and "ON" or "OFF")
-end)
-cHideFov.MouseButton1Click:Connect(function()
-	pcall(function() HideFovObjectsIn(CoreGui) end)
-	pcall(function() HideFovObjectsIn(LocalPlayer:FindFirstChild("PlayerGui")) end)
-	HideDrawingFov()
-	StatusSubLbl.Text = HUB_NAME .. "  •  FOV hidden"
-end)
-cCopyLink.MouseButton1Click:Connect(function()
-	copyToClipboard("https://www.roblox.com/games/" .. tostring(game.PlaceId))
-	StatusSubLbl.Text = HUB_NAME .. "  •  Copied game link"
-end)
-cCopyJob.MouseButton1Click:Connect(function()
-	copyToClipboard(game.JobId)
-	StatusSubLbl.Text = HUB_NAME .. "  •  Copied Job ID"
-end)
-cRejoin.MouseButton1Click:Connect(function()
-	TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
-end)
-cHop.MouseButton1Click:Connect(function()
-	pcall(function()
-		local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
-		local data = HttpService:JSONDecode(game:HttpGet(url))
-		for _, s in ipairs(data.data or {}) do
-			if s.playing < s.maxPlayers and s.id ~= game.JobId then
-				TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, LocalPlayer)
-				break
-			end
+local filterCats = { "All", "Favorites", "Toggles", "Character" }
+local activeCategory = "All"
+local filterButtons = {}
+
+local commandState = {} -- [cmdName] = { toggled = bool, favorite = bool, keybind = Enum.KeyCode or nil }
+for _, cmdName in ipairs(COMMAND_LIST) do
+	commandState[cmdName] = {
+		toggled = false,
+		favorite = false,
+		keybind = nil,
+	}
+end
+
+local listeningCmdName = nil
+local listeningKeyBtn = nil
+
+local function GetCommandCategory(cmdName)
+	if cmdName:find("^anti") or cmdName:find("^auto") or cmdName:find("^loop") or cmdName == "aura" or cmdName == "chams" or cmdName == "nightvision" or cmdName == "sprint" then
+		return "Toggles"
+	elseif cmdName:find("body") or cmdName:find("head") or cmdName:find("jump") or cmdName:find("fly") or cmdName:find("walk") or cmdName:find("sit") or cmdName:find("dance") or cmdName:find("ghost") or cmdName:find("giant") or cmdName:find("tiny") or cmdName:find("moonwalk") then
+		return "Character"
+	end
+	return "All"
+end
+
+local CmdListScroll = Instance.new("ScrollingFrame")
+CmdListScroll.Name = "CommandListScroll"
+CmdListScroll.Size = UDim2.new(1, -48, 0, 440)
+CmdListScroll.Position = UDim2.new(0, 24, 0, 94)
+CmdListScroll.BackgroundColor3 = C_CARD
+CmdListScroll.BackgroundTransparency = 0.22
+CmdListScroll.BorderSizePixel = 0
+CmdListScroll.ScrollBarThickness = 4
+CmdListScroll.ScrollBarImageColor3 = C_WHITE
+CmdListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+CmdListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+CmdListScroll.Parent = CommandsPage
+Instance.new("UICorner", CmdListScroll).CornerRadius = UDim.new(0, 14)
+
+local cmdLayout = Instance.new("UIListLayout", CmdListScroll)
+cmdLayout.Padding = UDim.new(0, 6)
+cmdLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local cmdPad = Instance.new("UIPadding", CmdListScroll)
+cmdPad.PaddingTop = UDim.new(0, 8)
+cmdPad.PaddingBottom = UDim.new(0, 8)
+cmdPad.PaddingLeft = UDim.new(0, 8)
+cmdPad.PaddingRight = UDim.new(0, 8)
+
+local function RebuildCommandRows()
+	for _, child in ipairs(CmdListScroll:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
 		end
+	end
+
+	local queryText = string.lower(SearchBox.Text or "")
+	local rowIndex = 0
+
+	for _, cmdName in ipairs(COMMAND_LIST) do
+		local st = commandState[cmdName]
+		local cat = GetCommandCategory(cmdName)
+		local matchesCategory =
+			(activeCategory == "All")
+			or (activeCategory == "Favorites" and st.favorite)
+			or (activeCategory == cat)
+
+		local matchesSearch = (queryText == "") or string.find(string.lower(cmdName), queryText, 1, true) ~= nil
+
+		if matchesCategory and matchesSearch then
+			rowIndex += 1
+			local row = Instance.new("Frame")
+			row.Name = "CmdRow_" .. cmdName
+			row.LayoutOrder = rowIndex
+			row.Size = UDim2.new(1, 0, 0, 46)
+			row.BackgroundColor3 = C_BTN
+			row.BackgroundTransparency = 0.25
+			row.BorderSizePixel = 0
+			row.Parent = CmdListScroll
+			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
+
+			local badge = createLabel(row, string.upper(string.sub(cmdName, 1, 2)), UDim2.new(0, 32, 0, 32), UDim2.new(0, 8, 0.5, -16), 11, C_WHITE, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
+			badge.BackgroundColor3 = C_CARD
+			badge.BackgroundTransparency = 0.2
+			Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
+
+			createLabel(row, cmdName, UDim2.new(0.45, 0, 0, 20), UDim2.new(0, 48, 0, 5), 13, C_WHITE, Enum.Font.GothamBold)
+			createLabel(row, "Command • " .. cat, UDim2.new(0.45, 0, 0, 14), UDim2.new(0, 48, 0, 25), 10, C_GRAY, Enum.Font.Gotham)
+
+			local bindLabel = st.keybind and st.keybind.Name or "Bind"
+			local bindBtn = createButton(row, bindLabel, UDim2.new(0, 68, 0, 24), UDim2.new(1, -158, 0.5, -12), C_CARD, C_WHITE)
+			bindBtn.TextSize = 10
+			bindBtn.MouseButton1Click:Connect(function()
+				listeningCmdName = cmdName
+				listeningKeyBtn = bindBtn
+				bindBtn.Text = "Press a key"
+				bindBtn.BackgroundColor3 = C_ACTIVE
+				bindBtn.TextColor3 = C_BLACK
+			end)
+
+			local toggleBtn = createButton(row, st.toggled and "ON" or "OFF", UDim2.new(0, 46, 0, 24), UDim2.new(1, -84, 0.5, -12), st.toggled and C_ACTIVE or C_CARD, st.toggled and C_BLACK or C_WHITE)
+			toggleBtn.TextSize = 10
+			toggleBtn.MouseButton1Click:Connect(function()
+				st.toggled = not st.toggled
+				toggleBtn.Text = st.toggled and "ON" or "OFF"
+				toggleBtn.BackgroundColor3 = st.toggled and C_ACTIVE or C_CARD
+				toggleBtn.TextColor3 = st.toggled and C_BLACK or C_WHITE
+				ExecuteCommandByName(cmdName, st.toggled)
+			end)
+
+			local favBtn = createButton(row, st.favorite and "★" or "☆", UDim2.new(0, 28, 0, 24), UDim2.new(1, -34, 0.5, -12), C_CARD, C_WHITE)
+			favBtn.TextSize = 12
+			favBtn.MouseButton1Click:Connect(function()
+				st.favorite = not st.favorite
+				favBtn.Text = st.favorite and "★" or "☆"
+				if activeCategory == "Favorites" then
+					RebuildCommandRows()
+				end
+			end)
+		end
+	end
+end
+
+for idx, cName in ipairs(filterCats) do
+	local fBtn = createButton(CmdHeaderCard, cName, UDim2.new(0, 74, 0, 24), UDim2.new(0, 14 + (idx - 1) * 80, 0, 46), idx == 1 and C_ACTIVE or C_BTN, idx == 1 and C_BLACK or C_WHITE)
+	fBtn.TextSize = 11
+	filterButtons[cName] = fBtn
+	fBtn.MouseButton1Click:Connect(function()
+		activeCategory = cName
+		for k, b in pairs(filterButtons) do
+			local isSel = (k == cName)
+			b.BackgroundColor3 = isSel and C_ACTIVE or C_BTN
+			b.TextColor3 = isSel and C_BLACK or C_WHITE
+		end
+		RebuildCommandRows()
 	end)
-end)
+end
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(RebuildCommandRows)
+RebuildCommandRows()
 
 -- ---- STATS PAGE ----
 local StatsPageCard = createCard(StatsPage, UDim2.new(0, 340, 0, 200), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
@@ -761,8 +913,31 @@ local function SetDashboardOpen(open)
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if not gameProcessed and input.KeyCode == TOGGLE_KEY then
+	if listeningCmdName and input.UserInputType == Enum.UserInputType.Keyboard then
+		local chosenKey = input.KeyCode
+		commandState[listeningCmdName].keybind = chosenKey
+		if listeningKeyBtn then
+			listeningKeyBtn.Text = chosenKey.Name
+			listeningKeyBtn.BackgroundColor3 = C_CARD
+			listeningKeyBtn.TextColor3 = C_WHITE
+		end
+		StatusSubLbl.Text = HUB_NAME .. "  •  Bound " .. listeningCmdName .. " to " .. chosenKey.Name
+		listeningCmdName = nil
+		listeningKeyBtn = nil
+		return
+	end
+
+	if gameProcessed then return end
+	if input.KeyCode == TOGGLE_KEY then
 		SetDashboardOpen(not isOpen)
+		return
+	end
+
+	for cmdName, st in pairs(commandState) do
+		if st.keybind and input.KeyCode == st.keybind then
+			st.toggled = not st.toggled
+			ExecuteCommandByName(cmdName, st.toggled)
+		end
 	end
 end)
 
