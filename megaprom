@@ -1,0 +1,726 @@
+local Players = game:GetService("Players")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local LocalPlayer = Players.LocalPlayer
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local GUI_TOGGLE_KEY = Enum.KeyCode.Z
+
+-- State
+local guiVisible = true
+local autoTakeRodEnabled = false
+local autoCastEnabled = false
+local autoReelEnabled = false
+local autoSellLoopEnabled = false
+local autoWalkCycleEnabled = false
+
+local fishCount = 0
+local maxFishCapacity = 100
+local farmPosition = nil
+local sellPosition = nil
+local isCycleBusy = false
+local isMouseHeld = false
+
+-- FPS State
+local currentFps = 60
+local frameCount = 0
+local fpsTimer = 0
+
+-- GUI Container (No Tabs)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TanjiroSmosAutoFish"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 310, 0, 560)
+mainFrame.Position = UDim2.new(0.5, -155, 0.5, -280)
+mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 26)
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(75, 65, 115)
+mainStroke.Thickness = 1.2
+mainStroke.Parent = mainFrame
+
+-- Header
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 52)
+header.BackgroundColor3 = Color3.fromRGB(14, 15, 22)
+header.BorderSizePixel = 0
+header.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -80, 0, 26)
+titleLabel.Position = UDim2.new(0, 12, 0, 6)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Text = "TANJIRO SMOS"
+titleLabel.TextColor3 = Color3.fromRGB(146, 102, 255)
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextSize = 18
+titleLabel.Parent = header
+
+local fpsBadge = Instance.new("TextLabel")
+fpsBadge.Name = "FPSCounter"
+fpsBadge.Size = UDim2.new(0, 64, 0, 20)
+fpsBadge.Position = UDim2.new(1, -104, 0, 9)
+fpsBadge.BackgroundColor3 = Color3.fromRGB(24, 26, 40)
+fpsBadge.Text = "FPS: 60"
+fpsBadge.TextColor3 = Color3.fromRGB(120, 255, 165)
+fpsBadge.Font = Enum.Font.GothamBold
+fpsBadge.TextSize = 11
+fpsBadge.Parent = header
+
+local fpsBadgeCorner = Instance.new("UICorner")
+fpsBadgeCorner.CornerRadius = UDim.new(0, 6)
+fpsBadgeCorner.Parent = fpsBadge
+
+local subTitle = Instance.new("TextLabel")
+subTitle.Size = UDim2.new(1, -24, 0, 16)
+subTitle.Position = UDim2.new(0, 12, 0, 30)
+subTitle.BackgroundTransparency = 1
+subTitle.TextXAlignment = Enum.TextXAlignment.Left
+subTitle.Text = "Z to Toggle | Auto Fish + Reel + Sell"
+subTitle.TextColor3 = Color3.fromRGB(165, 170, 185)
+subTitle.Font = Enum.Font.Gotham
+subTitle.TextSize = 10
+subTitle.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0, 12)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.fromRGB(185, 190, 205)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 15
+closeBtn.Parent = header
+
+-- Body with Background Asset
+local body = Instance.new("Frame")
+body.Size = UDim2.new(1, 0, 1, -76)
+body.Position = UDim2.new(0, 0, 0, 52)
+body.BackgroundColor3 = Color3.fromRGB(18, 22, 36)
+body.BorderSizePixel = 0
+body.Parent = mainFrame
+
+local bgImage = Instance.new("ImageLabel")
+bgImage.Size = UDim2.fromScale(1, 1)
+bgImage.BackgroundTransparency = 1
+bgImage.Image = "rbxassetid://86797070316777"
+bgImage.ImageTransparency = 0.25
+bgImage.ScaleType = Enum.ScaleType.Crop
+bgImage.Parent = body
+
+local bodyOverlay = Instance.new("Frame")
+bodyOverlay.Size = UDim2.fromScale(1, 1)
+bodyOverlay.BackgroundColor3 = Color3.fromRGB(10, 12, 22)
+bodyOverlay.BackgroundTransparency = 0.35
+bodyOverlay.BorderSizePixel = 0
+bodyOverlay.Parent = body
+
+local function makeButton(yPos, height, text, active)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -24, 0, height)
+	btn.Position = UDim2.new(0, 12, 0, yPos)
+	btn.BackgroundColor3 = active and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(18, 20, 32)
+	btn.BackgroundTransparency = active and 0 or 0.2
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.AutoButtonColor = false
+	btn.Parent = body
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = btn
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(75, 72, 115)
+	stroke.Thickness = 1
+	stroke.Parent = btn
+
+	return btn
+end
+
+-- Status Pill
+local statusPill = Instance.new("Frame")
+statusPill.Size = UDim2.new(1, -24, 0, 24)
+statusPill.Position = UDim2.new(0, 12, 0, 10)
+statusPill.BackgroundColor3 = Color3.fromRGB(18, 20, 32)
+statusPill.BackgroundTransparency = 0.25
+statusPill.Parent = body
+
+local pillCorner = Instance.new("UICorner")
+pillCorner.CornerRadius = UDim.new(1, 0)
+pillCorner.Parent = statusPill
+
+local pillStroke = Instance.new("UIStroke")
+pillStroke.Color = Color3.fromRGB(85, 80, 125)
+pillStroke.Thickness = 1
+pillStroke.Parent = statusPill
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.fromScale(1, 1)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Fish: 0/100 | Idle"
+statusLabel.TextColor3 = Color3.fromRGB(225, 228, 242)
+statusLabel.Font = Enum.Font.GothamSemibold
+statusLabel.TextSize = 11
+statusLabel.Parent = statusPill
+
+-- Fishing Controls
+local autoTakeRodBtn = makeButton(42, 34, "Auto Take Rod: OFF", false)
+local autoCastBtn = makeButton(82, 34, "Auto Cast: OFF", false)
+local autoReelBtn = makeButton(122, 34, "Auto Reel: OFF", false)
+
+-- Sell & Walk Controls
+local sellOnceBtn = makeButton(166, 34, "Auto Click Sell All Fish (1 Pass)", false)
+local autoSellLoopBtn = makeButton(206, 34, "Auto Sell Fish All (Loop): OFF", false)
+local autoWalkCycleBtn = makeButton(246, 36, "100/100 Walk -> Sell -> Farm: OFF", false)
+
+local setFarmBtn = makeButton(290, 32, "Set Farm Point (Current Pos)", false)
+local setSellBtn = makeButton(328, 32, "Set Sell Point (Current Pos)", false)
+
+local testFishPlusBtn = makeButton(368, 32, "Test +25 Fish (Simulate Bag)", false)
+local resetFishBtn = makeButton(406, 32, "Reset Fish Count (0/100)", false)
+
+-- Footer
+local footer = Instance.new("Frame")
+footer.Size = UDim2.new(1, 0, 0, 24)
+footer.Position = UDim2.new(0, 0, 1, -24)
+footer.BackgroundColor3 = Color3.fromRGB(14, 15, 22)
+footer.BorderSizePixel = 0
+footer.Parent = mainFrame
+
+local footerLabel = Instance.new("TextLabel")
+footerLabel.Size = UDim2.fromScale(1, 1)
+footerLabel.BackgroundTransparency = 1
+footerLabel.Text = "Asset ID: 86797070316777 • Made by Tanjiro"
+footerLabel.TextColor3 = Color3.fromRGB(130, 135, 150)
+footerLabel.Font = Enum.Font.Gotham
+footerLabel.TextSize = 10
+footerLabel.Parent = footer
+
+-- Draggable Window via Header
+local dragActive, dragStart, startPos
+header.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragActive = true
+		dragStart = input.Position
+		startPos = mainFrame.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragActive and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragActive = false
+	end
+end)
+
+-- Live FPS Counter Loop
+RunService.RenderStepped:Connect(function(deltaTime)
+	frameCount += 1
+	fpsTimer += deltaTime
+	if fpsTimer >= 0.5 then
+		currentFps = math.floor((frameCount / fpsTimer) + 0.5)
+		fpsBadge.Text = "FPS: " .. tostring(currentFps)
+		if currentFps >= 50 then
+			fpsBadge.TextColor3 = Color3.fromRGB(120, 255, 165)
+		elseif currentFps >= 30 then
+			fpsBadge.TextColor3 = Color3.fromRGB(255, 215, 100)
+		else
+			fpsBadge.TextColor3 = Color3.fromRGB(255, 100, 100)
+		end
+		frameCount = 0
+		fpsTimer = 0
+	end
+end)
+
+-- Mouse Hold / Release Helpers for Vertical Reel Bar
+local function setLeftMouseHold(hold)
+	if hold == isMouseHeld then return end
+	isMouseHeld = hold
+	local cam = workspace.CurrentCamera
+	local pos = cam and (cam.ViewportSize * 0.5) or UserInputService:GetMouseLocation()
+	if hold then
+		if typeof(mouse1press) == "function" then
+			pcall(mouse1press)
+		else
+			pcall(function()
+				VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 1)
+			end)
+		end
+	else
+		if typeof(mouse1release) == "function" then
+			pcall(mouse1release)
+		else
+			pcall(function()
+				VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 1)
+			end)
+		end
+	end
+end
+
+local function clickScreenCenter()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local center = cam.ViewportSize * 0.5
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 1)
+		task.wait(0.05)
+		VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 1)
+	end)
+end
+
+local function equipFishingRod()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	if not char or not hum or not backpack then
+		return nil
+	end
+
+	local equipped = char:FindFirstChildOfClass("Tool")
+	if equipped and string.find(string.lower(equipped.Name), "rod", 1, true) then
+		return equipped
+	end
+
+	for _, item in ipairs(backpack:GetChildren()) do
+		if item:IsA("Tool") and string.find(string.lower(item.Name), "rod", 1, true) then
+			pcall(function()
+				hum:EquipTool(item)
+			end)
+			return item
+		end
+	end
+	return nil
+end
+
+local function clickGuiObject(obj)
+	if not obj or not obj:IsA("GuiObject") or not obj.Visible then
+		return false
+	end
+	local pos = obj.AbsolutePosition + (obj.AbsoluteSize * 0.5)
+	if typeof(firesignal) == "function" then
+		local fired = false
+		for _, sigName in ipairs({ "MouseButton1Click", "Activated", "MouseButton1Down" }) do
+			local sig = obj[sigName]
+			if typeof(sig) == "RBXScriptSignal" then
+				pcall(function()
+					firesignal(sig)
+					fired = true
+				end)
+			end
+		end
+		if fired then return true end
+	end
+
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 1)
+		task.wait(0.03)
+		VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 1)
+	end)
+	return true
+end
+
+-- Auto Reel for Vertical Bar Minigame:
+-- Looks for tall vertical reel UI containers on screen and compares target/fish indicator vs catch bar position
+local function findVerticalReelGui()
+	for _, desc in ipairs(playerGui:GetDescendants()) do
+		if desc == mainFrame or desc:IsDescendantOf(mainFrame) then
+			continue
+		end
+		if desc:IsA("GuiObject") and desc.Visible then
+			local size = desc.AbsoluteSize
+			-- Vertical reel bar is taller than wide and reasonably sized on screen
+			if size.Y > size.X * 1.6 and size.Y >= 90 and size.X <= 160 then
+				local fishMarker = nil
+				local catchBar = nil
+				for _, child in ipairs(desc:GetDescendants()) do
+					if child:IsA("GuiObject") and child.Visible and child.AbsoluteSize.Y > 4 then
+						local n = string.lower(child.Name)
+						if string.find(n, "fish") or string.find(n, "target") or string.find(n, "icon") then
+							fishMarker = child
+						elseif string.find(n, "bar") or string.find(n, "zone") or string.find(n, "catch") or string.find(n, "reel") then
+							if child ~= desc and child.AbsoluteSize.Y < size.Y then
+								catchBar = child
+							end
+						end
+					end
+				end
+				if fishMarker and catchBar then
+					return desc, fishMarker, catchBar
+				end
+			end
+		end
+	end
+	return nil, nil, nil
+end
+
+local function stepAutoReel()
+	local _, fishMarker, catchBar = findVerticalReelGui()
+	if fishMarker and catchBar then
+		local fishCenterY = fishMarker.AbsolutePosition.Y + (fishMarker.AbsoluteSize.Y * 0.5)
+		local barCenterY = catchBar.AbsolutePosition.Y + (catchBar.AbsoluteSize.Y * 0.5)
+
+		-- Smaller Y is higher on screen; holding left click lifts/pushes the bar up, releasing lets it drop
+		if fishCenterY < barCenterY - 4 then
+			setLeftMouseHold(true)
+		elseif fishCenterY > barCenterY + 4 then
+			setLeftMouseHold(false)
+		end
+		return
+	end
+
+	-- Fallback if reel prompt/button appears
+	for _, desc in ipairs(playerGui:GetDescendants()) do
+		if desc == mainFrame or desc:IsDescendantOf(mainFrame) then
+			continue
+		end
+		if (desc:IsA("TextButton") or desc:IsA("ImageButton")) and desc.Visible then
+			local txt = string.lower(desc:IsA("TextButton") and desc.Text or "")
+			local name = string.lower(desc.Name)
+			if string.find(txt, "reel", 1, true) or string.find(name, "reel", 1, true) then
+				setLeftMouseHold(false)
+				clickGuiObject(desc)
+				return
+			end
+		end
+	end
+
+	setLeftMouseHold(false)
+end
+
+-- Find Selling UI elements in PlayerGui
+local function findSellGuiElements()
+	local sellTabBtn = nil
+	local sellConfirmBtn = nil
+	local fishScrollingFrame = nil
+	local fishButtons = {}
+
+	for _, desc in ipairs(playerGui:GetDescendants()) do
+		if desc == mainFrame or desc:IsDescendantOf(mainFrame) then
+			continue
+		end
+		if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+			local txt = string.lower(desc.Text or "")
+			local name = string.lower(desc.Name)
+			if txt == "sell fish" and not string.find(name, "tab") then
+				sellConfirmBtn = desc
+			elseif string.find(txt, "sell") and not string.find(txt, "no fish") then
+				sellTabBtn = sellTabBtn or desc
+			end
+		elseif desc:IsA("ScrollingFrame") and desc.Visible then
+			fishScrollingFrame = fishScrollingFrame or desc
+		end
+	end
+
+	if fishScrollingFrame then
+		for _, child in ipairs(fishScrollingFrame:GetDescendants()) do
+			if (child:IsA("TextButton") or child:IsA("ImageButton")) and child.Visible then
+				table.insert(fishButtons, child)
+			end
+		end
+		table.sort(fishButtons, function(a, b)
+			return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+		end)
+	end
+
+	return sellTabBtn, sellConfirmBtn, fishScrollingFrame, fishButtons
+end
+
+local function isNoFishToSellVisible()
+	for _, desc in ipairs(playerGui:GetDescendants()) do
+		if desc ~= mainFrame and not desc:IsDescendantOf(mainFrame) and desc:IsA("TextLabel") and desc.Visible then
+			if string.find(string.lower(desc.Text), "no fish to sell", 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function sellAllFishOneByOneWithScroll()
+	setLeftMouseHold(false)
+	local sellTabBtn, sellConfirmBtn, scrollFrame, _ = findSellGuiElements()
+	if sellTabBtn and sellTabBtn:IsA("TextButton") and string.lower(sellTabBtn.Text) == "sell fish" then
+		clickGuiObject(sellTabBtn)
+		task.wait(0.15)
+	end
+
+	if scrollFrame then
+		scrollFrame.CanvasPosition = Vector2.new(0, 0)
+		task.wait(0.1)
+	end
+
+	for _ = 1, 12 do
+		if isNoFishToSellVisible() then
+			break
+		end
+
+		_, sellConfirmBtn, scrollFrame, fishButtons = findSellGuiElements()
+		if #fishButtons > 0 then
+			for _, fishBtn in ipairs(fishButtons) do
+				if isNoFishToSellVisible() then
+					break
+				end
+				if fishBtn and fishBtn.Parent and fishBtn.Visible then
+					clickGuiObject(fishBtn)
+					task.wait(0.12)
+					_, sellConfirmBtn = findSellGuiElements()
+					if sellConfirmBtn then
+						clickGuiObject(sellConfirmBtn)
+						task.wait(0.15)
+					end
+				end
+			end
+		elseif sellConfirmBtn then
+			clickGuiObject(sellConfirmBtn)
+			task.wait(0.15)
+		end
+
+		if scrollFrame then
+			local maxY = math.max(0, scrollFrame.CanvasSize.Y.Offset - scrollFrame.AbsoluteSize.Y)
+			if maxY <= 0 or scrollFrame.CanvasPosition.Y >= maxY - 2 then
+				break
+			end
+			scrollFrame.CanvasPosition = Vector2.new(0, math.min(maxY, scrollFrame.CanvasPosition.Y + scrollFrame.AbsoluteSize.Y * 0.75))
+			task.wait(0.18)
+		else
+			break
+		end
+	end
+
+	fishCount = 0
+end
+
+local function walkToPosition(targetPos)
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or not root then
+		return false
+	end
+
+	local path = PathfindingService:CreatePath({
+		AgentRadius = 2.0,
+		AgentHeight = 5.0,
+		AgentCanJump = true,
+	})
+
+	local ok = pcall(function()
+		path:ComputeAsync(root.Position, targetPos)
+	end)
+
+	if ok and path.Status == Enum.PathStatus.Success then
+		local waypoints = path:GetWaypoints()
+		for i = 2, #waypoints do
+			local wp = waypoints[i]
+			if wp.Action == Enum.PathWaypointAction.Jump then
+				hum.Jump = true
+			end
+			hum:MoveTo(wp.Position)
+			local reached = hum.MoveToFinished:Wait()
+			if not reached then
+				break
+			end
+		end
+	end
+
+	hum:MoveTo(targetPos)
+	local timeoutAt = os.clock() + 12
+	while (root.Position - targetPos).Magnitude > 5 and os.clock() < timeoutAt do
+		task.wait(0.1)
+	end
+
+	return (root.Position - targetPos).Magnitude <= 8
+end
+
+local function runFullSellAndReturnCycle()
+	if isCycleBusy then return end
+	if not sellPosition or not farmPosition then
+		statusLabel.Text = "Fish: " .. fishCount .. "/" .. maxFishCapacity .. " | Set Farm & Sell Pos!"
+		return
+	end
+
+	isCycleBusy = true
+	setLeftMouseHold(false)
+	statusLabel.Text = "Fish: " .. fishCount .. "/" .. maxFishCapacity .. " | Walking to Sell..."
+	walkToPosition(sellPosition)
+
+	statusLabel.Text = "Fish: " .. fishCount .. "/" .. maxFishCapacity .. " | Selling All Fish..."
+	sellAllFishOneByOneWithScroll()
+
+	statusLabel.Text = "Fish: 0/" .. maxFishCapacity .. " | Returning to Farm..."
+	walkToPosition(farmPosition)
+
+	statusLabel.Text = "Fish: 0/" .. maxFishCapacity .. " | Farming"
+	isCycleBusy = false
+end
+
+-- Button Toggle Styling Helper
+local function styleToggle(btn, label, state)
+	btn.Text = label .. (state and ": ON" or ": OFF")
+	btn.BackgroundColor3 = state and Color3.fromRGB(134, 92, 245) or Color3.fromRGB(18, 20, 32)
+	btn.BackgroundTransparency = state and 0 or 0.2
+end
+
+autoTakeRodBtn.MouseButton1Click:Connect(function()
+	autoTakeRodEnabled = not autoTakeRodEnabled
+	styleToggle(autoTakeRodBtn, "Auto Take Rod", autoTakeRodEnabled)
+end)
+
+autoCastBtn.MouseButton1Click:Connect(function()
+	autoCastEnabled = not autoCastEnabled
+	styleToggle(autoCastBtn, "Auto Cast", autoCastEnabled)
+end)
+
+autoReelBtn.MouseButton1Click:Connect(function()
+	autoReelEnabled = not autoReelEnabled
+	if not autoReelEnabled then
+		setLeftMouseHold(false)
+	end
+	styleToggle(autoReelBtn, "Auto Reel", autoReelEnabled)
+end)
+
+sellOnceBtn.MouseButton1Click:Connect(function()
+	sellAllFishOneByOneWithScroll()
+	statusLabel.Text = "Fish: " .. fishCount .. "/" .. maxFishCapacity .. " | Sold Pass Done"
+end)
+
+autoSellLoopBtn.MouseButton1Click:Connect(function()
+	autoSellLoopEnabled = not autoSellLoopEnabled
+	styleToggle(autoSellLoopBtn, "Auto Sell Fish All (Loop)", autoSellLoopEnabled)
+end)
+
+autoWalkCycleBtn.MouseButton1Click:Connect(function()
+	autoWalkCycleEnabled = not autoWalkCycleEnabled
+	styleToggle(autoWalkCycleBtn, "100/100 Walk -> Sell -> Farm", autoWalkCycleEnabled)
+end)
+
+setFarmBtn.MouseButton1Click:Connect(function()
+	local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		farmPosition = root.Position
+		setFarmBtn.Text = "Farm Point Saved (" .. math.floor(farmPosition.X) .. ", " .. math.floor(farmPosition.Z) .. ")"
+	end
+end)
+
+setSellBtn.MouseButton1Click:Connect(function()
+	local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		sellPosition = root.Position
+		setSellBtn.Text = "Sell Point Saved (" .. math.floor(sellPosition.X) .. ", " .. math.floor(sellPosition.Z) .. ")"
+	end
+end)
+
+testFishPlusBtn.MouseButton1Click:Connect(function()
+	fishCount = math.min(maxFishCapacity, fishCount + 25)
+	statusLabel.Text = "Fish: " .. fishCount .. "/" .. maxFishCapacity .. " | Updated"
+end)
+
+resetFishBtn.MouseButton1Click:Connect(function()
+	fishCount = 0
+	statusLabel.Text = "Fish: 0/" .. maxFishCapacity .. " | Reset"
+end)
+
+-- GUI Toggle Key Z
+local function setGuiVisible(visible)
+	guiVisible = visible
+	mainFrame.Visible = guiVisible
+end
+
+closeBtn.MouseButton1Click:Connect(function()
+	setGuiVisible(false)
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == GUI_TOGGLE_KEY then
+		setGuiVisible(not guiVisible)
+	end
+end)
+
+-- Auto Take Rod + Auto Cast Loop
+task.spawn(function()
+	while true do
+		task.wait(0.9)
+		if isCycleBusy then continue end
+
+		if autoTakeRodEnabled then
+			equipFishingRod()
+		end
+
+		if autoCastEnabled and not isMouseHeld then
+			local _, fishMarker = findVerticalReelGui()
+			if not fishMarker then
+				local rod = equipFishingRod()
+				if rod then
+					pcall(function()
+						rod:Activate()
+					end)
+					clickScreenCenter()
+				end
+			end
+		end
+	end
+end)
+
+-- Auto Reel Loop for Vertical Reel Bar
+RunService.RenderStepped:Connect(function()
+	if not isCycleBusy and autoReelEnabled then
+		stepAutoReel()
+	elseif isMouseHeld then
+		setLeftMouseHold(false)
+	end
+end)
+
+-- Background Loop for Auto Sell All & 100/100 Auto Walk Cycle
+task.spawn(function()
+	while true do
+		task.wait(0.4)
+
+		local backpack = LocalPlayer:FindFirstChild("Backpack")
+		if backpack then
+			local detectedFish = 0
+			for _, item in ipairs(backpack:GetChildren()) do
+				if item:IsA("Tool") and string.find(string.lower(item.Name), "fish") then
+					detectedFish += 1
+				end
+			end
+			if detectedFish > fishCount then
+				fishCount = math.min(maxFishCapacity, detectedFish)
+			end
+		end
+
+		if autoWalkCycleEnabled and not isCycleBusy and fishCount >= maxFishCapacity then
+			runFullSellAndReturnCycle()
+		elseif autoSellLoopEnabled and not isCycleBusy then
+			sellAllFishOneByOneWithScroll()
+			task.wait(1.0)
+		elseif not isCycleBusy then
+			statusLabel.Text = "Fish: " .. fishCount .. "/" .. maxFishCapacity .. (autoWalkCycleEnabled and " | Watching 100/100" or " | Ready")
+		end
+	end
+end)
