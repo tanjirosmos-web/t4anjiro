@@ -1,4 +1,4 @@
--- [[ NOTHING — OVERLAY + WELCOME + GAME CARD + FRIENDS ONLINE + MOVABLE "O" LOGO ]]
+-- [[ NOTHING — SCROLLABLE OVERLAY + WELCOME + GAME CARD + FRIENDS ONLINE + MOVABLE "O" LOGO ]]
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -9,18 +9,13 @@ local Stats = game:GetService("Stats")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local MarketplaceService = game:GetService("MarketplaceService")
-local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 
 local HUB_NAME = "NOTHING"
 local LOGO_TEXT = "O"
 local TOGGLE_OVERLAY_KEY = Enum.KeyCode.Z
-local TELEPORT_CLICK_KEY = Enum.KeyCode.R
 
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local OUR_GUI_NAME = "NothingOverlayGui"
-
-local RComboEnabled = true
-local isRComboRunning = false
 local startClock = os.clock()
 
 -- ==================== HIDE FOV & EXTERNAL GUIS ====================
@@ -163,89 +158,6 @@ local function ToggleBoostFps(state)
 	end)
 end
 
--- ==================== KEY R TELEPORT + SINGLE FAST LEFT CLICK ====================
-local function GetNearestTargetRoot()
-	local myChar = LocalPlayer.Character
-	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	if not myHrp then return nil end
-
-	local bestHrp = nil
-	local bestDist = math.huge
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and plr.Character then
-			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-			if hum and hum.Health > 0 and hrp then
-				local d = (hrp.Position - myHrp.Position).Magnitude
-				if d < bestDist then
-					bestDist = d
-					bestHrp = hrp
-				end
-			end
-		end
-	end
-
-	return bestHrp
-end
-
-local function FireSingleLeftClick()
-	local char = LocalPlayer.Character
-	local tool = char and char:FindFirstChildOfClass("Tool")
-
-	pcall(function()
-		if tool then
-			tool:Activate()
-		end
-	end)
-
-	pcall(function()
-		if mouse1press and mouse1release then
-			mouse1press()
-			task.wait(0.015)
-			mouse1release()
-		elseif VirtualInputManager then
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-			VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, true, game, 1)
-			task.wait(0.015)
-			VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 1)
-		end
-	end)
-end
-
-local function TriggerTeleportAndSingleClick()
-	if not RComboEnabled or isRComboRunning then return end
-	isRComboRunning = true
-
-	task.spawn(function()
-		pcall(function()
-			local char = LocalPlayer.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			local targetHrp = GetNearestTargetRoot()
-
-			if hrp and targetHrp then
-				local behindPos = targetHrp.Position - (targetHrp.CFrame.LookVector * 3.2)
-				local lookTarget = Vector3.new(targetHrp.Position.X, behindPos.Y, targetHrp.Position.Z)
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.AssemblyAngularVelocity = Vector3.zero
-				hrp.CFrame = CFrame.lookAt(behindPos, lookTarget)
-			elseif hrp then
-				local mouse = LocalPlayer:GetMouse()
-				if mouse and mouse.Hit then
-					local hitPos = mouse.Hit.Position
-					local dest = Vector3.new(hitPos.X, hrp.Position.Y, hitPos.Z)
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.CFrame = CFrame.new(dest + Vector3.new(0, 0.5, 0)) * hrp.CFrame.Rotation
-				end
-			end
-
-			FireSingleLeftClick()
-		end)
-		isRComboRunning = false
-	end)
-end
-
 -- ==================== GUI BUILD ====================
 local oldGui = PlayerGui:FindFirstChild(OUR_GUI_NAME)
 if oldGui then oldGui:Destroy() end
@@ -276,30 +188,24 @@ local function StyleCard(frame, radius, alpha, strokeAlpha)
 	return st
 end
 
--- Movable "O" Logo Card (always accessible & smooth drag)
-local LogoCard = Instance.new("Frame")
+-- Movable + Clickable "O" Logo Button
+local LogoCard = Instance.new("TextButton")
 LogoCard.Name = "LogoCard"
-LogoCard.Size = UDim2.new(0, 84, 0, 84)
-LogoCard.Position = UDim2.new(0, 24, 0.5, -42)
+LogoCard.Size = UDim2.new(0, 76, 0, 76)
+LogoCard.Position = UDim2.new(0, 24, 0.5, -38)
+LogoCard.Text = LOGO_TEXT
+LogoCard.TextColor3 = C_TXT
+LogoCard.Font = Enum.Font.GothamBlack
+LogoCard.TextSize = 42
 LogoCard.ClipsDescendants = true
+LogoCard.AutoButtonColor = false
 LogoCard.Active = true
 LogoCard.Visible = true
-LogoCard.ZIndex = 20
+LogoCard.ZIndex = 30
 LogoCard.Parent = ScreenGui
-StyleCard(LogoCard, 42, 0.14, 0.78)
+StyleCard(LogoCard, 38, 0.14, 0.78)
 
-local LogoLabel = Instance.new("TextLabel")
-LogoLabel.Name = "LogoLabel"
-LogoLabel.Size = UDim2.new(1, 0, 1, 0)
-LogoLabel.BackgroundTransparency = 1
-LogoLabel.Text = LOGO_TEXT
-LogoLabel.TextColor3 = C_TXT
-LogoLabel.Font = Enum.Font.GothamBlack
-LogoLabel.TextSize = 48
-LogoLabel.ZIndex = 21
-LogoLabel.Parent = LogoCard
-
--- Overlay Container (toggles on Z)
+-- Overlay Container (toggles on Z or clicking the O logo)
 local OverlayRoot = Instance.new("Frame")
 OverlayRoot.Name = "OverlayRoot"
 OverlayRoot.Size = UDim2.new(1, 0, 1, 0)
@@ -310,45 +216,68 @@ OverlayRoot.Visible = false
 OverlayRoot.ZIndex = 10
 OverlayRoot.Parent = ScreenGui
 
--- Top-Left: Welcome back, <PlayerName> + tag
+local OverlayScale = Instance.new("UIScale")
+OverlayScale.Scale = 0.96
+OverlayScale.Parent = OverlayRoot
+
+-- Scrollable UI Container so user can scroll smoothly when open
+local ScrollContainer = Instance.new("ScrollingFrame")
+ScrollContainer.Name = "ScrollContainer"
+ScrollContainer.Size = UDim2.new(1, 0, 1, 0)
+ScrollContainer.Position = UDim2.new(0, 0, 0, 0)
+ScrollContainer.BackgroundTransparency = 1
+ScrollContainer.BorderSizePixel = 0
+ScrollContainer.ScrollBarThickness = 4
+ScrollContainer.ScrollBarImageColor3 = Color3.fromRGB(140, 140, 155)
+ScrollContainer.CanvasSize = UDim2.new(0, 0, 0, 920)
+ScrollContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScrollContainer.ScrollingDirection = Enum.ScrollingDirection.Y
+ScrollContainer.ZIndex = 11
+ScrollContainer.Parent = OverlayRoot
+
+-- Top-Left: Welcome back, <PlayerName> (positioned below top bar so never hidden)
 local TopLeftBox = Instance.new("Frame")
-TopLeftBox.Size = UDim2.new(0, 340, 0, 74)
-TopLeftBox.Position = UDim2.new(0, 24, 0, 20)
-TopLeftBox.BackgroundTransparency = 1
+TopLeftBox.Size = UDim2.new(0, 380, 0, 82)
+TopLeftBox.Position = UDim2.new(0, 24, 0, 48)
+TopLeftBox.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+TopLeftBox.BackgroundTransparency = 0.35
+TopLeftBox.BorderSizePixel = 0
 TopLeftBox.ZIndex = 12
-TopLeftBox.Parent = OverlayRoot
+TopLeftBox.Parent = ScrollContainer
+Instance.new("UICorner", TopLeftBox).CornerRadius = UDim.new(0, 12)
 
 local WelcomeLabel = Instance.new("TextLabel")
-WelcomeLabel.Size = UDim2.new(1, 0, 0, 30)
-WelcomeLabel.Position = UDim2.new(0, 0, 0, 0)
+WelcomeLabel.Size = UDim2.new(1, -20, 0, 28)
+WelcomeLabel.Position = UDim2.new(0, 10, 0, 6)
 WelcomeLabel.BackgroundTransparency = 1
 WelcomeLabel.Text = "Welcome back, " .. LocalPlayer.Name
 WelcomeLabel.TextColor3 = C_TXT
 WelcomeLabel.Font = Enum.Font.GothamBold
-WelcomeLabel.TextSize = 24
+WelcomeLabel.TextSize = 22
+WelcomeLabel.TextTruncate = Enum.TextTruncate.AtEnd
 WelcomeLabel.TextXAlignment = Enum.TextXAlignment.Left
-WelcomeLabel.ZIndex = 12
+WelcomeLabel.ZIndex = 13
 WelcomeLabel.Parent = TopLeftBox
 
 local SubWelcome = Instance.new("TextLabel")
-SubWelcome.Size = UDim2.new(1, 0, 0, 16)
-SubWelcome.Position = UDim2.new(0, 0, 0, 30)
+SubWelcome.Size = UDim2.new(1, -20, 0, 16)
+SubWelcome.Position = UDim2.new(0, 10, 0, 34)
 SubWelcome.BackgroundTransparency = 1
-SubWelcome.Text = "Press Z to close  •  Press R for TP + 1 Click"
+SubWelcome.Text = "Press Z or click O to toggle  •  Scroll to view"
 SubWelcome.TextColor3 = C_MUTED
 SubWelcome.Font = Enum.Font.GothamMedium
-SubWelcome.TextSize = 12
+SubWelcome.TextSize = 11
 SubWelcome.TextXAlignment = Enum.TextXAlignment.Left
-SubWelcome.ZIndex = 12
+SubWelcome.ZIndex = 13
 SubWelcome.Parent = TopLeftBox
 
 local TagPill = Instance.new("Frame")
-TagPill.Size = UDim2.new(0, 118, 0, 22)
-TagPill.Position = UDim2.new(0, 0, 0, 50)
+TagPill.Size = UDim2.new(0, 118, 0, 20)
+TagPill.Position = UDim2.new(0, 10, 0, 54)
 TagPill.BackgroundColor3 = Color3.fromRGB(45, 24, 28)
 TagPill.BackgroundTransparency = 0.2
 TagPill.BorderSizePixel = 0
-TagPill.ZIndex = 12
+TagPill.ZIndex = 13
 TagPill.Parent = TopLeftBox
 Instance.new("UICorner", TagPill).CornerRadius = UDim.new(0, 6)
 
@@ -361,15 +290,15 @@ TagText.TextColor3 = Color3.fromRGB(245, 110, 120)
 TagText.Font = Enum.Font.GothamBold
 TagText.TextSize = 10
 TagText.TextXAlignment = Enum.TextXAlignment.Left
-TagText.ZIndex = 13
+TagText.ZIndex = 14
 TagText.Parent = TagPill
 
--- Top-Right: Clock pill
+-- Top-Right: Clock pill (below top bar)
 local ClockPill = Instance.new("Frame")
-ClockPill.Size = UDim2.new(0, 130, 0, 30)
-ClockPill.Position = UDim2.new(1, -154, 0, 20)
+ClockPill.Size = UDim2.new(0, 134, 0, 30)
+ClockPill.Position = UDim2.new(1, -158, 0, 48)
 ClockPill.ZIndex = 12
-ClockPill.Parent = OverlayRoot
+ClockPill.Parent = ScrollContainer
 StyleCard(ClockPill, 15, 0.18, 0.85)
 
 local ClockText = Instance.new("TextLabel")
@@ -383,13 +312,13 @@ ClockText.TextSize = 11
 ClockText.ZIndex = 13
 ClockText.Parent = ClockPill
 
--- Bottom-Right: Current Game Card + Server Stats + Friends Online
+-- Right Column Cards (Game Card + Server Stats + Friends Online)
 local GameCard = Instance.new("Frame")
 GameCard.Name = "CurrentGameCard"
-GameCard.Size = UDim2.new(0, 232, 0, 152)
-GameCard.Position = UDim2.new(1, -256, 1, -334)
+GameCard.Size = UDim2.new(0, 240, 0, 158)
+GameCard.Position = UDim2.new(1, -264, 0, 160)
 GameCard.ZIndex = 12
-GameCard.Parent = OverlayRoot
+GameCard.Parent = ScrollContainer
 StyleCard(GameCard, 14, 0.14, 0.86)
 
 local GameThumb = Instance.new("ImageLabel")
@@ -431,9 +360,9 @@ GameCreatorLabel.Parent = GameCard
 
 local GameSubLabel = Instance.new("TextLabel")
 GameSubLabel.Size = UDim2.new(1, -24, 0, 16)
-GameSubLabel.Position = UDim2.new(0, 12, 0, 74)
+GameSubLabel.Position = UDim2.new(0, 12, 0, 76)
 GameSubLabel.BackgroundTransparency = 1
-GameSubLabel.Text = "Job: " .. (game.JobId ~= "" and string.sub(game.JobId, 1, 12) or "Studio")
+GameSubLabel.Text = "Job: " .. (game.JobId ~= "" and string.sub(game.JobId, 1, 14) or "Studio")
 GameSubLabel.TextColor3 = C_MUTED
 GameSubLabel.Font = Enum.Font.GothamMedium
 GameSubLabel.TextSize = 10
@@ -460,18 +389,18 @@ RejoinBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- Server Stats Row
+-- Server Stats Card
 local ServerCard = Instance.new("Frame")
 ServerCard.Name = "ServerCard"
-ServerCard.Size = UDim2.new(0, 162, 0, 72)
-ServerCard.Position = UDim2.new(1, -426, 1, -254)
+ServerCard.Size = UDim2.new(0, 240, 0, 76)
+ServerCard.Position = UDim2.new(1, -264, 0, 330)
 ServerCard.ZIndex = 12
-ServerCard.Parent = OverlayRoot
+ServerCard.Parent = ScrollContainer
 StyleCard(ServerCard, 14, 0.14, 0.86)
 
 local ServerTitle = Instance.new("TextLabel")
-ServerTitle.Size = UDim2.new(1, -18, 0, 18)
-ServerTitle.Position = UDim2.new(0, 10, 0, 8)
+ServerTitle.Size = UDim2.new(1, -20, 0, 18)
+ServerTitle.Position = UDim2.new(0, 12, 0, 10)
 ServerTitle.BackgroundTransparency = 1
 ServerTitle.Text = "This server"
 ServerTitle.TextColor3 = C_MUTED
@@ -482,8 +411,8 @@ ServerTitle.ZIndex = 13
 ServerTitle.Parent = ServerCard
 
 local ServerMetrics = Instance.new("TextLabel")
-ServerMetrics.Size = UDim2.new(1, -18, 0, 34)
-ServerMetrics.Position = UDim2.new(0, 10, 0, 28)
+ServerMetrics.Size = UDim2.new(1, -20, 0, 30)
+ServerMetrics.Position = UDim2.new(0, 12, 0, 30)
 ServerMetrics.BackgroundTransparency = 1
 ServerMetrics.Text = #Players:GetPlayers() .. " Players  •  0ms"
 ServerMetrics.TextColor3 = C_TXT
@@ -496,10 +425,10 @@ ServerMetrics.Parent = ServerCard
 -- Friends Online Card
 local FriendsCard = Instance.new("Frame")
 FriendsCard.Name = "FriendsOnlineCard"
-FriendsCard.Size = UDim2.new(0, 232, 0, 162)
-FriendsCard.Position = UDim2.new(1, -256, 1, -172)
+FriendsCard.Size = UDim2.new(0, 240, 0, 174)
+FriendsCard.Position = UDim2.new(1, -264, 0, 418)
 FriendsCard.ZIndex = 12
-FriendsCard.Parent = OverlayRoot
+FriendsCard.Parent = ScrollContainer
 StyleCard(FriendsCard, 14, 0.14, 0.86)
 
 local FriendsHeader = Instance.new("TextLabel")
@@ -539,8 +468,8 @@ AvatarsLayout.Padding = UDim.new(0, 6)
 AvatarsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 
 local FriendsListText = Instance.new("TextLabel")
-FriendsListText.Size = UDim2.new(1, -24, 0, 44)
-FriendsListText.Position = UDim2.new(0, 12, 0, 82)
+FriendsListText.Size = UDim2.new(1, -24, 0, 50)
+FriendsListText.Position = UDim2.new(0, 12, 0, 84)
 FriendsListText.BackgroundTransparency = 1
 FriendsListText.Text = "Checking online friends..."
 FriendsListText.TextColor3 = C_MUTED
@@ -605,7 +534,6 @@ local function RefreshFriendsOnline()
 			end
 		end)
 
-		-- Fallback check against current server players
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= LocalPlayer then
 				local isFriend = false
@@ -684,40 +612,50 @@ RunService.Heartbeat:Connect(function()
 	ServerMetrics.Text = #Players:GetPlayers() .. " Players • " .. pingMs .. "ms • " .. upText
 end)
 
--- Non-freezing smooth toggle for Overlay
+-- Smooth animation when toggling Overlay (Z key or O logo click)
 local isOverlayOpen = false
-local overlayTween = nil
+local bgTween = nil
+local scaleTween = nil
 
-local function SetOverlayVisibleSmooth(open)
+local function SetOverlayVisibleAnimated(open)
 	isOverlayOpen = open
-	if overlayTween then
-		overlayTween:Cancel()
-		overlayTween = nil
-	end
+	if bgTween then bgTween:Cancel(); bgTween = nil end
+	if scaleTween then scaleTween:Cancel(); scaleTween = nil end
 
 	if open then
 		RefreshFriendsOnline()
 		OverlayRoot.Visible = true
-		OverlayRoot.BackgroundTransparency = 0.92
-		overlayTween = TweenService:Create(OverlayRoot, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		OverlayRoot.BackgroundTransparency = 1
+		OverlayScale.Scale = 0.94
+
+		bgTween = TweenService:Create(OverlayRoot, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 			BackgroundTransparency = 0.42
 		})
-		overlayTween:Play()
+		scaleTween = TweenService:Create(OverlayScale, TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Scale = 1
+		})
+		bgTween:Play()
+		scaleTween:Play()
 	else
-		overlayTween = TweenService:Create(OverlayRoot, TweenInfo.new(0.12, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+		bgTween = TweenService:Create(OverlayRoot, TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
 			BackgroundTransparency = 1
 		})
-		overlayTween.Completed:Once(function()
+		scaleTween = TweenService:Create(OverlayScale, TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+			Scale = 0.95
+		})
+		bgTween.Completed:Once(function()
 			if not isOverlayOpen then
 				OverlayRoot.Visible = false
 			end
 		end)
-		overlayTween:Play()
+		bgTween:Play()
+		scaleTween:Play()
 	end
 end
 
--- Smooth movable logo drag (PC + Mobile touch)
+-- Drag + Click handler for "O" Logo (drag moves it; quick click/tap opens/closes)
 local dragging = false
+local movedEnough = false
 local dragInput = nil
 local dragStart = Vector2.zero
 local startPos = UDim2.new()
@@ -725,15 +663,20 @@ local startPos = UDim2.new()
 LogoCard.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
+		movedEnough = false
 		dragStart = input.Position
 		startPos = LogoCard.Position
 		dragInput = input
 
 		input.Changed:Connect(function()
 			if input.UserInputState == Enum.UserInputState.End then
+				local wasClick = dragging and not movedEnough
 				dragging = false
 				if dragInput == input then
 					dragInput = nil
+				end
+				if wasClick then
+					SetOverlayVisibleAnimated(not isOverlayOpen)
 				end
 			end
 		end)
@@ -749,6 +692,9 @@ end)
 UserInputService.InputChanged:Connect(function(input)
 	if dragging and input == dragInput then
 		local delta = input.Position - dragStart
+		if delta.Magnitude > 5 then
+			movedEnough = true
+		end
 		LogoCard.Position = UDim2.new(
 			startPos.X.Scale,
 			startPos.X.Offset + delta.X,
@@ -761,8 +707,6 @@ end)
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 	if input.KeyCode == TOGGLE_OVERLAY_KEY then
-		SetOverlayVisibleSmooth(not isOverlayOpen)
-	elseif input.KeyCode == TELEPORT_CLICK_KEY then
-		TriggerTeleportAndSingleClick()
+		SetOverlayVisibleAnimated(not isOverlayOpen)
 	end
 end)
