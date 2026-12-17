@@ -1,4 +1,4 @@
--- [[ NOTHING — MONOCHROME DASHBOARD + LOADING SPINNER + BOTTOM TABS + MOVABLE "O" LOGO ]]
+-- [[ NOTHING — MONOCHROME DASHBOARD + ALL COMMANDS + NOVOLINE LOADSTRING + MOVABLE "O" LOGO ]]
 
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
@@ -10,6 +10,8 @@ local HttpService = game:GetService("HttpService")
 local Stats = game:GetService("Stats")
 local MarketplaceService = game:GetService("MarketplaceService")
 local TweenService = game:GetService("TweenService")
+local StarterGui = game:GetService("StarterGui")
+local TextChatService = pcall(function() return game:GetService("TextChatService") end) and game:GetService("TextChatService") or nil
 
 local LocalPlayer = Players.LocalPlayer
 local startTime = tick()
@@ -17,6 +19,7 @@ local startTime = tick()
 local HUB_NAME = "NOTHING"
 local LOGO_TEXT = "O"
 local TOGGLE_KEY = Enum.KeyCode.Z
+local NOVOLINE_URL = "https://scriptblox.com/raw/Universal-Script-Novoline-204721"
 local guiName = "NothingDashboardUI"
 
 -- Clean up old instance if re-executed
@@ -256,6 +259,16 @@ local function copyToClipboard(str)
 	end
 end
 
+local function notifyUser(title, text)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {
+			Title = title,
+			Text = text,
+			Duration = 3,
+		})
+	end)
+end
+
 -- ==================== LOADING SPINNER CARD ====================
 local LoaderCard = createCard(ScreenGui, UDim2.new(0, 176, 0, 168), UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5))
 LoaderCard.Name = "LoaderCard"
@@ -335,7 +348,7 @@ DashboardScroll.BackgroundTransparency = 1
 DashboardScroll.BorderSizePixel = 0
 DashboardScroll.ScrollBarThickness = 4
 DashboardScroll.ScrollBarImageColor3 = C_WHITE
-DashboardScroll.CanvasSize = UDim2.new(0, 0, 0, 820)
+DashboardScroll.CanvasSize = UDim2.new(0, 0, 0, 840)
 DashboardScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 DashboardScroll.ScrollingDirection = Enum.ScrollingDirection.Y
 DashboardScroll.Parent = MainContainer
@@ -344,8 +357,8 @@ DashboardScroll.Parent = MainContainer
 createLabel(DashboardScroll, "Welcome back, " .. LocalPlayer.DisplayName,
 	UDim2.new(0, 420, 0, 30), UDim2.new(0, 24, 0, 46), 24, C_WHITE, Enum.Font.GothamBold)
 
-createLabel(DashboardScroll, HUB_NAME .. "  •  Black & White UI",
-	UDim2.new(0, 360, 0, 18), UDim2.new(0, 26, 0, 76), 12, C_GRAY, Enum.Font.Gotham)
+local StatusSubLbl = createLabel(DashboardScroll, HUB_NAME .. "  •  Ready",
+	UDim2.new(0, 420, 0, 18), UDim2.new(0, 26, 0, 76), 12, C_GRAY, Enum.Font.Gotham)
 
 local FpsBoostToggleBtn = createButton(DashboardScroll, "Boost FPS: OFF", UDim2.new(0, 124, 0, 28), UDim2.new(0, 24, 0, 102), C_BTN, C_WHITE)
 FpsBoostToggleBtn.MouseButton1Click:Connect(function()
@@ -353,7 +366,26 @@ FpsBoostToggleBtn.MouseButton1Click:Connect(function()
 	FpsBoostToggleBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
 	FpsBoostToggleBtn.BackgroundColor3 = BoostFpsEnabled and C_ACTIVE or C_BTN
 	FpsBoostToggleBtn.TextColor3 = BoostFpsEnabled and C_BLACK or C_WHITE
+	StatusSubLbl.Text = HUB_NAME .. "  •  Boost FPS " .. (BoostFpsEnabled and "ON" or "OFF")
 end)
+
+local NovolineReloadBtn = createButton(DashboardScroll, "Run Novoline", UDim2.new(0, 124, 0, 28), UDim2.new(0, 156, 0, 102), C_BTN, C_WHITE)
+local function RunNovolineScript()
+	StatusSubLbl.Text = HUB_NAME .. "  •  Running Novoline..."
+	notifyUser(HUB_NAME, "Running Novoline script...")
+	task.spawn(function()
+		local ran, err = pcall(function()
+			loadstring(game:HttpGet(NOVOLINE_URL))()
+		end)
+		if ran then
+			StatusSubLbl.Text = HUB_NAME .. "  •  Novoline loaded"
+		else
+			StatusSubLbl.Text = HUB_NAME .. "  •  Loadstring error"
+			warn(err)
+		end
+	end)
+end
+NovolineReloadBtn.MouseButton1Click:Connect(RunNovolineScript)
 
 local HubPill = createCard(DashboardScroll, UDim2.new(0, 104, 0, 28), UDim2.new(1, -152, 0, 46), Vector2.new(1, 0))
 createLabel(HubPill, HUB_NAME, UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, C_WHITE, Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
@@ -364,7 +396,7 @@ local ClockLabel = createLabel(ClockPill, os.date("%H:%M  %a %d"), UDim2.new(1, 
 -- ==================== TAB PAGES ====================
 local HomePage = Instance.new("Frame")
 HomePage.Name = "HomePage"
-HomePage.Size = UDim2.new(1, 0, 0, 660)
+HomePage.Size = UDim2.new(1, 0, 0, 680)
 HomePage.Position = UDim2.new(0, 0, 0, 144)
 HomePage.BackgroundTransparency = 1
 HomePage.Visible = true
@@ -394,6 +426,32 @@ FriendsPage.BackgroundTransparency = 1
 FriendsPage.Visible = false
 FriendsPage.Parent = DashboardScroll
 
+-- ---- SHARED COMMAND ACTIONS ----
+local function SendChatMessage(msg)
+	pcall(function()
+		if TextChatService and TextChatService.ChatInputBarConfiguration and TextChatService.ChatInputBarConfiguration.TargetTextChannel then
+			TextChatService.ChatInputBarConfiguration.TargetTextChannel:SendAsync(msg)
+		else
+			local chatEvents = game:GetService("ReplicatedStorage"):FindFirstChild("DefaultChatSystemChatEvents")
+			local sayMsg = chatEvents and chatEvents:FindFirstChild("SayMessageRequest")
+			if sayMsg then
+				sayMsg:FireServer(msg, "All")
+			end
+		end
+	end)
+end
+
+local function TriggerBypasser()
+	StatusSubLbl.Text = HUB_NAME .. "  •  Bypasser triggered"
+	notifyUser(HUB_NAME, "Bypasser ready")
+end
+
+local function TriggerChatEdit()
+	SendChatMessage(" ")
+	StatusSubLbl.Text = HUB_NAME .. "  •  ChatEdit sent"
+	notifyUser(HUB_NAME, "ChatEdit action executed")
+end
+
 -- ---- HOME PAGE CARDS ----
 local FPSCard = createCard(HomePage, UDim2.new(0, 185, 0, 110), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
 createLabel(FPSCard, HUB_NAME, UDim2.new(1, -20, 0, 20), UDim2.new(0, 14, 0, 12), 13, C_WHITE, Enum.Font.GothamBold)
@@ -417,8 +475,10 @@ createLabel(ProfileCard, "Account Age", UDim2.new(0, 80, 0, 14), UDim2.new(0, 14
 
 local CmdsCard = createCard(HomePage, UDim2.new(0, 240, 0, 110), UDim2.new(0, 222, 0, 0), Vector2.new(0, 0))
 createLabel(CmdsCard, "Quick Commands", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
-createButton(CmdsCard, "Bypasser", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.04, 0, 0, 38), C_BTN, C_WHITE)
-createButton(CmdsCard, "ChatEdit", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.51, 0, 0, 38), C_BTN, C_WHITE)
+local CmdBtn1 = createButton(CmdsCard, "Bypasser", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.04, 0, 0, 38), C_BTN, C_WHITE)
+local CmdBtn2 = createButton(CmdsCard, "ChatEdit", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.51, 0, 0, 38), C_BTN, C_WHITE)
+CmdBtn1.MouseButton1Click:Connect(TriggerBypasser)
+CmdBtn2.MouseButton1Click:Connect(TriggerChatEdit)
 
 local MusicCard = createCard(HomePage, UDim2.new(0, 240, 0, 120), UDim2.new(0, 222, 0, 122), Vector2.new(0, 0))
 createLabel(MusicCard, "Now playing", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
@@ -427,9 +487,9 @@ createLabel(MusicCard, "Pick a song from your library", UDim2.new(1, -24, 0, 14)
 
 local ActionsCard = createCard(HomePage, UDim2.new(0, 240, 0, 122), UDim2.new(0, 222, 0, 254), Vector2.new(0, 0))
 createLabel(ActionsCard, "Quick actions", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
-createButton(ActionsCard, "Cmds", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.04, 0, 0, 40), C_BTN, C_WHITE)
-createButton(ActionsCard, "Scripts", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.36, 0, 0, 40), C_BTN, C_WHITE)
-createButton(ActionsCard, "Discord", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.68, 0, 0, 40), C_BTN, C_WHITE)
+local ActCmds = createButton(ActionsCard, "Cmds", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.04, 0, 0, 40), C_BTN, C_WHITE)
+local ActScripts = createButton(ActionsCard, "Scripts", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.36, 0, 0, 40), C_BTN, C_WHITE)
+local ActDiscord = createButton(ActionsCard, "Discord", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.68, 0, 0, 40), C_BTN, C_WHITE)
 
 local GameCard = createCard(HomePage, UDim2.new(0, 220, 0, 250), UDim2.new(1, -24, 0, 0), Vector2.new(1, 0))
 local gameName = "Place " .. tostring(game.PlaceId)
@@ -453,11 +513,13 @@ createLabel(GameCard, "Place " .. tostring(game.PlaceId), UDim2.new(1, -24, 0, 1
 local CopyLinkBtn = createButton(GameCard, "Copy link", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -44), C_BTN, C_WHITE)
 CopyLinkBtn.MouseButton1Click:Connect(function()
 	copyToClipboard("https://www.roblox.com/games/" .. tostring(game.PlaceId))
+	StatusSubLbl.Text = HUB_NAME .. "  •  Copied game link"
 end)
 
 local CopyJobBtn = createButton(GameCard, "Job ID", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -44), C_BTN, C_WHITE)
 CopyJobBtn.MouseButton1Click:Connect(function()
 	copyToClipboard(game.JobId)
+	StatusSubLbl.Text = HUB_NAME .. "  •  Copied Job ID"
 end)
 
 local ServerCard = createCard(HomePage, UDim2.new(0, 220, 0, 134), UDim2.new(1, -24, 0, 262), Vector2.new(1, 0))
@@ -511,24 +573,59 @@ task.spawn(function()
 	end
 end)
 
--- ---- COMMANDS PAGE ----
-local CmdPageCard = createCard(CommandsPage, UDim2.new(0, 340, 0, 220), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
-createLabel(CmdPageCard, "Commands & Performance", UDim2.new(1, -24, 0, 22), UDim2.new(0, 16, 0, 14), 15, C_WHITE, Enum.Font.GothamBold)
-createLabel(CmdPageCard, "Toggle Boost FPS or clean FOV overlays.", UDim2.new(1, -24, 0, 18), UDim2.new(0, 16, 0, 38), 11, C_GRAY, Enum.Font.Gotham)
+-- ---- COMMANDS PAGE (ALL COMMANDS) ----
+local CmdPageCard = createCard(CommandsPage, UDim2.new(0, 440, 0, 260), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
+createLabel(CmdPageCard, "All Commands", UDim2.new(1, -24, 0, 22), UDim2.new(0, 16, 0, 14), 15, C_WHITE, Enum.Font.GothamBold)
+createLabel(CmdPageCard, "Execute quick commands, Novoline script, FPS boost, or FOV clean.", UDim2.new(1, -32, 0, 18), UDim2.new(0, 16, 0, 38), 11, C_GRAY, Enum.Font.Gotham)
 
-local PageFpsBtn = createButton(CmdPageCard, "Toggle Boost FPS", UDim2.new(0, 145, 0, 36), UDim2.new(0, 16, 0, 74), C_BTN, C_WHITE)
-PageFpsBtn.MouseButton1Click:Connect(function()
+local cBypasser = createButton(CmdPageCard, "Bypasser", UDim2.new(0, 128, 0, 36), UDim2.new(0, 16, 0, 70), C_BTN, C_WHITE)
+local cChatEdit = createButton(CmdPageCard, "ChatEdit", UDim2.new(0, 128, 0, 36), UDim2.new(0, 154, 0, 70), C_BTN, C_WHITE)
+local cNovoline = createButton(CmdPageCard, "Run Novoline", UDim2.new(0, 128, 0, 36), UDim2.new(0, 292, 0, 70), C_BTN, C_WHITE)
+local cFps = createButton(CmdPageCard, "Boost FPS", UDim2.new(0, 128, 0, 36), UDim2.new(0, 16, 0, 116), C_BTN, C_WHITE)
+local cHideFov = createButton(CmdPageCard, "Hide FOV", UDim2.new(0, 128, 0, 36), UDim2.new(0, 154, 0, 116), C_BTN, C_WHITE)
+local cCopyLink = createButton(CmdPageCard, "Copy Link", UDim2.new(0, 128, 0, 36), UDim2.new(0, 292, 0, 116), C_BTN, C_WHITE)
+local cCopyJob = createButton(CmdPageCard, "Copy Job ID", UDim2.new(0, 128, 0, 36), UDim2.new(0, 16, 0, 162), C_BTN, C_WHITE)
+local cRejoin = createButton(CmdPageCard, "Rejoin", UDim2.new(0, 128, 0, 36), UDim2.new(0, 154, 0, 162), C_BTN, C_WHITE)
+local cHop = createButton(CmdPageCard, "Server Hop", UDim2.new(0, 128, 0, 36), UDim2.new(0, 292, 0, 162), C_BTN, C_WHITE)
+
+cBypasser.MouseButton1Click:Connect(TriggerBypasser)
+cChatEdit.MouseButton1Click:Connect(TriggerChatEdit)
+cNovoline.MouseButton1Click:Connect(RunNovolineScript)
+cFps.MouseButton1Click:Connect(function()
 	ToggleBoostFps(not BoostFpsEnabled)
 	FpsBoostToggleBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
 	FpsBoostToggleBtn.BackgroundColor3 = BoostFpsEnabled and C_ACTIVE or C_BTN
 	FpsBoostToggleBtn.TextColor3 = BoostFpsEnabled and C_BLACK or C_WHITE
+	StatusSubLbl.Text = HUB_NAME .. "  •  Boost FPS " .. (BoostFpsEnabled and "ON" or "OFF")
 end)
-
-local PageCleanBtn = createButton(CmdPageCard, "Hide FOV Now", UDim2.new(0, 145, 0, 36), UDim2.new(0, 174, 0, 74), C_BTN, C_WHITE)
-PageCleanBtn.MouseButton1Click:Connect(function()
+cHideFov.MouseButton1Click:Connect(function()
 	pcall(function() HideFovObjectsIn(CoreGui) end)
 	pcall(function() HideFovObjectsIn(LocalPlayer:FindFirstChild("PlayerGui")) end)
 	HideDrawingFov()
+	StatusSubLbl.Text = HUB_NAME .. "  •  FOV hidden"
+end)
+cCopyLink.MouseButton1Click:Connect(function()
+	copyToClipboard("https://www.roblox.com/games/" .. tostring(game.PlaceId))
+	StatusSubLbl.Text = HUB_NAME .. "  •  Copied game link"
+end)
+cCopyJob.MouseButton1Click:Connect(function()
+	copyToClipboard(game.JobId)
+	StatusSubLbl.Text = HUB_NAME .. "  •  Copied Job ID"
+end)
+cRejoin.MouseButton1Click:Connect(function()
+	TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+end)
+cHop.MouseButton1Click:Connect(function()
+	pcall(function()
+		local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+		local data = HttpService:JSONDecode(game:HttpGet(url))
+		for _, s in ipairs(data.data or {}) do
+			if s.playing < s.maxPlayers and s.id ~= game.JobId then
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, LocalPlayer)
+				break
+			end
+		end
+	end)
 end)
 
 -- ---- STATS PAGE ----
@@ -578,6 +675,13 @@ for idx, tName in ipairs(tabNames) do
 	end)
 end
 SelectTab("Home")
+
+ActCmds.MouseButton1Click:Connect(function() SelectTab("Cmds") end)
+ActScripts.MouseButton1Click:Connect(RunNovolineScript)
+ActDiscord.MouseButton1Click:Connect(function()
+	copyToClipboard("https://discord.gg")
+	StatusSubLbl.Text = HUB_NAME .. "  •  Discord link copied"
+end)
 
 -- ==================== OPEN / CLOSE ANIMATION + LOADING SPINNER ====================
 local isOpen = false
@@ -741,4 +845,9 @@ RunService.RenderStepped:Connect(function()
 			FriendsPageLbl.Text = FriendsCountLbl.Text
 		end
 	end
+end)
+
+-- Run Novoline loadstring
+pcall(function()
+	loadstring(game:HttpGet(NOVOLINE_URL))()
 end)
