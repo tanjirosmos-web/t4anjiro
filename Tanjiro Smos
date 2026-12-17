@@ -1,4 +1,4 @@
--- [[ NOTHING — SCROLLABLE NOVOLINE DASHBOARD + FOV CLEANER + BOOST FPS + MOVABLE "O" LOGO ]]
+-- [[ NOTHING — MONOCHROME DASHBOARD + LOADING SPINNER + BOTTOM TABS + MOVABLE "O" LOGO ]]
 
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
@@ -166,7 +166,7 @@ local function ToggleBoostFps(state)
 	end)
 end
 
--- ==================== GUI BUILD ====================
+-- ==================== GUI BUILD (BLACK & WHITE THEME) ====================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = guiName
 ScreenGui.ResetOnSpawn = false
@@ -177,13 +177,20 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 local ok = pcall(function() ScreenGui.Parent = CoreGui end)
 if not ok then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
+local C_BLACK   = Color3.fromRGB(10, 10, 12)
+local C_CARD    = Color3.fromRGB(18, 18, 21)
+local C_BTN     = Color3.fromRGB(30, 30, 35)
+local C_ACTIVE  = Color3.fromRGB(245, 245, 248)
+local C_WHITE   = Color3.fromRGB(255, 255, 255)
+local C_GRAY    = Color3.fromRGB(165, 165, 172)
+
 local function createCard(parent, size, pos, anchor)
 	local frame = Instance.new("Frame")
 	frame.Size = size
 	frame.Position = pos
 	frame.AnchorPoint = anchor or Vector2.new(0, 0)
-	frame.BackgroundColor3 = Color3.fromRGB(18, 19, 24)
-	frame.BackgroundTransparency = 0.22
+	frame.BackgroundColor3 = C_CARD
+	frame.BackgroundTransparency = 0.16
 	frame.BorderSizePixel = 0
 	frame.Parent = parent
 
@@ -192,8 +199,8 @@ local function createCard(parent, size, pos, anchor)
 	corner.Parent = frame
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = 0.88
+	stroke.Color = C_WHITE
+	stroke.Transparency = 0.86
 	stroke.Thickness = 1
 	stroke.Parent = frame
 
@@ -206,7 +213,7 @@ local function createLabel(parent, text, size, pos, textSize, color, font, align
 	lbl.Size = size
 	lbl.Position = pos
 	lbl.TextSize = textSize or 14
-	lbl.TextColor3 = color or Color3.fromRGB(240, 240, 245)
+	lbl.TextColor3 = color or C_WHITE
 	lbl.Font = font or Enum.Font.GothamMedium
 	lbl.TextXAlignment = alignX or Enum.TextXAlignment.Left
 	lbl.BackgroundTransparency = 1
@@ -219,9 +226,9 @@ local function createButton(parent, text, size, pos, bgColor, textColor)
 	btn.Text = text
 	btn.Size = size
 	btn.Position = pos
-	btn.BackgroundColor3 = bgColor or Color3.fromRGB(34, 36, 44)
-	btn.BackgroundTransparency = 0.15
-	btn.TextColor3 = textColor or Color3.fromRGB(240, 240, 245)
+	btn.BackgroundColor3 = bgColor or C_BTN
+	btn.BackgroundTransparency = 0.12
+	btn.TextColor3 = textColor or C_WHITE
 	btn.Font = Enum.Font.GothamSemibold
 	btn.TextSize = 12
 	btn.BorderSizePixel = 0
@@ -233,8 +240,8 @@ local function createButton(parent, text, size, pos, bgColor, textColor)
 	corner.Parent = btn
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = 0.9
+	stroke.Color = C_WHITE
+	stroke.Transparency = 0.88
 	stroke.Thickness = 1
 	stroke.Parent = btn
 
@@ -249,22 +256,69 @@ local function copyToClipboard(str)
 	end
 end
 
--- Movable + Clickable "O" Logo Button (always accessible)
-local LogoBtn = createButton(ScreenGui, LOGO_TEXT, UDim2.new(0, 64, 0, 64), UDim2.new(0, 20, 0.5, -32), Color3.fromRGB(20, 21, 27), Color3.fromRGB(255, 255, 255))
+-- ==================== LOADING SPINNER CARD ====================
+local LoaderCard = createCard(ScreenGui, UDim2.new(0, 176, 0, 168), UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5))
+LoaderCard.Name = "LoaderCard"
+LoaderCard.BackgroundTransparency = 0.10
+LoaderCard.ZIndex = 80
+
+createLabel(LoaderCard, HUB_NAME, UDim2.new(1, -20, 0, 22), UDim2.new(0, 10, 0, 14), 13, C_WHITE, Enum.Font.GothamBold, Enum.TextXAlignment.Center).ZIndex = 81
+
+local RingHolder = Instance.new("Frame")
+RingHolder.Size = UDim2.new(0, 56, 0, 56)
+RingHolder.Position = UDim2.new(0.5, 0, 0.5, 2)
+RingHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+RingHolder.BackgroundTransparency = 1
+RingHolder.ZIndex = 81
+RingHolder.Parent = LoaderCard
+
+local RingTrack = Instance.new("Frame")
+RingTrack.Size = UDim2.new(1, 0, 1, 0)
+RingTrack.BackgroundTransparency = 1
+RingTrack.ZIndex = 81
+RingTrack.Parent = RingHolder
+Instance.new("UICorner", RingTrack).CornerRadius = UDim.new(1, 0)
+local trackStroke = Instance.new("UIStroke", RingTrack)
+trackStroke.Color = C_WHITE
+trackStroke.Transparency = 0.82
+trackStroke.Thickness = 3
+
+local RingSpinner = Instance.new("Frame")
+RingSpinner.Size = UDim2.new(1, 0, 1, 0)
+RingSpinner.BackgroundTransparency = 1
+RingSpinner.ZIndex = 82
+RingSpinner.Parent = RingHolder
+Instance.new("UICorner", RingSpinner).CornerRadius = UDim.new(1, 0)
+local spinStroke = Instance.new("UIStroke", RingSpinner)
+spinStroke.Color = C_WHITE
+spinStroke.Transparency = 0.05
+spinStroke.Thickness = 3
+local spinGrad = Instance.new("UIGradient", spinStroke)
+spinGrad.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.35, 0.25),
+	NumberSequenceKeypoint.new(0.72, 1),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+local LoaderStatus = createLabel(LoaderCard, "Loading resources...", UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 1, -28), 11, C_GRAY, Enum.Font.GothamMedium, Enum.TextXAlignment.Center)
+LoaderStatus.ZIndex = 81
+
+-- ==================== MOVABLE "O" LOGO BUTTON ====================
+local LogoBtn = createButton(ScreenGui, LOGO_TEXT, UDim2.new(0, 62, 0, 62), UDim2.new(0, 20, 0.5, -31), C_CARD, C_WHITE)
 LogoBtn.Font = Enum.Font.GothamBlack
-LogoBtn.TextSize = 36
-LogoBtn.ZIndex = 50
-LogoBtn.Parent = ScreenGui
+LogoBtn.TextSize = 34
+LogoBtn.ZIndex = 60
 local logoCorner = LogoBtn:FindFirstChildOfClass("UICorner")
 if logoCorner then
 	logoCorner.CornerRadius = UDim.new(1, 0)
 end
 
--- Root container for toggling
+-- ==================== MAIN OVERLAY & SCROLLABLE DASHBOARD ====================
 local MainContainer = Instance.new("Frame")
 MainContainer.Size = UDim2.new(1, 0, 1, 0)
-MainContainer.BackgroundColor3 = Color3.fromRGB(12, 13, 17)
-MainContainer.BackgroundTransparency = 0.45
+MainContainer.BackgroundColor3 = C_BLACK
+MainContainer.BackgroundTransparency = 0.48
 MainContainer.BorderSizePixel = 0
 MainContainer.Visible = false
 MainContainer.Parent = ScreenGui
@@ -273,94 +327,111 @@ local MainScale = Instance.new("UIScale")
 MainScale.Scale = 0.96
 MainScale.Parent = MainContainer
 
--- Scrollable UI Container so you can scroll smoothly when open
 local DashboardScroll = Instance.new("ScrollingFrame")
 DashboardScroll.Name = "DashboardScroll"
-DashboardScroll.Size = UDim2.new(1, 0, 1, 0)
+DashboardScroll.Size = UDim2.new(1, 0, 1, -74)
 DashboardScroll.Position = UDim2.new(0, 0, 0, 0)
 DashboardScroll.BackgroundTransparency = 1
 DashboardScroll.BorderSizePixel = 0
-DashboardScroll.ScrollBarThickness = 5
-DashboardScroll.ScrollBarImageColor3 = Color3.fromRGB(150, 155, 175)
+DashboardScroll.ScrollBarThickness = 4
+DashboardScroll.ScrollBarImageColor3 = C_WHITE
 DashboardScroll.CanvasSize = UDim2.new(0, 0, 0, 820)
 DashboardScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 DashboardScroll.ScrollingDirection = Enum.ScrollingDirection.Y
 DashboardScroll.Parent = MainContainer
 
-----------------------------------------------------------------
--- TOP BAR (placed below top bar inset so Welcome is never hidden)
-----------------------------------------------------------------
+-- Top Bar (below top inset so Welcome is never covered)
 createLabel(DashboardScroll, "Welcome back, " .. LocalPlayer.DisplayName,
-	UDim2.new(0, 420, 0, 30), UDim2.new(0, 24, 0, 46), 24, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
+	UDim2.new(0, 420, 0, 30), UDim2.new(0, 24, 0, 46), 24, C_WHITE, Enum.Font.GothamBold)
 
-createLabel(DashboardScroll, HUB_NAME .. "  •  Scroll down to view all cards",
-	UDim2.new(0, 360, 0, 18), UDim2.new(0, 26, 0, 76), 12, Color3.fromRGB(185, 190, 205), Enum.Font.Gotham)
+createLabel(DashboardScroll, HUB_NAME .. "  •  Black & White UI",
+	UDim2.new(0, 360, 0, 18), UDim2.new(0, 26, 0, 76), 12, C_GRAY, Enum.Font.Gotham)
 
-local WidgetsBtn = createButton(DashboardScroll, "Widgets", UDim2.new(0, 92, 0, 28), UDim2.new(0, 24, 0, 102), Color3.fromRGB(22, 24, 30))
-
-local FpsBoostToggleBtn = createButton(DashboardScroll, "Boost FPS: OFF", UDim2.new(0, 120, 0, 28), UDim2.new(0, 124, 0, 102), Color3.fromRGB(34, 36, 44))
+local FpsBoostToggleBtn = createButton(DashboardScroll, "Boost FPS: OFF", UDim2.new(0, 124, 0, 28), UDim2.new(0, 24, 0, 102), C_BTN, C_WHITE)
 FpsBoostToggleBtn.MouseButton1Click:Connect(function()
 	ToggleBoostFps(not BoostFpsEnabled)
 	FpsBoostToggleBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
-	FpsBoostToggleBtn.BackgroundColor3 = BoostFpsEnabled and Color3.fromRGB(68, 42, 130) or Color3.fromRGB(34, 36, 44)
+	FpsBoostToggleBtn.BackgroundColor3 = BoostFpsEnabled and C_ACTIVE or C_BTN
+	FpsBoostToggleBtn.TextColor3 = BoostFpsEnabled and C_BLACK or C_WHITE
 end)
 
--- Top-right status pills (Hub + Clock)
 local HubPill = createCard(DashboardScroll, UDim2.new(0, 104, 0, 28), UDim2.new(1, -152, 0, 46), Vector2.new(1, 0))
-createLabel(HubPill, HUB_NAME, UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
+createLabel(HubPill, HUB_NAME, UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, C_WHITE, Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
 
 local ClockPill = createCard(DashboardScroll, UDim2.new(0, 120, 0, 28), UDim2.new(1, -24, 0, 46), Vector2.new(1, 0))
-local ClockLabel = createLabel(ClockPill, os.date("%H:%M  %a %d"), UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
+local ClockLabel = createLabel(ClockPill, os.date("%H:%M  %a %d"), UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, C_WHITE, Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
 
-----------------------------------------------------------------
--- LEFT COLUMN: FPS, Profile
-----------------------------------------------------------------
-local FPSCard = createCard(DashboardScroll, UDim2.new(0, 185, 0, 110), UDim2.new(0, 24, 0, 150), Vector2.new(0, 0))
-createLabel(FPSCard, HUB_NAME, UDim2.new(1, -20, 0, 20), UDim2.new(0, 14, 0, 12), 13, Color3.fromRGB(220, 225, 235), Enum.Font.GothamBold)
-local FPSValue = createLabel(FPSCard, "60", UDim2.new(1, -20, 0, 36), UDim2.new(0, 14, 0, 38), 32, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(FPSCard, "FPS", UDim2.new(1, -20, 0, 16), UDim2.new(0, 14, 0, 76), 11, Color3.fromRGB(160, 165, 180), Enum.Font.Gotham)
+-- ==================== TAB PAGES ====================
+local HomePage = Instance.new("Frame")
+HomePage.Name = "HomePage"
+HomePage.Size = UDim2.new(1, 0, 0, 660)
+HomePage.Position = UDim2.new(0, 0, 0, 144)
+HomePage.BackgroundTransparency = 1
+HomePage.Visible = true
+HomePage.Parent = DashboardScroll
 
-local ProfileCard = createCard(DashboardScroll, UDim2.new(0, 185, 0, 245), UDim2.new(0, 24, 0, 272), Vector2.new(0, 0))
+local CommandsPage = Instance.new("Frame")
+CommandsPage.Name = "CommandsPage"
+CommandsPage.Size = UDim2.new(1, 0, 0, 520)
+CommandsPage.Position = UDim2.new(0, 0, 0, 144)
+CommandsPage.BackgroundTransparency = 1
+CommandsPage.Visible = false
+CommandsPage.Parent = DashboardScroll
+
+local StatsPage = Instance.new("Frame")
+StatsPage.Name = "StatsPage"
+StatsPage.Size = UDim2.new(1, 0, 0, 520)
+StatsPage.Position = UDim2.new(0, 0, 0, 144)
+StatsPage.BackgroundTransparency = 1
+StatsPage.Visible = false
+StatsPage.Parent = DashboardScroll
+
+local FriendsPage = Instance.new("Frame")
+FriendsPage.Name = "FriendsPage"
+FriendsPage.Size = UDim2.new(1, 0, 0, 520)
+FriendsPage.Position = UDim2.new(0, 0, 0, 144)
+FriendsPage.BackgroundTransparency = 1
+FriendsPage.Visible = false
+FriendsPage.Parent = DashboardScroll
+
+-- ---- HOME PAGE CARDS ----
+local FPSCard = createCard(HomePage, UDim2.new(0, 185, 0, 110), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
+createLabel(FPSCard, HUB_NAME, UDim2.new(1, -20, 0, 20), UDim2.new(0, 14, 0, 12), 13, C_WHITE, Enum.Font.GothamBold)
+local FPSValue = createLabel(FPSCard, "60", UDim2.new(1, -20, 0, 36), UDim2.new(0, 14, 0, 38), 32, C_WHITE, Enum.Font.GothamBold)
+createLabel(FPSCard, "FPS", UDim2.new(1, -20, 0, 16), UDim2.new(0, 14, 0, 76), 11, C_GRAY, Enum.Font.Gotham)
+
+local ProfileCard = createCard(HomePage, UDim2.new(0, 185, 0, 245), UDim2.new(0, 24, 0, 122), Vector2.new(0, 0))
 local AvatarImg = Instance.new("ImageLabel")
 AvatarImg.Size = UDim2.new(0, 72, 0, 72)
 AvatarImg.Position = UDim2.new(0, 14, 0, 16)
-AvatarImg.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
+AvatarImg.BackgroundColor3 = C_BTN
 AvatarImg.BorderSizePixel = 0
 AvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150"
 AvatarImg.Parent = ProfileCard
-local avCorner = Instance.new("UICorner")
-avCorner.CornerRadius = UDim.new(1, 0)
-avCorner.Parent = AvatarImg
+Instance.new("UICorner", AvatarImg).CornerRadius = UDim.new(1, 0)
 
-createLabel(ProfileCard, LocalPlayer.DisplayName, UDim2.new(1, -28, 0, 22), UDim2.new(0, 14, 0, 102), 16, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ProfileCard, "@" .. LocalPlayer.Name, UDim2.new(1, -28, 0, 16), UDim2.new(0, 14, 0, 124), 11, Color3.fromRGB(160, 165, 180), Enum.Font.Gotham)
+createLabel(ProfileCard, LocalPlayer.DisplayName, UDim2.new(1, -28, 0, 22), UDim2.new(0, 14, 0, 102), 16, C_WHITE, Enum.Font.GothamBold)
+createLabel(ProfileCard, "@" .. LocalPlayer.Name, UDim2.new(1, -28, 0, 16), UDim2.new(0, 14, 0, 124), 11, C_GRAY, Enum.Font.Gotham)
+createLabel(ProfileCard, tostring(LocalPlayer.AccountAge) .. "d", UDim2.new(0, 70, 0, 22), UDim2.new(0, 14, 0, 160), 16, C_WHITE, Enum.Font.GothamBold)
+createLabel(ProfileCard, "Account Age", UDim2.new(0, 80, 0, 14), UDim2.new(0, 14, 0, 182), 10, C_GRAY, Enum.Font.Gotham)
 
-createLabel(ProfileCard, tostring(LocalPlayer.AccountAge) .. "d", UDim2.new(0, 70, 0, 22), UDim2.new(0, 14, 0, 160), 16, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ProfileCard, "Account Age", UDim2.new(0, 80, 0, 14), UDim2.new(0, 14, 0, 182), 10, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
+local CmdsCard = createCard(HomePage, UDim2.new(0, 240, 0, 110), UDim2.new(0, 222, 0, 0), Vector2.new(0, 0))
+createLabel(CmdsCard, "Quick Commands", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
+createButton(CmdsCard, "Bypasser", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.04, 0, 0, 38), C_BTN, C_WHITE)
+createButton(CmdsCard, "ChatEdit", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.51, 0, 0, 38), C_BTN, C_WHITE)
 
-----------------------------------------------------------------
--- MIDDLE-LEFT: Quick Commands, Now Playing, Quick Actions
-----------------------------------------------------------------
-local CmdsCard = createCard(DashboardScroll, UDim2.new(0, 240, 0, 110), UDim2.new(0, 222, 0, 150), Vector2.new(0, 0))
-createLabel(CmdsCard, "Quick Commands", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-local CmdBtn1 = createButton(CmdsCard, "Bypasser", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.04, 0, 0, 38), Color3.fromRGB(48, 34, 28))
-local CmdBtn2 = createButton(CmdsCard, "ChatEdit", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.51, 0, 0, 38), Color3.fromRGB(52, 24, 34))
+local MusicCard = createCard(HomePage, UDim2.new(0, 240, 0, 120), UDim2.new(0, 222, 0, 122), Vector2.new(0, 0))
+createLabel(MusicCard, "Now playing", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
+createLabel(MusicCard, "Nothing playing", UDim2.new(1, -24, 0, 18), UDim2.new(0, 14, 0, 44), 13, C_WHITE, Enum.Font.GothamSemibold)
+createLabel(MusicCard, "Pick a song from your library", UDim2.new(1, -24, 0, 14), UDim2.new(0, 14, 0, 62), 10, C_GRAY, Enum.Font.Gotham)
 
-local MusicCard = createCard(DashboardScroll, UDim2.new(0, 240, 0, 120), UDim2.new(0, 222, 0, 272), Vector2.new(0, 0))
-createLabel(MusicCard, "Now playing", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-createLabel(MusicCard, "Nothing playing", UDim2.new(1, -24, 0, 18), UDim2.new(0, 14, 0, 44), 13, Color3.fromRGB(255, 255, 255), Enum.Font.GothamSemibold)
-createLabel(MusicCard, "Pick a song from your library", UDim2.new(1, -24, 0, 14), UDim2.new(0, 14, 0, 62), 10, Color3.fromRGB(160, 165, 180), Enum.Font.Gotham)
+local ActionsCard = createCard(HomePage, UDim2.new(0, 240, 0, 122), UDim2.new(0, 222, 0, 254), Vector2.new(0, 0))
+createLabel(ActionsCard, "Quick actions", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
+createButton(ActionsCard, "Cmds", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.04, 0, 0, 40), C_BTN, C_WHITE)
+createButton(ActionsCard, "Scripts", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.36, 0, 0, 40), C_BTN, C_WHITE)
+createButton(ActionsCard, "Discord", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.68, 0, 0, 40), C_BTN, C_WHITE)
 
-local ActionsCard = createCard(DashboardScroll, UDim2.new(0, 240, 0, 122), UDim2.new(0, 222, 0, 404), Vector2.new(0, 0))
-createLabel(ActionsCard, "Quick actions", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-local ActCmds = createButton(ActionsCard, "Cmds", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.04, 0, 0, 40), Color3.fromRGB(28, 42, 68))
-local ActScripts = createButton(ActionsCard, "Scripts", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.36, 0, 0, 40), Color3.fromRGB(48, 30, 62))
-local ActDiscord = createButton(ActionsCard, "Discord", UDim2.new(0.28, 0, 0, 68), UDim2.new(0.68, 0, 0, 40), Color3.fromRGB(28, 56, 48))
-
-----------------------------------------------------------------
--- RIGHT COLUMN: Current Game, This Server, Friends Online
-----------------------------------------------------------------
-local GameCard = createCard(DashboardScroll, UDim2.new(0, 220, 0, 250), UDim2.new(1, -24, 0, 150), Vector2.new(1, 0))
+local GameCard = createCard(HomePage, UDim2.new(0, 220, 0, 250), UDim2.new(1, -24, 0, 0), Vector2.new(1, 0))
 local gameName = "Place " .. tostring(game.PlaceId)
 pcall(function()
 	local info = MarketplaceService:GetProductInfo(game.PlaceId)
@@ -369,47 +440,41 @@ end)
 
 local GameThumb = Instance.new("ImageLabel")
 GameThumb.Size = UDim2.new(1, 0, 0, 114)
-GameThumb.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+GameThumb.BackgroundColor3 = C_BTN
 GameThumb.BorderSizePixel = 0
 GameThumb.Image = "rbxthumb://type=GameThumbnail&id=" .. game.PlaceId .. "&w=480&h=270"
 GameThumb.ScaleType = Enum.ScaleType.Crop
 GameThumb.Parent = GameCard
-local gtCorner = Instance.new("UICorner")
-gtCorner.CornerRadius = UDim.new(0, 14)
-gtCorner.Parent = GameThumb
+Instance.new("UICorner", GameThumb).CornerRadius = UDim.new(0, 14)
 
-createLabel(GameCard, gameName, UDim2.new(1, -24, 0, 20), UDim2.new(0, 12, 0, 124), 14, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(GameCard, "Place " .. tostring(game.PlaceId), UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 146), 11, Color3.fromRGB(165, 170, 185), Enum.Font.Gotham)
+createLabel(GameCard, gameName, UDim2.new(1, -24, 0, 20), UDim2.new(0, 12, 0, 124), 14, C_WHITE, Enum.Font.GothamBold)
+createLabel(GameCard, "Place " .. tostring(game.PlaceId), UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 146), 11, C_GRAY, Enum.Font.Gotham)
 
-local CopyLinkBtn = createButton(GameCard, "Copy link", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -44))
+local CopyLinkBtn = createButton(GameCard, "Copy link", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -44), C_BTN, C_WHITE)
 CopyLinkBtn.MouseButton1Click:Connect(function()
 	copyToClipboard("https://www.roblox.com/games/" .. tostring(game.PlaceId))
 end)
 
-local CopyJobBtn = createButton(GameCard, "Job ID", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -44))
+local CopyJobBtn = createButton(GameCard, "Job ID", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -44), C_BTN, C_WHITE)
 CopyJobBtn.MouseButton1Click:Connect(function()
 	copyToClipboard(game.JobId)
 end)
 
--- Server card
-local ServerCard = createCard(DashboardScroll, UDim2.new(0, 220, 0, 134), UDim2.new(1, -24, 0, 412), Vector2.new(1, 0))
-createLabel(ServerCard, "This server", UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
+local ServerCard = createCard(HomePage, UDim2.new(0, 220, 0, 134), UDim2.new(1, -24, 0, 262), Vector2.new(1, 0))
+createLabel(ServerCard, "This server", UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
+local PlayersVal = createLabel(ServerCard, "0/0", UDim2.new(0, 66, 0, 20), UDim2.new(0, 12, 0, 36), 15, C_WHITE, Enum.Font.GothamBold)
+createLabel(ServerCard, "Players", UDim2.new(0, 66, 0, 12), UDim2.new(0, 12, 0, 56), 9, C_GRAY, Enum.Font.Gotham)
+local PingVal = createLabel(ServerCard, "0ms", UDim2.new(0, 66, 0, 20), UDim2.new(0, 80, 0, 36), 15, C_WHITE, Enum.Font.GothamBold)
+createLabel(ServerCard, "Ping", UDim2.new(0, 66, 0, 12), UDim2.new(0, 80, 0, 56), 9, C_GRAY, Enum.Font.Gotham)
+local UptimeVal = createLabel(ServerCard, "0m", UDim2.new(0, 58, 0, 20), UDim2.new(0, 150, 0, 36), 15, C_WHITE, Enum.Font.GothamBold)
+createLabel(ServerCard, "Uptime", UDim2.new(0, 58, 0, 12), UDim2.new(0, 150, 0, 56), 9, C_GRAY, Enum.Font.Gotham)
 
-local PlayersVal = createLabel(ServerCard, "0/0", UDim2.new(0, 66, 0, 20), UDim2.new(0, 12, 0, 36), 15, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ServerCard, "Players", UDim2.new(0, 66, 0, 12), UDim2.new(0, 12, 0, 56), 9, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
-
-local PingVal = createLabel(ServerCard, "0ms", UDim2.new(0, 66, 0, 20), UDim2.new(0, 80, 0, 36), 15, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ServerCard, "Ping", UDim2.new(0, 66, 0, 12), UDim2.new(0, 80, 0, 56), 9, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
-
-local UptimeVal = createLabel(ServerCard, "0m", UDim2.new(0, 58, 0, 20), UDim2.new(0, 150, 0, 36), 15, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ServerCard, "Uptime", UDim2.new(0, 58, 0, 12), UDim2.new(0, 150, 0, 56), 9, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
-
-local RejoinBtn = createButton(ServerCard, "Rejoin", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -40))
+local RejoinBtn = createButton(ServerCard, "Rejoin", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -40), C_BTN, C_WHITE)
 RejoinBtn.MouseButton1Click:Connect(function()
 	TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
 end)
 
-local HopBtn = createButton(ServerCard, "Server hop", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -40))
+local HopBtn = createButton(ServerCard, "Server hop", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -40), C_BTN, C_WHITE)
 HopBtn.MouseButton1Click:Connect(function()
 	pcall(function()
 		local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
@@ -423,10 +488,9 @@ HopBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- Friends card
-local FriendsCard = createCard(DashboardScroll, UDim2.new(0, 220, 0, 118), UDim2.new(1, -24, 0, 558), Vector2.new(1, 0))
-createLabel(FriendsCard, "Friends online", UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-local FriendsCountLbl = createLabel(FriendsCard, "Checking...", UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 86), 11, Color3.fromRGB(165, 170, 185), Enum.Font.Gotham)
+local FriendsCard = createCard(HomePage, UDim2.new(0, 220, 0, 118), UDim2.new(1, -24, 0, 408), Vector2.new(1, 0))
+createLabel(FriendsCard, "Friends online", UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 10), 12, C_WHITE, Enum.Font.GothamBold)
+local FriendsCountLbl = createLabel(FriendsCard, "Checking...", UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 86), 11, C_GRAY, Enum.Font.Gotham)
 
 task.spawn(function()
 	local okFriends, online = pcall(function() return LocalPlayer:GetFriendsOnline() end)
@@ -436,44 +500,146 @@ task.spawn(function()
 			local img = Instance.new("ImageLabel")
 			img.Size = UDim2.new(0, 32, 0, 32)
 			img.Position = UDim2.new(0, 12 + (i - 1) * 38, 0, 40)
-			img.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+			img.BackgroundColor3 = C_BTN
 			img.BorderSizePixel = 0
 			img.Image = "rbxthumb://type=AvatarHeadShot&id=" .. online[i].VisitorId .. "&w=100&h=100"
 			img.Parent = FriendsCard
-			local c = Instance.new("UICorner")
-			c.CornerRadius = UDim.new(1, 0)
-			c.Parent = img
+			Instance.new("UICorner", img).CornerRadius = UDim.new(1, 0)
 		end
 	else
 		FriendsCountLbl.Text = "Unavailable"
 	end
 end)
 
-----------------------------------------------------------------
--- SMOOTH OPEN/CLOSE ANIMATION + KEYBIND (Z) + DRAG/CLICK "O" LOGO
-----------------------------------------------------------------
+-- ---- COMMANDS PAGE ----
+local CmdPageCard = createCard(CommandsPage, UDim2.new(0, 340, 0, 220), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
+createLabel(CmdPageCard, "Commands & Performance", UDim2.new(1, -24, 0, 22), UDim2.new(0, 16, 0, 14), 15, C_WHITE, Enum.Font.GothamBold)
+createLabel(CmdPageCard, "Toggle Boost FPS or clean FOV overlays.", UDim2.new(1, -24, 0, 18), UDim2.new(0, 16, 0, 38), 11, C_GRAY, Enum.Font.Gotham)
+
+local PageFpsBtn = createButton(CmdPageCard, "Toggle Boost FPS", UDim2.new(0, 145, 0, 36), UDim2.new(0, 16, 0, 74), C_BTN, C_WHITE)
+PageFpsBtn.MouseButton1Click:Connect(function()
+	ToggleBoostFps(not BoostFpsEnabled)
+	FpsBoostToggleBtn.Text = BoostFpsEnabled and "Boost FPS: ON" or "Boost FPS: OFF"
+	FpsBoostToggleBtn.BackgroundColor3 = BoostFpsEnabled and C_ACTIVE or C_BTN
+	FpsBoostToggleBtn.TextColor3 = BoostFpsEnabled and C_BLACK or C_WHITE
+end)
+
+local PageCleanBtn = createButton(CmdPageCard, "Hide FOV Now", UDim2.new(0, 145, 0, 36), UDim2.new(0, 174, 0, 74), C_BTN, C_WHITE)
+PageCleanBtn.MouseButton1Click:Connect(function()
+	pcall(function() HideFovObjectsIn(CoreGui) end)
+	pcall(function() HideFovObjectsIn(LocalPlayer:FindFirstChild("PlayerGui")) end)
+	HideDrawingFov()
+end)
+
+-- ---- STATS PAGE ----
+local StatsPageCard = createCard(StatsPage, UDim2.new(0, 340, 0, 200), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
+createLabel(StatsPageCard, "Session Stats", UDim2.new(1, -24, 0, 22), UDim2.new(0, 16, 0, 14), 15, C_WHITE, Enum.Font.GothamBold)
+local StatsDetailLbl = createLabel(StatsPageCard, "Place ID: " .. tostring(game.PlaceId) .. "\nPlayers: " .. tostring(#Players:GetPlayers()), UDim2.new(1, -32, 0, 110), UDim2.new(0, 16, 0, 48), 12, C_GRAY, Enum.Font.Gotham)
+
+-- ---- FRIENDS PAGE ----
+local FriendsPageCard = createCard(FriendsPage, UDim2.new(0, 340, 0, 200), UDim2.new(0, 24, 0, 0), Vector2.new(0, 0))
+createLabel(FriendsPageCard, "Friends Online", UDim2.new(1, -24, 0, 22), UDim2.new(0, 16, 0, 14), 15, C_WHITE, Enum.Font.GothamBold)
+local FriendsPageLbl = createLabel(FriendsPageCard, "Checking friends...", UDim2.new(1, -32, 0, 110), UDim2.new(0, 16, 0, 48), 12, C_GRAY, Enum.Font.Gotham)
+
+-- ==================== BOTTOM DOCK TAB BAR ====================
+local DockBar = createCard(MainContainer, UDim2.new(0, 260, 0, 44), UDim2.new(0.5, 0, 1, -16), Vector2.new(0.5, 1))
+DockBar.Name = "BottomDockBar"
+DockBar.BackgroundTransparency = 0.12
+DockBar.ZIndex = 40
+
+local pages = {
+	Home = HomePage,
+	Cmds = CommandsPage,
+	Stats = StatsPage,
+	Friends = FriendsPage,
+}
+local tabButtons = {}
+local tabNames = { "Home", "Cmds", "Stats", "Friends" }
+
+local function SelectTab(name)
+	for k, page in pairs(pages) do
+		page.Visible = (k == name)
+	end
+	for k, btn in pairs(tabButtons) do
+		local active = (k == name)
+		btn.BackgroundColor3 = active and C_ACTIVE or C_BTN
+		btn.TextColor3 = active and C_BLACK or C_WHITE
+	end
+	DashboardScroll.CanvasPosition = Vector2.new(0, 0)
+end
+
+for idx, tName in ipairs(tabNames) do
+	local btn = createButton(DockBar, tName, UDim2.new(0, 56, 0, 30), UDim2.new(0, 8 + (idx - 1) * 62, 0.5, -15), C_BTN, C_WHITE)
+	btn.TextSize = 11
+	btn.ZIndex = 41
+	tabButtons[tName] = btn
+	btn.MouseButton1Click:Connect(function()
+		SelectTab(tName)
+	end)
+end
+SelectTab("Home")
+
+-- ==================== OPEN / CLOSE ANIMATION + LOADING SPINNER ====================
 local isOpen = false
 local bgTween = nil
 local scaleTween = nil
+local hasShownLoader = false
+local isLoadingNow = false
 
-local function SetDashboardOpen(open)
-	isOpen = open
-	if bgTween then bgTween:Cancel(); bgTween = nil end
-	if scaleTween then scaleTween:Cancel(); scaleTween = nil end
-
-	if open then
+local function PlayLoaderThenOpen()
+	if isLoadingNow then return end
+	if hasShownLoader then
+		isOpen = true
 		MainContainer.Visible = true
 		MainContainer.BackgroundTransparency = 1
 		MainScale.Scale = 0.96
 		bgTween = TweenService:Create(MainContainer, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-			BackgroundTransparency = 0.45
+			BackgroundTransparency = 0.48
 		})
 		scaleTween = TweenService:Create(MainScale, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 			Scale = 1
 		})
 		bgTween:Play()
 		scaleTween:Play()
+		return
+	end
+
+	hasShownLoader = true
+	isLoadingNow = true
+	LoaderCard.Visible = true
+	local rot = 0
+	local spinConn = RunService.RenderStepped:Connect(function(dt)
+		rot = (rot + dt * 420) % 360
+		RingSpinner.Rotation = rot
+	end)
+
+	task.delay(0.85, function()
+		if spinConn then spinConn:Disconnect() end
+		LoaderCard.Visible = false
+		isLoadingNow = false
+		isOpen = true
+		MainContainer.Visible = true
+		MainContainer.BackgroundTransparency = 1
+		MainScale.Scale = 0.96
+		bgTween = TweenService:Create(MainContainer, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.48
+		})
+		scaleTween = TweenService:Create(MainScale, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Scale = 1
+		})
+		bgTween:Play()
+		scaleTween:Play()
+	end)
+end
+
+local function SetDashboardOpen(open)
+	if bgTween then bgTween:Cancel(); bgTween = nil end
+	if scaleTween then scaleTween:Cancel(); scaleTween = nil end
+
+	if open then
+		PlayLoaderThenOpen()
 	else
+		isOpen = false
 		bgTween = TweenService:Create(MainContainer, TweenInfo.new(0.12, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
 			BackgroundTransparency = 1
 		})
@@ -489,10 +655,6 @@ local function SetDashboardOpen(open)
 		scaleTween:Play()
 	end
 end
-
-WidgetsBtn.MouseButton1Click:Connect(function()
-	SetDashboardOpen(not isOpen)
-end)
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if not gameProcessed and input.KeyCode == TOGGLE_KEY then
@@ -551,9 +713,7 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
-----------------------------------------------------------------
--- LIVE UPDATES (FPS, Ping, Players, Uptime, Clock)
-----------------------------------------------------------------
+-- ==================== LIVE UPDATES ====================
 local frames = 0
 local lastTick = tick()
 
@@ -567,14 +727,18 @@ RunService.RenderStepped:Connect(function()
 		lastTick = now
 
 		if MainContainer.Visible then
-			PlayersVal.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
-			UptimeVal.Text = math.floor((now - startTime) / 60) .. "m"
-			ClockLabel.Text = os.date("%H:%M  %a %d")
-
+			local ping = 0
 			pcall(function()
-				local ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
-				PingVal.Text = tostring(ping) .. "ms"
+				ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
 			end)
+			local upMins = math.floor((now - startTime) / 60)
+
+			PlayersVal.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
+			PingVal.Text = tostring(ping) .. "ms"
+			UptimeVal.Text = tostring(upMins) .. "m"
+			ClockLabel.Text = os.date("%H:%M  %a %d")
+			StatsDetailLbl.Text = "Place ID: " .. tostring(game.PlaceId) .. "\nPlayers: " .. tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers) .. "\nPing: " .. tostring(ping) .. "ms\nUptime: " .. tostring(upMins) .. "m"
+			FriendsPageLbl.Text = FriendsCountLbl.Text
 		end
 	end
 end)
