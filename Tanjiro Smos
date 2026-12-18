@@ -1,626 +1,427 @@
--- Death Note Logo Launcher + Tabbed HUD (Home / Commands / Settings)
--- Place in StarterPlayerScripts / StarterGui or execute directly
+-- Auto Mine (PC Only) + Auto Click E + Auto Smelter + SPP
+-- All toggles start OFF; no FOV changes; no fullscreen dark overlay.
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local MarketplaceService = game:GetService("MarketplaceService")
+local UserInputService = game:GetService("UserInputService")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 local Stats = game:GetService("Stats")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
-local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+if not player then return end
+
+local playerGui = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 10)
+if not playerGui then return end
+
+local VirtualInputManager = nil
+pcall(function()
+	VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+
+local isPC = UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
 
 local CONFIG = {
-	LogoId = "rbxassetid://78362648391348",
-	ToggleKey = Enum.KeyCode.Z,
-	LogoSizeMobile = 50,
-	LogoSizeDesktop = 68,
-	FovDefault = 70,
-	FovOpen = 50,
-	TopSafeY = 66, -- Clears Roblox topbar & mobile icons
+	PcOnlyAutoMine = true,
+	AutoMineKey = Enum.KeyCode.F6,
+	MineKeywords = { "mine", "ore", "rock", "stone", "node" },
+	SmelterKeywords = { "process stone", "smelter", "processor", "furnace" },
+	MaxPromptDistance = 22,
+	PromptCooldown = 0.45,
+	MineSwingInterval = 0.35,
+	SmelterInterval = 0.8,
+	WalkToTarget = true,
 }
 
-local THEME = {
-	Bg = Color3.fromRGB(0, 0, 0),
-	Card = Color3.fromRGB(14, 14, 16),
-	Button = Color3.fromRGB(24, 24, 28),
-	Stroke = Color3.fromRGB(78, 78, 86),
-	Text = Color3.fromRGB(255, 255, 255),
-	SubText = Color3.fromRGB(178, 178, 186),
-	Accent = Color3.fromRGB(255, 255, 255),
-	EffectsEnabled = true,
+local STATE = {
+	AutoMine = false,
+	AutoE = false,
+	AutoSmelter = false,
 }
 
-if playerGui:FindFirstChild("DeathNoteDashboard") then
-	playerGui.DeathNoteDashboard:Destroy()
-end
+local old = playerGui:FindFirstChild("AutoMineHub")
+if old then old:Destroy() end
 
-local themedFrames, themedStrokes, themedButtons, allCards = {}, {}, {}, {}
-
-local function corner(parent, r)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r)
-	c.Parent = parent
-	return c
-end
-
-local function stroke(parent, color, thick, trans, track)
-	local s = Instance.new("UIStroke")
-	s.Color = color or THEME.Stroke
-	s.Thickness = thick or 1
-	s.Transparency = trans or 0.25
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
-	if track then table.insert(themedStrokes, s) end
-	return s
-end
-
-local function addSweep(card)
-	local sweep = Instance.new("Frame")
-	sweep.Name = "SweepFX"
-	sweep.Size = UDim2.new(0.45, 0, 1.8, 0)
-	sweep.Position = UDim2.new(-0.65, 0, -0.4, 0)
-	sweep.Rotation = 18
-	sweep.BackgroundColor3 = THEME.Accent
-	sweep.BackgroundTransparency = 0.9
-	sweep.BorderSizePixel = 0
-	sweep.ZIndex = card.ZIndex + 2
-	sweep.Parent = card
-	local grad = Instance.new("UIGradient")
-	grad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0.55),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	grad.Parent = sweep
-end
-
-local function playSweep(card)
-	if not THEME.EffectsEnabled then return end
-	local sweep = card:FindFirstChild("SweepFX")
-	if not sweep then return end
-	sweep.Position = UDim2.new(-0.65, 0, -0.4, 0)
-	TweenService:Create(sweep, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.new(1.35, 0, -0.4, 0),
-	}):Play()
-end
-
-local function makeCard(name, parent, anchor, pos, size, isBtnCard)
-	local f = Instance.new(isBtnCard and "TextButton" or "Frame")
-	f.Name = name
-	f.AnchorPoint = anchor
-	f.Position = pos
-	f.Size = size
-	f.BackgroundColor3 = THEME.Card
-	f.BackgroundTransparency = 0.14
-	f.BorderSizePixel = 0
-	f.ClipsDescendants = true
-	if isBtnCard then
-		f.Text = ""
-		f.AutoButtonColor = false
-	end
-	f.Parent = parent
-	corner(f, 14)
-	local st = stroke(f, THEME.Stroke, 1, 0.25, true)
-	table.insert(themedFrames, f)
-	table.insert(allCards, f)
-	addSweep(f)
-
-	f.MouseEnter:Connect(function()
-		TweenService:Create(st, TweenInfo.new(0.16), { Color = THEME.Accent, Thickness = 1.5, Transparency = 0.05 }):Play()
-		playSweep(f)
-	end)
-	f.MouseLeave:Connect(function()
-		TweenService:Create(st, TweenInfo.new(0.18), { Color = THEME.Stroke, Thickness = 1, Transparency = 0.25 }):Play()
-	end)
-	return f
-end
-
-local function makeLabel(parent, text, pos, size, font, textSize, color, xAlign)
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Position = pos
-	l.Size = size
-	l.Font = font or Enum.Font.Gotham
-	l.Text = text
-	l.TextSize = textSize or 13
-	l.TextColor3 = color or THEME.Text
-	l.TextXAlignment = xAlign or Enum.TextXAlignment.Left
-	l.TextTruncate = Enum.TextTruncate.AtEnd
-	l.Parent = parent
-	return l
-end
-
--- ==========================================
--- ROOT GUI (Safe Inset, Transparent Overlay)
--- ==========================================
 local gui = Instance.new("ScreenGui")
-gui.Name = "DeathNoteDashboard"
+gui.Name = "AutoMineHub"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 999
 gui.Parent = playerGui
 
-local fxLayer = Instance.new("Frame")
-fxLayer.Size = UDim2.fromScale(1, 1)
-fxLayer.BackgroundTransparency = 1
-fxLayer.Active = false
-fxLayer.ZIndex = 15
-fxLayer.Parent = gui
+local panel = Instance.new("Frame")
+panel.Position = UDim2.new(0, 16, 0.5, -148)
+panel.Size = UDim2.fromOffset(224, 296)
+panel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+panel.BackgroundTransparency = 0.14
+panel.Active = true
+panel.Draggable = true
+panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
 
--- Logo Toggle
-local logoPx = isMobile and CONFIG.LogoSizeMobile or CONFIG.LogoSizeDesktop
-local logoBtn = Instance.new("ImageButton")
-logoBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-logoBtn.Position = isMobile and UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26) or UDim2.fromScale(0.5, 0.5)
-logoBtn.Size = UDim2.fromOffset(logoPx, logoPx)
-logoBtn.BackgroundColor3 = THEME.Bg
-logoBtn.AutoButtonColor = false
-logoBtn.ZIndex = 25
-logoBtn.Parent = gui
-corner(logoBtn, 14)
-local logoStroke = stroke(logoBtn, THEME.Accent, 1.8, 0.1, false)
-local logoGrad = Instance.new("UIGradient")
-logoGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(35, 35, 35)),
-	ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-})
-logoGrad.Parent = logoStroke
+local stroke = Instance.new("UIStroke", panel)
+stroke.Color = Color3.fromRGB(220, 220, 230)
+stroke.Thickness = 1.2
+stroke.Transparency = 0.25
 
-local logoImg = Instance.new("ImageLabel")
-logoImg.AnchorPoint = Vector2.new(0.5, 0.5)
-logoImg.Position = UDim2.fromScale(0.5, 0.5)
-logoImg.Size = UDim2.fromScale(0.92, 0.92)
-logoImg.BackgroundTransparency = 1
-logoImg.Image = CONFIG.LogoId
-logoImg.ScaleType = Enum.ScaleType.Fit
-logoImg.ZIndex = 26
-logoImg.Parent = logoBtn
+local title = Instance.new("TextLabel")
+title.Position = UDim2.new(0, 12, 0, 8)
+title.Size = UDim2.new(1, -24, 0, 20)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Text = isPC and "Mining Hub (PC)" or "Mining Hub (Mobile)"
+title.Parent = panel
 
-local dragging, moved, dragStart, startPos
-logoBtn.InputBegan:Connect(function(inp)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-		dragging, moved, dragStart, startPos = true, false, inp.Position, logoBtn.Position
-	end
-end)
-UserInputService.InputChanged:Connect(function(inp)
-	if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
-		local d = inp.Position - dragStart
-		if d.Magnitude > 8 then moved = true end
-		logoBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-	end
-end)
-UserInputService.InputEnded:Connect(function(inp)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
-end)
+local statusLbl = Instance.new("TextLabel")
+statusLbl.Position = UDim2.new(0, 12, 0, 26)
+statusLbl.Size = UDim2.new(1, -24, 0, 16)
+statusLbl.BackgroundTransparency = 1
+statusLbl.Font = Enum.Font.Gotham
+statusLbl.TextSize = 10
+statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl.TextColor3 = Color3.fromRGB(170, 170, 180)
+statusLbl.Text = "Status: Ready (All OFF)"
+statusLbl.Parent = panel
 
--- Dashboard Container (NO black background)
-local dash = Instance.new("Frame")
-dash.Size = UDim2.fromScale(1, 1)
-dash.BackgroundTransparency = 1
-dash.Active = false
-dash.Visible = false
-dash.ZIndex = 4
-dash.Parent = gui
-
--- Safe Header (Below Roblox Topbar)
-local greetingLbl = makeLabel(dash, "Welcome back, " .. player.DisplayName, UDim2.new(0, 18, 0, CONFIG.TopSafeY), UDim2.fromOffset(360, 26), Enum.Font.GothamBold, 20)
-local subGreeting = makeLabel(dash, "Ready to play.", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(320, 16), Enum.Font.Gotham, 12, THEME.SubText)
-
-local clockPill = Instance.new("Frame")
-clockPill.AnchorPoint = Vector2.new(1, 0)
-clockPill.Position = UDim2.new(1, -18, 0, CONFIG.TopSafeY)
-clockPill.Size = UDim2.fromOffset(122, 30)
-clockPill.BackgroundColor3 = THEME.Card
-clockPill.BackgroundTransparency = 0.14
-clockPill.Parent = dash
-corner(clockPill, 99)
-stroke(clockPill, THEME.Stroke, 1, 0.25, true)
-table.insert(themedFrames, clockPill)
-local clockText = makeLabel(clockPill, "--:--", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamMedium, 11, THEME.Text, Enum.TextXAlignment.Center)
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.AnchorPoint = Vector2.new(1, 0)
-closeBtn.Position = UDim2.new(1, -148, 0, CONFIG.TopSafeY)
-closeBtn.Size = UDim2.fromOffset(30, 30)
-closeBtn.BackgroundColor3 = THEME.Button
-closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 13
-closeBtn.TextColor3 = THEME.Text
-closeBtn.Parent = dash
-corner(closeBtn, 99)
-stroke(closeBtn, THEME.Accent, 1, 0.3, true)
-table.insert(themedButtons, closeBtn)
-
--- Tab Pages
-local homePage = Instance.new("Frame")
-homePage.Size = UDim2.fromScale(1, 1)
-homePage.BackgroundTransparency = 1
-homePage.Active = false
-homePage.Parent = dash
-
-local cmdPage = Instance.new("Frame")
-cmdPage.Size = UDim2.fromScale(1, 1)
-cmdPage.BackgroundTransparency = 1
-cmdPage.Active = false
-cmdPage.Visible = false
-cmdPage.Parent = dash
-
-local settingsPage = Instance.new("Frame")
-settingsPage.Size = UDim2.fromScale(1, 1)
-settingsPage.BackgroundTransparency = 1
-settingsPage.Active = false
-settingsPage.Visible = false
-settingsPage.Parent = dash
-
--- ==========================================
--- TAB 1: HOME (Compact Corner Widgets)
--- ==========================================
-local margin = 18
-local fpsCard = makeCard("FPS", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, -184), UDim2.fromOffset(180, 74))
-makeLabel(fpsCard, "Performance", UDim2.new(0, 12, 0, 8), UDim2.new(1, -24, 0, 14), Enum.Font.Gotham, 10, THEME.SubText)
-local fpsVal = makeLabel(fpsCard, "60 FPS", UDim2.new(0, 12, 0, 26), UDim2.new(1, -24, 0, 32), Enum.Font.GothamBlack, 22)
-
-local profileCard = makeCard("Profile", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, -74), UDim2.fromOffset(180, 100))
-local pfpImg = Instance.new("ImageLabel")
-pfpImg.Position = UDim2.new(0, 12, 0, 10)
-pfpImg.Size = UDim2.fromOffset(38, 38)
-pfpImg.BackgroundColor3 = THEME.Bg
-pfpImg.Parent = profileCard
-corner(pfpImg, 99)
-makeLabel(profileCard, player.DisplayName, UDim2.new(0, 56, 0, 11), UDim2.new(1, -64, 0, 16), Enum.Font.GothamBold, 12)
-makeLabel(profileCard, "@" .. player.Name, UDim2.new(0, 56, 0, 28), UDim2.new(1, -64, 0, 14), Enum.Font.Gotham, 10, THEME.SubText)
-local friendsStat = makeLabel(profileCard, "-- Online", UDim2.new(0, 12, 0, 62), UDim2.fromOffset(60, 16), Enum.Font.GothamBold, 11)
-local ageStat = makeLabel(profileCard, player.AccountAge .. "d", UDim2.new(0, 76, 0, 62), UDim2.fromOffset(42, 16), Enum.Font.GothamBold, 11)
-local playStat = makeLabel(profileCard, "0m", UDim2.new(0, 122, 0, 62), UDim2.fromOffset(48, 16), Enum.Font.GothamBold, 11)
-
-local friendsCard = makeCard("Friends", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -74), UDim2.fromOffset(220, 102))
-makeLabel(friendsCard, "Friends online", UDim2.new(0, 12, 0, 8), UDim2.new(0.7, 0, 0, 16), Enum.Font.GothamMedium, 11)
-local friendCountTop = makeLabel(friendsCard, "0", UDim2.new(0.75, 0, 0, 8), UDim2.new(0.2, 0, 0, 16), Enum.Font.GothamBold, 11, THEME.SubText, Enum.TextXAlignment.Right)
-local avatarsRow = Instance.new("Frame")
-avatarsRow.Position = UDim2.new(0, 12, 0, 32)
-avatarsRow.Size = UDim2.new(1, -24, 0, 34)
-avatarsRow.BackgroundTransparency = 1
-avatarsRow.Parent = friendsCard
-local avLayout = Instance.new("UIListLayout")
-avLayout.FillDirection = Enum.FillDirection.Horizontal
-avLayout.Padding = UDim.new(0, -6)
-avLayout.Parent = avatarsRow
-local friendsSub = makeLabel(friendsCard, "Loading friends...", UDim2.new(0, 12, 0, 74), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
-
-local serverCard = makeCard("Server", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -186), UDim2.fromOffset(220, 104))
-makeLabel(serverCard, "This server", UDim2.new(0, 12, 0, 8), UDim2.new(1, -24, 0, 16), Enum.Font.GothamMedium, 11)
-local srvPlayers = makeLabel(serverCard, "0/0", UDim2.new(0, 12, 0, 28), UDim2.fromOffset(66, 18), Enum.Font.GothamBold, 13)
-local srvPing = makeLabel(serverCard, "--ms", UDim2.new(0, 82, 0, 28), UDim2.fromOffset(66, 18), Enum.Font.GothamBold, 13)
-local srvUptime = makeLabel(serverCard, "0m", UDim2.new(0, 152, 0, 28), UDim2.fromOffset(58, 18), Enum.Font.GothamBold, 13)
-
-local rejoinBtn = Instance.new("TextButton")
-rejoinBtn.Position = UDim2.new(0, 10, 0, 58)
-rejoinBtn.Size = UDim2.fromOffset(96, 34)
-rejoinBtn.BackgroundColor3 = THEME.Button
-rejoinBtn.Text = "Rejoin"
-rejoinBtn.Font = Enum.Font.GothamMedium
-rejoinBtn.TextSize = 11
-rejoinBtn.TextColor3 = THEME.Text
-rejoinBtn.Parent = serverCard
-corner(rejoinBtn, 10)
-stroke(rejoinBtn, THEME.Stroke, 1, 0.25, true)
-table.insert(themedButtons, rejoinBtn)
-
-local hopBtn = Instance.new("TextButton")
-hopBtn.Position = UDim2.new(0, 114, 0, 58)
-hopBtn.Size = UDim2.fromOffset(96, 34)
-hopBtn.BackgroundColor3 = THEME.Button
-hopBtn.Text = "Server hop"
-hopBtn.Font = Enum.Font.GothamMedium
-hopBtn.TextSize = 11
-hopBtn.TextColor3 = THEME.Text
-hopBtn.Parent = serverCard
-corner(hopBtn, 10)
-stroke(hopBtn, THEME.Stroke, 1, 0.25, true)
-table.insert(themedButtons, hopBtn)
-
-local gameCard = makeCard("Game", homePage, Vector2.new(1, 1), UDim2.new(1, -(margin + 230), 1, -74), UDim2.fromOffset(200, 102))
-local gameName = makeLabel(gameCard, "Loading game...", UDim2.new(0, 12, 0, 14), UDim2.new(1, -24, 0, 22), Enum.Font.GothamBold, 13)
-local gameCreator = makeLabel(gameCard, "Place " .. game.PlaceId, UDim2.new(0, 12, 0, 38), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
-makeLabel(gameCard, "Place ID: " .. game.PlaceId, UDim2.new(0, 12, 0, 68), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
-
--- ==========================================
--- TAB 2: COMMANDS (Quick Hack / Utility)
--- ==========================================
-local cmdPanel = makeCard("CmdPanel", cmdPage, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -76), UDim2.fromOffset(420, 150))
-makeLabel(cmdPanel, "Commands", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 20), Enum.Font.GothamBold, 14)
-
-local function makeCmdBtn(text, x, y, cb)
-	local b = Instance.new("TextButton")
-	b.Position = UDim2.new(0, x, 0, y)
-	b.Size = UDim2.fromOffset(126, 42)
-	b.BackgroundColor3 = THEME.Button
-	b.Text = text
-	b.Font = Enum.Font.GothamMedium
-	b.TextSize = 11
-	b.TextColor3 = THEME.Text
-	b.Parent = cmdPanel
-	corner(b, 10)
-	stroke(b, THEME.Stroke, 1, 0.25, true)
-	table.insert(themedButtons, b)
-	b.MouseButton1Click:Connect(function() cb(b) end)
+local function setStatus(msg)
+	statusLbl.Text = "Status: " .. tostring(msg)
 end
 
-local noclipConn
-makeCmdBtn("Speed 32", 14, 40, function(b)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then hum.WalkSpeed = (hum.WalkSpeed == 32) and 16 or 32; b.Text = hum.WalkSpeed == 32 and "Speed: ON" or "Speed 32" end
-end)
-makeCmdBtn("Jump 90", 147, 40, function(b)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then hum.JumpPower = (hum.JumpPower == 90) and 50 or 90; b.Text = hum.JumpPower == 90 and "Jump: ON" or "Jump 90" end
-end)
-makeCmdBtn("Noclip", 280, 40, function(b)
-	if noclipConn then
-		noclipConn:Disconnect(); noclipConn = nil; b.Text = "Noclip"
-	else
-		noclipConn = RunService.Stepped:Connect(function()
-			local char = player.Character
-			if char then
-				for _, p in ipairs(char:GetDescendants()) do
-					if p:IsA("BasePart") then p.CanCollide = false end
-				end
-			end
-		end)
-		b.Text = "Noclip: ON"
-	end
-end)
-makeCmdBtn("FOV 50/70", 14, 92, function(b)
-	local cam = workspace.CurrentCamera
-	if cam then cam.FieldOfView = (cam.FieldOfView <= 55) and 70 or 50; b.Text = "FOV: " .. math.floor(cam.FieldOfView) end
-end)
-makeCmdBtn("Reset Char", 147, 92, function()
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then hum.Health = 0 end
-end)
-makeCmdBtn("FX Burst", 280, 92, function()
-	playSweep(cmdPanel)
-end)
-
--- ==========================================
--- TAB 3: SETTINGS (Color Picker + Effects)
--- ==========================================
-local setPanel = makeCard("SettingsPanel", settingsPage, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -76), UDim2.fromOffset(440, 150))
-makeLabel(setPanel, "Settings — GUI Color & Effects", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 20), Enum.Font.GothamBold, 14)
-
-local function applyTheme(accent, cardBg)
-	THEME.Accent = accent
-	THEME.Card = cardBg
-	logoStroke.Color = accent
-	for _, f in ipairs(themedFrames) do f.BackgroundColor3 = cardBg end
-	for _, s in ipairs(themedStrokes) do s.Color = accent end
-	for _, b in ipairs(themedButtons) do b.BackgroundColor3 = cardBg:Lerp(Color3.new(1, 1, 1), 0.12) end
-	for _, c in ipairs(allCards) do
-		local sw = c:FindFirstChild("SweepFX")
-		if sw then sw.BackgroundColor3 = accent end
-		playSweep(c)
-	end
+local function getRoot()
+	local char = player.Character
+	if not char then return nil, nil end
+	return char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Humanoid")
 end
 
-local palettes = {
-	{ "B&W", Color3.fromRGB(255, 255, 255), Color3.fromRGB(14, 14, 16) },
-	{ "Crimson", Color3.fromRGB(235, 55, 85), Color3.fromRGB(22, 10, 14) },
-	{ "Cyan", Color3.fromRGB(56, 225, 255), Color3.fromRGB(10, 18, 24) },
-	{ "Violet", Color3.fromRGB(178, 110, 255), Color3.fromRGB(18, 12, 26) },
-	{ "Emerald", Color3.fromRGB(64, 235, 145), Color3.fromRGB(10, 22, 16) },
-}
-
-for i, p in ipairs(palettes) do
-	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.new(0, 14 + (i - 1) * 82, 0, 42)
-	btn.Size = UDim2.fromOffset(76, 36)
-	btn.BackgroundColor3 = p[3]
-	btn.Text = p[1]
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 11
-	btn.TextColor3 = p[2]
-	btn.Parent = setPanel
-	corner(btn, 9)
-	stroke(btn, p[2], 1.2, 0.15, false)
-	btn.MouseButton1Click:Connect(function() applyTheme(p[2], p[3]) end)
+local function getPromptPos(prompt)
+	local p = prompt and prompt.Parent
+	if not p then return nil end
+	if p:IsA("BasePart") then return p.Position end
+	if p:IsA("Attachment") then return p.WorldPosition end
+	if p:IsA("Model") then
+		local ok, cf = pcall(function() return p:GetPivot() end)
+		if ok then return cf.Position end
+	end
+	return nil
 end
 
-local fxToggle = Instance.new("TextButton")
-fxToggle.Position = UDim2.new(0, 14, 0, 92)
-fxToggle.Size = UDim2.fromOffset(180, 38)
-fxToggle.BackgroundColor3 = THEME.Button
-fxToggle.Text = "Tab Effects: ON"
-fxToggle.Font = Enum.Font.GothamBold
-fxToggle.TextSize = 12
-fxToggle.TextColor3 = THEME.Text
-fxToggle.Parent = setPanel
-corner(fxToggle, 10)
-stroke(fxToggle, THEME.Stroke, 1, 0.25, true)
-table.insert(themedButtons, fxToggle)
-fxToggle.MouseButton1Click:Connect(function()
-	THEME.EffectsEnabled = not THEME.EffectsEnabled
-	fxToggle.Text = THEME.EffectsEnabled and "Tab Effects: ON" or "Tab Effects: OFF"
-end)
+local function equipPickaxe()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not hum then return end
+	if char:FindFirstChildOfClass("Tool") then return end
 
--- ==========================================
--- BOTTOM PILL DOCK (Home / Commands / Settings)
--- ==========================================
-local dock = Instance.new("Frame")
-dock.AnchorPoint = Vector2.new(0.5, 1)
-dock.Position = UDim2.new(0.5, 0, 1, -14)
-dock.Size = UDim2.fromOffset(312, 46)
-dock.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
-dock.BackgroundTransparency = 0.12
-dock.ZIndex = 12
-dock.Parent = dash
-corner(dock, 99)
-stroke(dock, THEME.Stroke, 1, 0.2, true)
-table.insert(themedFrames, dock)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
 
-local dockLayout = Instance.new("UIListLayout")
-dockLayout.FillDirection = Enum.FillDirection.Horizontal
-dockLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-dockLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-dockLayout.Padding = UDim.new(0, 6)
-dockLayout.Parent = dock
-
-local tabDefs = {
-	{ "Home", homePage },
-	{ "Commands", cmdPage },
-	{ "Settings", settingsPage },
-}
-local tabBtns = {}
-
-local function switchTab(name)
-	for n, page in pairs({ Home = homePage, Commands = cmdPage, Settings = settingsPage }) do
-		page.Visible = (n == name)
-	end
-	for n, b in pairs(tabBtns) do
-		local active = (n == name)
-		b.Size = UDim2.fromOffset(active and 112 or 88, 34)
-		b.BackgroundColor3 = active and THEME.Accent or Color3.fromRGB(28, 28, 32)
-		b.TextColor3 = active and THEME.Bg or THEME.Text
-	end
-	if THEME.EffectsEnabled then
-		for _, c in ipairs(allCards) do
-			if c.Parent and c.Parent.Visible then playSweep(c) end
-		end
-	end
-end
-
-for _, t in ipairs(tabDefs) do
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(88, 34)
-	b.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
-	b.Text = t[1]
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 12
-	b.TextColor3 = THEME.Text
-	b.Parent = dock
-	corner(b, 99)
-	tabBtns[t[1]] = b
-	b.MouseButton1Click:Connect(function() switchTab(t[1]) end)
-end
-switchTab("Home")
-
--- ==========================================
--- DATA, REJOIN/HOP, FOV & TOGGLE
--- ==========================================
-rejoinBtn.MouseButton1Click:Connect(function()
-	TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
-end)
-
-hopBtn.MouseButton1Click:Connect(function()
-	local ok, res = pcall(function()
-		return HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
-	end)
-	if ok and res and res.data then
-		for _, s in ipairs(res.data) do
-			if s.playing < s.maxPlayers and s.id ~= game.JobId then
-				TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, player)
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") then
+			local n = string.lower(tool.Name)
+			if string.find(n, "pick", 1, true) or string.find(n, "axe", 1, true) then
+				pcall(function() hum:EquipTool(tool) end)
 				return
 			end
 		end
 	end
-end)
+end
 
-task.spawn(function()
-	local ok, thumb = pcall(function()
-		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-	end)
-	if ok then pfpImg.Image = thumb end
-	local okInfo, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
-	if okInfo and info then
-		gameName.Text = info.Name
-		gameCreator.Text = "By " .. info.Creator.Name
+local function matchesKeyword(str, list)
+	local s = string.lower(str or "")
+	for _, k in ipairs(list) do
+		if string.find(s, k, 1, true) then
+			return true
+		end
 	end
-	local okF, online = pcall(function() return player:GetFriendsOnline(50) end)
-	if okF and online then
-		friendsStat.Text = #online .. " Online"
-		friendCountTop.Text = tostring(#online)
-		local same = 0
-		for i, f in ipairs(online) do
-			if f.PlaceId == game.PlaceId then same += 1 end
-			if i <= 6 then
-				local av = Instance.new("ImageLabel")
-				av.Size = UDim2.fromOffset(30, 30)
-				av.BackgroundColor3 = THEME.Bg
-				av.Image = "rbxthumb://type=AvatarHeadShot&id=" .. f.VisitorId .. "&w=150&h=150"
-				av.Parent = avatarsRow
-				corner(av, 99)
-				stroke(av, THEME.Accent, 1.2, 0.2, true)
+	return false
+end
+
+local function firePrompt(prompt)
+	if not prompt or not prompt.Enabled then return end
+
+	if typeof(fireproximityprompt) == "function" then
+		local ok = pcall(fireproximityprompt, prompt)
+		if ok then return end
+	end
+
+	pcall(function()
+		prompt:InputHoldBegin()
+		task.wait(math.clamp(prompt.HoldDuration or 0.1, 0.05, 0.35))
+		prompt:InputHoldEnd()
+	end)
+
+	if VirtualInputManager then
+		pcall(function()
+			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+			task.wait(0.05)
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+		end)
+	end
+end
+
+local function findNearestPrompt(keywords)
+	local root = getRoot()
+	if not root then return nil, math.huge end
+
+	local best, bestDist = nil, CONFIG.MaxPromptDistance
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("ProximityPrompt") and obj.Enabled then
+			local pos = getPromptPos(obj)
+			if pos then
+				local combined = (obj.ActionText or "") .. " " .. (obj.ObjectText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")
+				if not keywords or matchesKeyword(combined, keywords) then
+					local d = (pos - root.Position).Magnitude
+					if d < bestDist then
+						best, bestDist = obj, d
+					end
+				end
 			end
 		end
-		friendsSub.Text = same .. " of them are playing this game"
+	end
+	return best, bestDist
+end
+
+local function clickGuiButton(btn)
+	if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
+
+	if typeof(getconnections) == "function" then
+		local fired = false
+		pcall(function()
+			for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
+				if type(conn.Function) == "function" then
+					task.spawn(conn.Function)
+					fired = true
+				end
+			end
+		end)
+		if fired then return true end
+	end
+
+	return false
+end
+
+local toggleButtons = {}
+
+local function setState(stateKey, value)
+	if stateKey == "AutoMine" and CONFIG.PcOnlyAutoMine and not isPC then
+		STATE.AutoMine = false
+		setStatus("Auto Mine is PC only")
+		return
+	end
+	STATE[stateKey] = value
+	local info = toggleButtons[stateKey]
+	if info then
+		local on = STATE[stateKey]
+		info.btn.Text = info.label .. (on and ": ON" or ": OFF")
+		info.btn.BackgroundColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(26, 26, 30)
+		info.btn.TextColor3 = on and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+	end
+end
+
+local function makeToggle(label, stateKey, yPos, extraTag)
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(0, 12, 0, yPos)
+	btn.Size = UDim2.new(1, -24, 0, 36)
+	btn.BackgroundColor3 = Color3.fromRGB(26, 26, 30)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Text = label .. ": OFF" .. (extraTag or "")
+	btn.Parent = panel
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+	toggleButtons[stateKey] = { btn = btn, label = label }
+
+	btn.MouseButton1Click:Connect(function()
+		setState(stateKey, not STATE[stateKey])
+		setStatus(label .. (STATE[stateKey] and " enabled" or " disabled"))
+	end)
+end
+
+makeToggle("Auto Mine", "AutoMine", 48, " [PC]")
+makeToggle("Auto Click E", "AutoE", 90)
+makeToggle("Auto Smelter", "AutoSmelter", 132)
+
+-- SPP (Server / Players / Ping + Hop & Rejoin)
+local sppBox = Instance.new("Frame")
+sppBox.Position = UDim2.new(0, 12, 0, 176)
+sppBox.Size = UDim2.new(1, -24, 0, 108)
+sppBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+sppBox.Parent = panel
+Instance.new("UICorner", sppBox).CornerRadius = UDim.new(0, 8)
+
+local sppTitle = Instance.new("TextLabel")
+sppTitle.Position = UDim2.new(0, 10, 0, 6)
+sppTitle.Size = UDim2.new(1, -20, 0, 16)
+sppTitle.BackgroundTransparency = 1
+sppTitle.Font = Enum.Font.GothamBold
+sppTitle.TextSize = 11
+sppTitle.TextXAlignment = Enum.TextXAlignment.Left
+sppTitle.TextColor3 = Color3.new(1, 1, 1)
+sppTitle.Text = "SPP"
+sppTitle.Parent = sppBox
+
+local sppStats = Instance.new("TextLabel")
+sppStats.Position = UDim2.new(0, 10, 0, 24)
+sppStats.Size = UDim2.new(1, -20, 0, 32)
+sppStats.BackgroundTransparency = 1
+sppStats.Font = Enum.Font.Gotham
+sppStats.TextSize = 10
+sppStats.TextXAlignment = Enum.TextXAlignment.Left
+sppStats.TextColor3 = Color3.fromRGB(185, 185, 195)
+sppStats.Text = "Players: 0/0 | Ping: --ms"
+sppStats.Parent = sppBox
+
+local function makeSmallBtn(text, xScale, xOff, wOff, cb)
+	local b = Instance.new("TextButton")
+	b.Position = UDim2.new(xScale, xOff, 1, -38)
+	b.Size = UDim2.new(0.5, wOff, 0, 30)
+	b.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Text = text
+	b.Parent = sppBox
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+	b.MouseButton1Click:Connect(cb)
+end
+
+makeSmallBtn("Rejoin", 0, 8, -12, function()
+	setStatus("Rejoining...")
+	pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+	end)
+end)
+
+makeSmallBtn("Server Hop", 0.5, 4, -12, function()
+	setStatus("Finding server...")
+	task.spawn(function()
+		local ok, res = pcall(function()
+			local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+			return HttpService:JSONDecode(game:HttpGet(url))
+		end)
+		if ok and res and type(res.data) == "table" then
+			for _, srv in ipairs(res.data) do
+				if srv.playing < srv.maxPlayers and srv.id ~= game.JobId then
+					pcall(function()
+						TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, player)
+					end)
+					return
+				end
+			end
+		end
+		setStatus("No open server found")
+	end)
+end)
+
+-- PC keybind for Auto Mine
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if isPC and input.KeyCode == CONFIG.AutoMineKey then
+		setState("AutoMine", not STATE.AutoMine)
+		setStatus("Auto Mine " .. (STATE.AutoMine and "ON" or "OFF"))
 	end
 end)
 
-local startClock = os.clock()
-local frames, lastFps = 0, os.clock()
-RunService.RenderStepped:Connect(function(dt)
-	logoGrad.Rotation = (logoGrad.Rotation + dt * 95) % 360
-	frames += 1
-	local now = os.clock()
-	if now - lastFps >= 0.5 then
-		fpsVal.Text = math.floor(frames / (now - lastFps) + 0.5) .. " FPS"
-		frames, lastFps = 0, now
-	end
-end)
-
+-- SPP live stats loop
 task.spawn(function()
 	while gui.Parent do
-		local t = os.date("*t")
-		clockText.Text = string.format("%02d:%02d  %s %d", t.hour, t.min, os.date("%a"), t.day)
-		local mins = math.floor((os.clock() - startClock) / 60)
-		local tStr = mins >= 60 and (math.floor(mins / 60) .. "h " .. (mins % 60) .. "m") or (mins .. "m")
-		playStat.Text = tStr
-		srvUptime.Text = tStr
-		srvPlayers.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
-		local okP, ping = pcall(function() return math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
-		if okP then srvPing.Text = ping .. "ms" end
+		local pingStr = "--ms"
+		pcall(function()
+			local ping = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+			pingStr = math.floor(ping + 0.5) .. "ms"
+		end)
+		local shortJob = string.sub(tostring(game.JobId), 1, 8)
+		sppStats.Text = string.format("Players: %d/%d | Ping: %s\nJob: %s", #Players:GetPlayers(), Players.MaxPlayers, pingStr, shortJob)
 		task.wait(1)
 	end
 end)
 
-local isOpen = false
-local fovTween
-local function setOpen(state)
-	isOpen = state
-	dash.Visible = isOpen
-	local cam = workspace.CurrentCamera
-	if fovTween then fovTween:Cancel() end
-	if cam then
-		if isOpen then
-			fovTween = TweenService:Create(cam, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = CONFIG.FovOpen })
-			fovTween:Play()
-		else
-			cam.FieldOfView = CONFIG.FovDefault
+-- Auto Click E
+task.spawn(function()
+	while gui.Parent do
+		if STATE.AutoE then
+			local ok, err = pcall(function()
+				local prompt = findNearestPrompt(nil)
+				if prompt then
+					setStatus("E -> " .. (prompt.ActionText ~= "" and prompt.ActionText or prompt.Name))
+					firePrompt(prompt)
+					task.wait(CONFIG.PromptCooldown)
+				end
+			end)
+			if not ok then setStatus("E err: " .. tostring(err)) end
 		end
+		task.wait(0.15)
 	end
-	if isOpen then
-		switchTab("Home")
-		if isMobile then
-			logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26)
-			logoBtn.Size = UDim2.fromOffset(36, 36)
-		else
-			logoBtn.Visible = false
-		end
-	else
-		logoBtn.Visible = true
-		logoBtn.Position = isMobile and UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26) or UDim2.fromScale(0.5, 0.5)
-		logoBtn.Size = UDim2.fromOffset(logoPx, logoPx)
-	end
-end
+end)
 
-logoBtn.MouseButton1Click:Connect(function() if not moved then setOpen(not isOpen) end end)
-closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
-UserInputService.InputBegan:Connect(function(inp, gp)
-	if not gp and inp.KeyCode == CONFIG.ToggleKey then setOpen(not isOpen) end
+-- Auto Mine (PC only)
+task.spawn(function()
+	while gui.Parent do
+		if STATE.AutoMine then
+			if CONFIG.PcOnlyAutoMine and not isPC then
+				setState("AutoMine", false)
+				setStatus("Auto Mine disabled on mobile")
+			else
+				local ok, err = pcall(function()
+					local root, hum = getRoot()
+					local prompt, dist = findNearestPrompt(CONFIG.MineKeywords)
+					if root and hum and prompt then
+						local pos = getPromptPos(prompt)
+						if pos and CONFIG.WalkToTarget and dist > 6 then
+							hum:MoveTo(pos)
+						end
+						equipPickaxe()
+						setStatus("Mining (" .. math.floor(dist) .. "m)")
+						firePrompt(prompt)
+						local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+						if tool then pcall(function() tool:Activate() end) end
+						task.wait(CONFIG.MineSwingInterval)
+					else
+						setStatus("No ore prompt nearby")
+					end
+				end)
+				if not ok then setStatus("Mine err: " .. tostring(err)) end
+			end
+		end
+		task.wait(0.25)
+	end
+end)
+
+-- Auto Smelter
+task.spawn(function()
+	while gui.Parent do
+		if STATE.AutoSmelter then
+			local ok, err = pcall(function()
+				local root, hum = getRoot()
+				local smelterPrompt, dist = findNearestPrompt(CONFIG.SmelterKeywords)
+				if root and hum and smelterPrompt and dist > 7 and CONFIG.WalkToTarget then
+					local pos = getPromptPos(smelterPrompt)
+					if pos then hum:MoveTo(pos) end
+				end
+
+				local clicked = false
+				for _, desc in ipairs(playerGui:GetDescendants()) do
+					if desc:IsA("TextButton") and desc.Visible then
+						local txt = string.lower(desc.Text or "")
+						if string.find(txt, "process all", 1, true) or string.find(txt, "process stone", 1, true) then
+							clicked = clickGuiButton(desc) or clicked
+						end
+					end
+				end
+
+				if clicked then
+					setStatus("Smelting...")
+				elseif smelterPrompt and dist <= CONFIG.MaxPromptDistance then
+					setStatus("Opening smelter...")
+					firePrompt(smelterPrompt)
+				end
+				task.wait(CONFIG.SmelterInterval)
+			end)
+			if not ok then setStatus("Smelt err: " .. tostring(err)) end
+		end
+		task.wait(0.35)
+	end
 end)
