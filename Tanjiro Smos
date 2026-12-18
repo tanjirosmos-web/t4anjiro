@@ -1,5 +1,5 @@
--- Death Note Dashboard + Mining Automation (Full Script)
--- All ESP & Automation toggles start OFF | No FOV changes | Hotbar-safe dock | PC-only Auto Mine + SPP
+-- Death Note Dashboard + Mining & Fishing Automation (Full Script)
+-- Dock hotbar-safe | Auto Walk (Rock, Smelter, Fish Market) | Auto Cast | Auto Buy Bait | Auto Sell 1-by-1 | Reel Target
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
+local PathfindingService = game:GetService("PathfindingService")
 local Stats = game:GetService("Stats")
 
 local player = Players.LocalPlayer
@@ -32,14 +33,21 @@ local CONFIG = {
 	LogoSizeMobile = 46,
 	LogoSizeDesktop = 58,
 	TopSafeY = 64,
-	DockBottomOffset = -74,
+	DockBottomOffset = -94,
 	MineKeywords = { "mine", "ore", "rock", "stone", "node" },
 	SmelterKeywords = { "process stone", "smelter", "processor", "furnace" },
-	MaxPromptDistance = 22,
+	FishMarketKeywords = { "fishing market", "fish market", "angler", "fish shop" },
+	BaitKeywords = { "bait", "rait", "worm", "lure" },
+	SearchRadius = 220,
+	MaxPromptDistance = 24,
 	PromptCooldown = 0.45,
 	MineSwingInterval = 0.35,
 	SmelterInterval = 0.8,
-	WalkToTarget = true,
+	WalkTimeout = 10,
+	CastInterval = 1.6,
+	BuyBaitCooldown = 2.0,
+	SellStepDelay = 0.75,
+	ReelDeadzone = 12,
 }
 
 local THEME = {
@@ -57,6 +65,13 @@ local STATE = {
 	AutoMine = false,
 	AutoE = false,
 	AutoSmelter = false,
+	WalkToRock = false,
+	WalkToSmelter = false,
+	WalkToFishMarket = false,
+	AutoCast = false,
+	AutoReel = false,
+	AutoBuyBait = false,
+	AutoSellFish = false,
 }
 
 local oldGui = playerGui:FindFirstChild("DeathNoteDashboard")
@@ -179,7 +194,7 @@ local function spawnSparkle(targetPos)
 	local dot = Instance.new("Frame")
 	local sz = rng:NextInteger(2, 5)
 	dot.Size = UDim2.fromOffset(sz, sz)
-	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.03, 0.97), 0, rng:NextNumber(0.10, 0.86), 0)
+	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.03, 0.97), 0, rng:NextNumber(0.10, 0.82), 0)
 	dot.BackgroundColor3 = THEME.Accent
 	dot.BackgroundTransparency = 0.08
 	dot.BorderSizePixel = 0
@@ -276,7 +291,7 @@ dash.ZIndex = 4
 dash.Parent = gui
 
 makeLabel(dash, "Welcome back, " .. player.DisplayName, UDim2.new(0, 18, 0, CONFIG.TopSafeY), UDim2.fromOffset(320, 26), Enum.Font.GothamBold, 20)
-local subLbl = makeLabel(dash, "Status: Ready (All OFF)", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(320, 16), Enum.Font.Gotham, 12, THEME.SubText)
+local subLbl = makeLabel(dash, "Status: Ready (All OFF)", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(360, 16), Enum.Font.Gotham, 12, THEME.SubText)
 
 local function setStatus(msg)
 	subLbl.Text = "Status: " .. tostring(msg)
@@ -605,7 +620,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ==========================================
--- AUTOMATION HELPERS (PC-only Auto Mine)
+-- AUTOMATION, WALK & FISHING HELPERS
 -- ==========================================
 local function getRoot()
 	local char = player.Character
@@ -625,24 +640,31 @@ local function getPromptPos(prompt)
 	return nil
 end
 
-local function equipPickaxe()
+local function equipToolMatching(keywords)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not char or not hum then return end
-	if char:FindFirstChildOfClass("Tool") then return end
-
+	if not char or not hum then return nil end
+	local equipped = char:FindFirstChildOfClass("Tool")
+	if equipped then
+		local en = string.lower(equipped.Name)
+		for _, k in ipairs(keywords) do
+			if string.find(en, k, 1, true) then return equipped end
+		end
+	end
 	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not backpack then return end
-
+	if not backpack then return nil end
 	for _, tool in ipairs(backpack:GetChildren()) do
 		if tool:IsA("Tool") then
 			local n = string.lower(tool.Name)
-			if string.find(n, "pick", 1, true) or string.find(n, "axe", 1, true) then
-				pcall(function() hum:EquipTool(tool) end)
-				return
+			for _, k in ipairs(keywords) do
+				if string.find(n, k, 1, true) then
+					pcall(function() hum:EquipTool(tool) end)
+					return tool
+				end
 			end
 		end
 	end
+	return nil
 end
 
 local function matchesKeyword(str, list)
@@ -672,10 +694,10 @@ local function firePrompt(prompt)
 	end
 end
 
-local function findNearestPrompt(keywords)
+local function findNearestPrompt(keywords, maxDist)
 	local root = getRoot()
 	if not root then return nil, math.huge end
-	local best, bestDist = nil, CONFIG.MaxPromptDistance
+	local best, bestDist = nil, maxDist or CONFIG.MaxPromptDistance
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("ProximityPrompt") and obj.Enabled then
 			local pos = getPromptPos(obj)
@@ -693,6 +715,42 @@ local function findNearestPrompt(keywords)
 	return best, bestDist
 end
 
+local function walkToPos(targetPos, stopCheck)
+	local root, hum = getRoot()
+	if not root or not hum then return false end
+	if (root.Position - targetPos).Magnitude <= 6 then return true end
+
+	local path = PathfindingService:CreatePath({
+		AgentRadius = 2.2,
+		AgentHeight = 5,
+		AgentCanJump = true,
+	})
+	local ok = pcall(function() path:ComputeAsync(root.Position, targetPos) end)
+	if ok and path.Status == Enum.PathStatus.Success then
+		local waypoints = path:GetWaypoints()
+		local deadline = os.clock() + CONFIG.WalkTimeout
+		for i = 2, #waypoints do
+			if stopCheck and stopCheck() then return false end
+			if os.clock() > deadline then break end
+			local wp = waypoints[i]
+			if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+			hum:MoveTo(wp.Position)
+			local reached = false
+			local conn = hum.MoveToFinished:Connect(function(r) reached = r or true end)
+			local stepDeadline = os.clock() + 2.5
+			while not reached and os.clock() < stepDeadline do
+				if stopCheck and stopCheck() then break end
+				task.wait(0.05)
+			end
+			conn:Disconnect()
+		end
+		return true
+	end
+
+	hum:MoveTo(targetPos)
+	return true
+end
+
 local function clickGuiButton(btn)
 	if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
 	if typeof(getconnections) == "function" then
@@ -707,13 +765,73 @@ local function clickGuiButton(btn)
 		end)
 		if fired then return true end
 	end
+	if VirtualInputManager then
+		local pos = btn.AbsolutePosition + btn.AbsoluteSize * 0.5
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+			task.wait(0.04)
+			VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+		end)
+		return true
+	end
 	return false
 end
 
+local function findVisibleTextButton(substrings)
+	for _, desc in ipairs(playerGui:GetDescendants()) do
+		if desc:IsA("TextButton") and desc.Visible then
+			local txt = string.lower(desc.Text or "")
+			for _, sub in ipairs(substrings) do
+				if string.find(txt, sub, 1, true) then
+					return desc
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local reelHolding = false
+local function setReelHold(hold)
+	if hold == reelHolding then return end
+	reelHolding = hold
+	if VirtualInputManager then
+		local cam = workspace.CurrentCamera
+		local x = cam and (cam.ViewportSize.X * 0.5) or 500
+		local y = cam and (cam.ViewportSize.Y * 0.5) or 400
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(x, y, 0, hold, game, 0)
+		end)
+	end
+end
+
+local function findReelTarget()
+	for _, g in ipairs(playerGui:GetDescendants()) do
+		if g:IsA("Frame") and g.Visible and g.AbsoluteSize.Y > 120 and g.AbsoluteSize.X < 140 then
+			local marker = nil
+			for _, ch in ipairs(g:GetDescendants()) do
+				if ch:IsA("GuiObject") and ch.Visible and ch ~= g then
+					local name = string.lower(ch.Name)
+					if string.find(name, "fish", 1, true) or string.find(name, "target", 1, true) or string.find(name, "icon", 1, true) or ch:IsA("ImageLabel") then
+						if ch.AbsoluteSize.Y < g.AbsoluteSize.Y * 0.45 then
+							marker = ch
+							break
+						end
+					end
+				end
+			end
+			if marker then
+				return g, marker
+			end
+		end
+	end
+	return nil, nil
+end
+
 -- ==========================================
--- TAB 2: COMMANDS (Search + Auto + ESP)
+-- TAB 2: COMMANDS (Search + Auto + Walk + ESP)
 -- ==========================================
-local cmdLeft = makeCard("CmdSearchCard", cmdPage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY), UDim2.fromOffset(295, 244))
+local cmdLeft = makeCard("CmdSearchCard", cmdPage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY), UDim2.fromOffset(315, 258))
 makeLabel(cmdLeft, "Commands & Automation", UDim2.new(0, 12, 0, 10), UDim2.new(1, -24, 0, 20), Enum.Font.GothamBold, 14)
 
 local searchBox = Instance.new("TextBox")
@@ -754,7 +872,7 @@ cmdScroll.CanvasSize = UDim2.fromScale(0, 0)
 cmdScroll.Parent = cmdLeft
 
 local cmdGrid = Instance.new("UIGridLayout")
-cmdGrid.CellSize = UDim2.fromOffset(131, 36)
+cmdGrid.CellSize = UDim2.fromOffset(141, 34)
 cmdGrid.CellPadding = UDim2.fromOffset(8, 8)
 cmdGrid.Parent = cmdScroll
 
@@ -767,7 +885,7 @@ local function addCmd(labelText, callback, stateKey)
 	b.BackgroundColor3 = THEME.Button
 	b.Text = labelText
 	b.Font = Enum.Font.GothamMedium
-	b.TextSize = 11
+	b.TextSize = 10
 	b.TextColor3 = THEME.Text
 	b.Parent = cmdScroll
 	corner(b, 9)
@@ -785,6 +903,7 @@ local function setAutoState(key, val)
 		return
 	end
 	STATE[key] = val
+	if key == "AutoReel" and not val then setReelHold(false) end
 	local info = autoButtons[key]
 	if info then
 		info.btn.Text = info.base .. (val and ": ON" or ": OFF")
@@ -793,9 +912,21 @@ local function setAutoState(key, val)
 	end
 end
 
+-- Fishing controls
+addCmd("Auto Cast", function() setAutoState("AutoCast", not STATE.AutoCast) end, "AutoCast")
+addCmd("Target Reel", function() setAutoState("AutoReel", not STATE.AutoReel) end, "AutoReel")
+addCmd("Auto Buy Bait", function() setAutoState("AutoBuyBait", not STATE.AutoBuyBait) end, "AutoBuyBait")
+addCmd("Auto Sell 1-by-1", function() setAutoState("AutoSellFish", not STATE.AutoSellFish) end, "AutoSellFish")
+addCmd("Walk Fish Market", function() setAutoState("WalkToFishMarket", not STATE.WalkToFishMarket) end, "WalkToFishMarket")
+
+-- Mining & Smelting controls
 addCmd("Auto Mine [PC]", function() setAutoState("AutoMine", not STATE.AutoMine) end, "AutoMine")
+addCmd("Walk to Rock", function() setAutoState("WalkToRock", not STATE.WalkToRock) end, "WalkToRock")
 addCmd("Auto Click E", function() setAutoState("AutoE", not STATE.AutoE) end, "AutoE")
 addCmd("Auto Smelter", function() setAutoState("AutoSmelter", not STATE.AutoSmelter) end, "AutoSmelter")
+addCmd("Walk to Smelter", function() setAutoState("WalkToSmelter", not STATE.WalkToSmelter) end, "WalkToSmelter")
+
+-- Utility controls
 addCmd("Speed 32", function(b)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -857,7 +988,7 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(filterCmds)
 clearSearch.MouseButton1Click:Connect(function() searchBox.Text = ""; filterCmds() end)
 
 -- ESP Panel (All OFF by default)
-local espCard = makeCard("ESPPanel", cmdPage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY), UDim2.fromOffset(230, 244))
+local espCard = makeCard("ESPPanel", cmdPage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY), UDim2.fromOffset(230, 258))
 makeLabel(espCard, "ESP", UDim2.new(0, 12, 0, 10), UDim2.new(1, -24, 0, 20), Enum.Font.GothamBold, 14)
 
 local espRows = {
@@ -871,7 +1002,7 @@ local espRows = {
 }
 
 for i, row in ipairs(espRows) do
-	local y = 36 + (i - 1) * 28
+	local y = 36 + (i - 1) * 30
 	makeLabel(espCard, row[1], UDim2.new(0, 12, 0, y), UDim2.fromOffset(135, 22), Enum.Font.Gotham, 12)
 	local tog = Instance.new("TextButton")
 	tog.Position = UDim2.new(1, -64, 0, y)
@@ -1002,14 +1133,15 @@ fxToggle.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- BOTTOM DOCK (Hotbar-safe)
+-- BOTTOM DOCK (Hotbar-safe, Clipped, Responsive)
 -- ==========================================
 local dock = Instance.new("Frame")
 dock.AnchorPoint = Vector2.new(0.5, 1)
 dock.Position = UDim2.new(0.5, 0, 1, CONFIG.DockBottomOffset)
-dock.Size = UDim2.fromOffset(316, 46)
+dock.Size = UDim2.new(0, 312, 0, 44)
 dock.BackgroundColor3 = THEME.Card
 dock.BackgroundTransparency = 0.14
+dock.ClipsDescendants = true
 dock.ZIndex = 35
 dock.Parent = dash
 corner(dock, 99)
@@ -1017,6 +1149,19 @@ stroke(dock, THEME.Stroke, 1.2, 0.15, true)
 table.insert(themedFrames, dock)
 table.insert(allCards, dock)
 addSweep(dock)
+
+local dockScale = Instance.new("UIScale")
+dockScale.Parent = dock
+
+local function updateDockFit()
+	local vw = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1280
+	local maxW = math.max(220, vw - 36)
+	dockScale.Scale = math.clamp(maxW / 312, 0.65, 1)
+end
+updateDockFit()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateDockFit)
+end
 
 local dockLayout = Instance.new("UIListLayout")
 dockLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1032,7 +1177,7 @@ local function switchTab(name)
 	settingsPage.Visible = (name == "Settings")
 	for n, b in pairs(tabBtns) do
 		local active = (n == name)
-		b.Size = UDim2.fromOffset(active and 112 or 88, 34)
+		b.Size = UDim2.fromOffset(active and 112 or 88, 32)
 		b.BackgroundColor3 = active and THEME.Accent or THEME.Button
 		b.TextColor3 = active and THEME.Bg or THEME.Text
 	end
@@ -1045,12 +1190,13 @@ end
 
 for _, name in ipairs({ "Home", "Commands", "Settings" }) do
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(88, 34)
+	b.Size = UDim2.fromOffset(88, 32)
 	b.BackgroundColor3 = THEME.Button
 	b.Text = name
 	b.Font = Enum.Font.GothamBold
 	b.TextSize = 12
 	b.TextColor3 = THEME.Text
+	b.ZIndex = 36
 	b.Parent = dock
 	corner(b, 99)
 	tabBtns[name] = b
@@ -1130,6 +1276,25 @@ RunService.RenderStepped:Connect(function(dt)
 		fpsVal.Text = math.floor(frames / (now - lastFps) + 0.5) .. " FPS"
 		frames, lastFps = 0, now
 	end
+
+	-- Target fish reel tracking
+	if STATE.AutoReel then
+		local bar, marker = findReelTarget()
+		if bar and marker then
+			local barCenterY = bar.AbsolutePosition.Y + bar.AbsoluteSize.Y * 0.5
+			local markerCenterY = marker.AbsolutePosition.Y + marker.AbsoluteSize.Y * 0.5
+			local delta = markerCenterY - barCenterY
+			if math.abs(delta) <= CONFIG.ReelDeadzone then
+				setReelHold(false)
+			elseif delta < 0 then
+				setReelHold(true)
+			else
+				setReelHold(false)
+			end
+		else
+			setReelHold(false)
+		end
+	end
 end)
 
 task.spawn(function()
@@ -1164,12 +1329,213 @@ task.spawn(function()
 	end
 end)
 
+-- Walk to Fish Market
+task.spawn(function()
+	while gui.Parent do
+		if STATE.WalkToFishMarket then
+			local ok, err = pcall(function()
+				local prompt, dist = findNearestPrompt(CONFIG.FishMarketKeywords, CONFIG.SearchRadius)
+				if prompt then
+					local pos = getPromptPos(prompt)
+					if pos and dist > 6 then
+						setStatus("Walking to Fish Market (" .. math.floor(dist) .. "m)")
+						walkToPos(pos, function() return not STATE.WalkToFishMarket end)
+					elseif dist <= CONFIG.MaxPromptDistance then
+						firePrompt(prompt)
+						setAutoState("WalkToFishMarket", false)
+					end
+				else
+					setStatus("No Fish Market prompt nearby")
+				end
+			end)
+			if not ok then setStatus("Walk market err: " .. tostring(err)) end
+		end
+		task.wait(0.75)
+	end
+end)
+
+-- Auto Cast
+task.spawn(function()
+	while gui.Parent do
+		if STATE.AutoCast then
+			local ok, err = pcall(function()
+				local bar = findReelTarget()
+				if not bar then
+					local rod = equipToolMatching({ "rod", "pole", "fish" })
+					if rod then
+						setStatus("Casting rod...")
+						pcall(function() rod:Activate() end)
+					end
+				end
+			end)
+			if not ok then setStatus("Cast err: " .. tostring(err)) end
+			task.wait(CONFIG.CastInterval)
+		else
+			task.wait(0.25)
+		end
+	end
+end)
+
+-- Auto Buy Bait
+task.spawn(function()
+	while gui.Parent do
+		if STATE.AutoBuyBait then
+			local ok, err = pcall(function()
+				local buyTab = findVisibleTextButton({ "buy items" })
+				if not buyTab then
+					local prompt, dist = findNearestPrompt(CONFIG.FishMarketKeywords, CONFIG.MaxPromptDistance)
+					if prompt and dist <= CONFIG.MaxPromptDistance then
+						setStatus("Opening Fishing Market...")
+						firePrompt(prompt)
+						task.wait(0.7)
+						buyTab = findVisibleTextButton({ "buy items" })
+					end
+				end
+				if buyTab then
+					clickGuiButton(buyTab)
+					task.wait(0.2)
+					local buyBtn = findVisibleTextButton({ "buy bait", "buy" })
+					if buyBtn and buyBtn.Active then
+						setStatus("Buying bait...")
+						clickGuiButton(buyBtn)
+					end
+				end
+			end)
+			if not ok then setStatus("Buy bait err: " .. tostring(err)) end
+			task.wait(CONFIG.BuyBaitCooldown)
+		else
+			task.wait(0.35)
+		end
+	end
+end)
+
+-- Auto Sell Fish (1-by-1, scrolled, no spam)
+task.spawn(function()
+	while gui.Parent do
+		if STATE.AutoSellFish then
+			local ok, err = pcall(function()
+				local sellTab = findVisibleTextButton({ "sell fish" })
+				if not sellTab then
+					local prompt, dist = findNearestPrompt(CONFIG.FishMarketKeywords, CONFIG.MaxPromptDistance)
+					if prompt and dist <= CONFIG.MaxPromptDistance then
+						setStatus("Opening Fishing Market...")
+						firePrompt(prompt)
+						task.wait(0.7)
+						sellTab = findVisibleTextButton({ "sell fish" })
+					end
+				end
+				if sellTab then
+					clickGuiButton(sellTab)
+					task.wait(0.25)
+
+					local scrollFrame = nil
+					for _, sf in ipairs(playerGui:GetDescendants()) do
+						if sf:IsA("ScrollingFrame") and sf.Visible and sf.AbsoluteSize.Y > 100 then
+							scrollFrame = sf
+							break
+						end
+					end
+
+					local function collectRows()
+						local rows = {}
+						if not scrollFrame then return rows end
+						for _, ch in ipairs(scrollFrame:GetDescendants()) do
+							if ch:IsA("TextButton") and ch.Visible then
+								local txt = string.lower(ch.Text or "")
+								if string.find(txt, "x0", 1, true) == nil and (string.find(txt, "x", 1, true) or string.find(txt, "$", 1, true)) then
+									table.insert(rows, ch)
+								end
+							end
+						end
+						table.sort(rows, function(a, b) return a.AbsolutePosition.Y < b.AbsolutePosition.Y end)
+						return rows
+					end
+
+					local rows = collectRows()
+					if #rows == 0 and scrollFrame then
+						scrollFrame.CanvasPosition = Vector2.new(0, 0)
+						task.wait(0.2)
+						rows = collectRows()
+					end
+
+					for _, row in ipairs(rows) do
+						if not STATE.AutoSellFish then break end
+						if scrollFrame then
+							local targetY = math.max(0, row.AbsolutePosition.Y - scrollFrame.AbsolutePosition.Y - 24)
+							scrollFrame.CanvasPosition = Vector2.new(0, targetY)
+							task.wait(0.18)
+						end
+						setStatus("Selecting " .. tostring(row.Text))
+						clickGuiButton(row)
+						task.wait(0.3)
+
+						local sellBtn = findVisibleTextButton({ "sell fish" })
+						if sellBtn and sellBtn.Active and not string.find(string.lower(sellBtn.Text or ""), "no fish", 1, true) then
+							setStatus("Selling 1 item...")
+							clickGuiButton(sellBtn)
+							task.wait(CONFIG.SellStepDelay)
+						end
+					end
+				end
+			end)
+			if not ok then setStatus("Sell err: " .. tostring(err)) end
+			task.wait(1.1)
+		else
+			task.wait(0.35)
+		end
+	end
+end)
+
+-- Auto Walk to Rock loop
+task.spawn(function()
+	while gui.Parent do
+		if STATE.WalkToRock then
+			local ok, err = pcall(function()
+				local prompt, dist = findNearestPrompt(CONFIG.MineKeywords, CONFIG.SearchRadius)
+				if prompt then
+					local pos = getPromptPos(prompt)
+					if pos and dist > 6 then
+						setStatus("Walking to rock (" .. math.floor(dist) .. "m)")
+						walkToPos(pos, function() return not STATE.WalkToRock end)
+					end
+				else
+					setStatus("No rock in range")
+				end
+			end)
+			if not ok then setStatus("Walk rock err: " .. tostring(err)) end
+		end
+		task.wait(0.6)
+	end
+end)
+
+-- Auto Walk to Smelter loop
+task.spawn(function()
+	while gui.Parent do
+		if STATE.WalkToSmelter then
+			local ok, err = pcall(function()
+				local prompt, dist = findNearestPrompt(CONFIG.SmelterKeywords, CONFIG.SearchRadius)
+				if prompt then
+					local pos = getPromptPos(prompt)
+					if pos and dist > 7 then
+						setStatus("Walking to smelter (" .. math.floor(dist) .. "m)")
+						walkToPos(pos, function() return not STATE.WalkToSmelter end)
+					end
+				else
+					setStatus("No smelter in range")
+				end
+			end)
+			if not ok then setStatus("Walk smelter err: " .. tostring(err)) end
+		end
+		task.wait(0.7)
+	end
+end)
+
 -- Auto Click E loop
 task.spawn(function()
 	while gui.Parent do
 		if STATE.AutoE then
 			local ok, err = pcall(function()
-				local prompt = findNearestPrompt(nil)
+				local prompt = findNearestPrompt(nil, CONFIG.MaxPromptDistance)
 				if prompt then
 					setStatus("E -> " .. (prompt.ActionText ~= "" and prompt.ActionText or prompt.Name))
 					firePrompt(prompt)
@@ -1192,11 +1558,11 @@ task.spawn(function()
 			else
 				local ok, err = pcall(function()
 					local root, hum = getRoot()
-					local prompt, dist = findNearestPrompt(CONFIG.MineKeywords)
+					local prompt, dist = findNearestPrompt(CONFIG.MineKeywords, CONFIG.MaxPromptDistance)
 					if root and hum and prompt then
 						local pos = getPromptPos(prompt)
-						if pos and CONFIG.WalkToTarget and dist > 6 then hum:MoveTo(pos) end
-						equipPickaxe()
+						if pos and dist > 6 then hum:MoveTo(pos) end
+						equipToolMatching({ "pick", "axe" })
 						setStatus("Mining (" .. math.floor(dist) .. "m)")
 						firePrompt(prompt)
 						local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
@@ -1219,8 +1585,8 @@ task.spawn(function()
 		if STATE.AutoSmelter then
 			local ok, err = pcall(function()
 				local root, hum = getRoot()
-				local smelterPrompt, dist = findNearestPrompt(CONFIG.SmelterKeywords)
-				if root and hum and smelterPrompt and dist > 7 and CONFIG.WalkToTarget then
+				local smelterPrompt, dist = findNearestPrompt(CONFIG.SmelterKeywords, CONFIG.MaxPromptDistance)
+				if root and hum and smelterPrompt and dist > 7 then
 					local pos = getPromptPos(smelterPrompt)
 					if pos then hum:MoveTo(pos) end
 				end
