@@ -1,4 +1,4 @@
--- Death Note Logo Launcher + Mobile Scrollable Dashboard (Black & White + FOV Pulse)
+-- Death Note Logo Launcher + Compact Corner Dashboard (Black & White + Tab GUI Effects)
 -- Place in StarterPlayerScripts / StarterGui or execute directly
 
 local Players = game:GetService("Players")
@@ -22,11 +22,10 @@ local CONFIG = {
 	LogoId = "rbxassetid://78362648391348", -- Death Note logo
 	HubTag = "TANJIRO",
 	ToggleKey = Enum.KeyCode.Z,
-	LogoSizeMobile = 54,
-	LogoSizeDesktop = 78,
+	LogoSizeMobile = 52,
+	LogoSizeDesktop = 72,
 	FovDefault = 70,
-	FovZoom = 30,
-	FovResetDelay = 2,
+	FovOpen = 50,
 	BgColor = Color3.fromRGB(0, 0, 0),
 	CardColor = Color3.fromRGB(12, 12, 12),
 	ButtonColor = Color3.fromRGB(22, 22, 22),
@@ -44,7 +43,7 @@ if playerGui:FindFirstChild("DeathNoteDashboard") then
 end
 
 -- ==========================================
--- HELPERS
+-- HELPERS + TAB GUI EFFECTS
 -- ==========================================
 local function makeCorner(parent, radius)
 	local c = Instance.new("UICorner")
@@ -63,7 +62,45 @@ local function makeStroke(parent, color, thickness, transparency)
 	return s
 end
 
+local allCards = {}
+
+local function addSweepEffect(card)
+	local sweep = Instance.new("Frame")
+	sweep.Name = "SweepFX"
+	sweep.Size = UDim2.new(0.45, 0, 1.8, 0)
+	sweep.Position = UDim2.new(-0.6, 0, -0.4, 0)
+	sweep.Rotation = 18
+	sweep.BackgroundColor3 = CONFIG.AccentWhite
+	sweep.BackgroundTransparency = 0.92
+	sweep.BorderSizePixel = 0
+	sweep.ZIndex = card.ZIndex + 2
+	sweep.Parent = card
+
+	local grad = Instance.new("UIGradient")
+	grad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	grad.Parent = sweep
+
+	return sweep
+end
+
+local function playCardSweep(card)
+	local sweep = card:FindFirstChild("SweepFX")
+	if not sweep then return end
+	sweep.Position = UDim2.new(-0.65, 0, -0.4, 0)
+	local t = TweenService:Create(sweep, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(1.35, 0, -0.4, 0),
+	})
+	t:Play()
+end
+
 local function addCardEffects(card, stroke)
+	table.insert(allCards, card)
+	addSweepEffect(card)
+
 	card.MouseEnter:Connect(function()
 		TweenService:Create(stroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
 			Color = CONFIG.AccentWhite,
@@ -73,6 +110,7 @@ local function addCardEffects(card, stroke)
 		TweenService:Create(card, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
 			BackgroundTransparency = 0.02,
 		}):Play()
+		playCardSweep(card)
 	end)
 	card.MouseLeave:Connect(function()
 		TweenService:Create(stroke, TweenInfo.new(0.22, Enum.EasingStyle.Quad), {
@@ -81,21 +119,48 @@ local function addCardEffects(card, stroke)
 			Thickness = 1,
 		}):Play()
 		TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad), {
-			BackgroundTransparency = 0.1,
+			BackgroundTransparency = 0.12,
 		}):Play()
 	end)
 end
 
-local function makeCard(name, parent, layoutOrder, height)
+local function addButtonPressFX(btn)
+	local scale = Instance.new("UIScale")
+	scale.Scale = 1
+	scale.Parent = btn
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.14, Enum.EasingStyle.Quad), {
+			BackgroundColor3 = CONFIG.AccentWhite,
+			TextColor3 = CONFIG.BgColor,
+		}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {
+			BackgroundColor3 = CONFIG.ButtonColor,
+			TextColor3 = CONFIG.TextColor,
+		}):Play()
+	end)
+	btn.MouseButton1Down:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = 0.93 }):Play()
+	end)
+	btn.MouseButton1Up:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end)
+end
+
+local function makeCard(name, parent, anchorPoint, pos, size)
 	local f = Instance.new("Frame")
 	f.Name = name
-	f.LayoutOrder = layoutOrder
-	f.Size = UDim2.new(1, 0, 0, height)
+	f.AnchorPoint = anchorPoint
+	f.Position = pos
+	f.Size = size
 	f.BackgroundColor3 = CONFIG.CardColor
-	f.BackgroundTransparency = 0.1
+	f.BackgroundTransparency = 0.12
 	f.BorderSizePixel = 0
+	f.ClipsDescendants = true
 	f.Parent = parent
-	makeCorner(f, 16)
+	makeCorner(f, 14)
 	local stroke = makeStroke(f, CONFIG.StrokeColor, 1, 0.3)
 	addCardEffects(f, stroke)
 	return f
@@ -118,29 +183,26 @@ local function makeLabel(parent, text, pos, size, font, textSize, color, xAlign)
 end
 
 -- ==========================================
--- FOV PULSE (70 -> 30, RESET TO 70 AFTER 2s)
+-- FOV CONTROL (50 ON OPEN, INSTANT RESET ON CLOSE)
 -- ==========================================
-local fovToken = 0
-local function playFovPulse()
+local activeFovTween
+local function setFovForState(isOpen)
 	local camera = workspace.CurrentCamera
 	if not camera then return end
 
-	fovToken += 1
-	local currentToken = fovToken
+	if activeFovTween then
+		activeFovTween:Cancel()
+		activeFovTween = nil
+	end
 
-	camera.FieldOfView = CONFIG.FovDefault
-	TweenService:Create(camera, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		FieldOfView = CONFIG.FovZoom,
-	}):Play()
-
-	task.delay(CONFIG.FovResetDelay, function()
-		local cam = workspace.CurrentCamera
-		if fovToken == currentToken and cam then
-			TweenService:Create(cam, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				FieldOfView = CONFIG.FovDefault,
-			}):Play()
-		end
-	end)
+	if isOpen then
+		activeFovTween = TweenService:Create(camera, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			FieldOfView = CONFIG.FovOpen,
+		})
+		activeFovTween:Play()
+	else
+		camera.FieldOfView = CONFIG.FovDefault
+	end
 end
 
 -- ==========================================
@@ -162,7 +224,7 @@ fxLayer.ZIndex = 6
 fxLayer.Parent = screenGui
 
 -- ==========================================
--- SMALL DEATH NOTE LOGO BUTTON (Black & White)
+-- SMALL DEATH NOTE LOGO BUTTON
 -- ==========================================
 local logoBtn = Instance.new("ImageButton")
 logoBtn.Name = "LogoButton"
@@ -222,7 +284,8 @@ local function spawnShockwave(centerPos)
 end
 
 local rng = Random.new()
-local function spawnSparkle(aroundLogo)
+local function spawnSparkle(aroundLogo, parentLayer)
+	local layer = parentLayer or fxLayer
 	local dot = Instance.new("Frame")
 	local size = rng:NextInteger(2, isMobile and 4 or 5)
 	dot.Size = UDim2.fromOffset(size, size)
@@ -242,7 +305,7 @@ local function spawnSparkle(aroundLogo)
 	dot.BackgroundColor3 = isWhite and CONFIG.AccentWhite or CONFIG.AccentBlack
 	dot.BackgroundTransparency = 1
 	dot.BorderSizePixel = 0
-	dot.Parent = fxLayer
+	dot.Parent = layer
 	makeCorner(dot, 99)
 	makeStroke(dot, isWhite and CONFIG.AccentBlack or CONFIG.AccentWhite, 1, 0.5)
 
@@ -270,7 +333,7 @@ local function spawnSparkle(aroundLogo)
 	end)
 end
 
--- Dragging logo (works on both touch & mouse without blocking taps)
+-- Dragging logo
 local dragging, moved, dragStart, startPos
 logoBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -294,45 +357,68 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- ==========================================
--- DASHBOARD OVERLAY + SCROLLABLE GUI
+-- COMPACT CORNER DASHBOARD (Open Center + Tab FX)
 -- ==========================================
 local dash = Instance.new("Frame")
 dash.Name = "Dashboard"
 dash.Size = UDim2.fromScale(1, 1)
 dash.BackgroundColor3 = CONFIG.BgColor
-dash.BackgroundTransparency = 0.22
+dash.BackgroundTransparency = 0.42
 dash.BorderSizePixel = 0
 dash.Visible = false
 dash.ZIndex = 2
 dash.Parent = screenGui
 
+local dashFxLayer = Instance.new("Frame")
+dashFxLayer.Name = "TabFXLayer"
+dashFxLayer.Size = UDim2.fromScale(1, 1)
+dashFxLayer.BackgroundTransparency = 1
+dashFxLayer.ClipsDescendants = true
+dashFxLayer.ZIndex = 3
+dashFxLayer.Parent = dash
+
 local dashScale = Instance.new("UIScale")
-dashScale.Scale = 0.94
+dashScale.Scale = isMobile and 0.78 or 1
 dashScale.Parent = dash
 
-local headerLeft = isMobile and 16 or 24
-local greetingLabel = makeLabel(
+local function playTabPulseFX()
+	for i, card in ipairs(allCards) do
+		task.delay((i - 1) * 0.06, function()
+			if dash.Visible then
+				playCardSweep(card)
+			end
+		end)
+	end
+	for _ = 1, 12 do
+		task.spawn(spawnSparkle, false, dashFxLayer)
+	end
+end
+
+local margin = 20
+
+-- TOP LEFT: Greeting & Badges
+makeLabel(
 	dash,
 	"Welcome back, " .. player.DisplayName,
-	UDim2.new(0, headerLeft, 0, 18),
-	UDim2.new(0.68, 0, 0, isMobile and 26 or 32),
+	UDim2.new(0, margin, 0, 16),
+	UDim2.fromOffset(360, 28),
 	Enum.Font.GothamBold,
-	isMobile and 19 or 24,
+	22,
 	CONFIG.TextColor
 )
 local subGreeting = makeLabel(
 	dash,
 	"Ready to play.",
-	UDim2.new(0, headerLeft, 0, isMobile and 43 or 52),
-	UDim2.new(0.65, 0, 0, 18),
+	UDim2.new(0, margin, 0, 42),
+	UDim2.fromOffset(320, 16),
 	Enum.Font.Gotham,
 	12,
 	CONFIG.SubTextColor
 )
 
 local tagPill = Instance.new("Frame")
-tagPill.Position = UDim2.new(0, headerLeft, 0, isMobile and 66 or 76)
-tagPill.Size = UDim2.fromOffset(72, 22)
+tagPill.Position = UDim2.new(0, margin, 0, 64)
+tagPill.Size = UDim2.fromOffset(68, 20)
 tagPill.BackgroundColor3 = CONFIG.CardColor
 tagPill.Parent = dash
 makeCorner(tagPill, 99)
@@ -340,18 +426,19 @@ makeStroke(tagPill, CONFIG.StrokeColor, 1, 0.2)
 makeLabel(tagPill, CONFIG.HubTag, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamBold, 10, CONFIG.TextColor, Enum.TextXAlignment.Center)
 
 local livePill = Instance.new("Frame")
-livePill.Position = UDim2.new(0, headerLeft + 80, 0, isMobile and 66 or 76)
-livePill.Size = UDim2.fromOffset(48, 22)
+livePill.Position = UDim2.new(0, margin + 74, 0, 64)
+livePill.Size = UDim2.fromOffset(44, 20)
 livePill.BackgroundColor3 = CONFIG.AccentWhite
 livePill.Parent = dash
 makeCorner(livePill, 99)
 makeStroke(livePill, CONFIG.AccentWhite, 1, 0.1)
 makeLabel(livePill, "LIVE", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamBold, 10, CONFIG.BgColor, Enum.TextXAlignment.Center)
 
+-- TOP RIGHT: Clock & Close Button
 local clockPill = Instance.new("Frame")
 clockPill.AnchorPoint = Vector2.new(1, 0)
-clockPill.Position = UDim2.new(1, -headerLeft, 0, 20)
-clockPill.Size = UDim2.fromOffset(isMobile and 112 or 148, 32)
+clockPill.Position = UDim2.new(1, -margin, 0, 18)
+clockPill.Size = UDim2.fromOffset(132, 30)
 clockPill.BackgroundColor3 = CONFIG.CardColor
 clockPill.Parent = dash
 makeCorner(clockPill, 99)
@@ -360,127 +447,67 @@ local clockText = makeLabel(clockPill, "--:--", UDim2.fromScale(0, 0), UDim2.fro
 
 local closeBtn = Instance.new("TextButton")
 closeBtn.AnchorPoint = Vector2.new(1, 0)
-closeBtn.Position = UDim2.new(1, -(headerLeft + (isMobile and 122 or 158)), 0, 20)
-closeBtn.Size = UDim2.fromOffset(34, 34)
-closeBtn.BackgroundColor3 = CONFIG.CardColor
+closeBtn.Position = UDim2.new(1, -(margin + 140), 0, 18)
+closeBtn.Size = UDim2.fromOffset(30, 30)
+closeBtn.BackgroundColor3 = CONFIG.ButtonColor
 closeBtn.Text = "X"
 closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
+closeBtn.TextSize = 13
 closeBtn.TextColor3 = CONFIG.TextColor
 closeBtn.AutoButtonColor = false
 closeBtn.Parent = dash
 makeCorner(closeBtn, 99)
 makeStroke(closeBtn, CONFIG.AccentWhite, 1, 0.35)
+addButtonPressFX(closeBtn)
 
-local scrollFrame = Instance.new("ScrollingFrame")
-scrollFrame.Name = "ScrollArea"
-scrollFrame.Position = UDim2.new(0, headerLeft, 0, isMobile and 98 or 112)
-scrollFrame.Size = UDim2.new(1, -(headerLeft * 2), 1, -(isMobile and 110 or 126))
-scrollFrame.BackgroundTransparency = 1
-scrollFrame.BorderSizePixel = 0
-scrollFrame.ScrollBarThickness = isMobile and 4 or 6
-scrollFrame.ScrollBarImageColor3 = CONFIG.AccentWhite
-scrollFrame.ScrollBarImageTransparency = 0.25
-scrollFrame.CanvasSize = UDim2.fromScale(0, 0)
-scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scrollFrame.ElasticBehavior = Enum.ElasticBehavior.Always
-scrollFrame.ScrollingDirection = Enum.ScrollingDirection.Y
-scrollFrame.ZIndex = 4
-scrollFrame.Parent = dash
+-- ==========================================
+-- BOTTOM-LEFT STACK: FPS + PROFILE (Compact)
+-- ==========================================
+local leftW = 196
+local profileH = 166
+local fpsH = 88
 
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 12)
-listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-listLayout.Parent = scrollFrame
-
--- 1. Profile
-local profileCard = makeCard("ProfileCard", scrollFrame, 1, 148)
+local profileCard = makeCard("ProfileCard", dash, Vector2.new(0, 1), UDim2.new(0, margin, 1, -margin), UDim2.fromOffset(leftW, profileH))
 local pfpImg = Instance.new("ImageLabel")
-pfpImg.Position = UDim2.new(0, 16, 0, 16)
-pfpImg.Size = UDim2.fromOffset(54, 54)
+pfpImg.Position = UDim2.new(0, 14, 0, 14)
+pfpImg.Size = UDim2.fromOffset(48, 48)
 pfpImg.BackgroundColor3 = CONFIG.BgColor
 pfpImg.Parent = profileCard
 makeCorner(pfpImg, 99)
 makeStroke(pfpImg, CONFIG.AccentWhite, 1, 0.25)
 
-makeLabel(profileCard, player.DisplayName, UDim2.new(0, 80, 0, 18), UDim2.new(1, -96, 0, 22), Enum.Font.GothamBold, 16, CONFIG.TextColor)
-makeLabel(profileCard, "@" .. player.Name, UDim2.new(0, 80, 0, 40), UDim2.new(1, -96, 0, 18), Enum.Font.Gotham, 12, CONFIG.SubTextColor)
+makeLabel(profileCard, player.DisplayName, UDim2.new(0, 14, 0, 68), UDim2.new(1, -28, 0, 18), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(profileCard, "@" .. player.Name, UDim2.new(0, 14, 0, 84), UDim2.new(1, -28, 0, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
 
-local friendsCountStat = makeLabel(profileCard, "--", UDim2.new(0, 16, 0, 88), UDim2.new(0.3, 0, 0, 24), Enum.Font.GothamBold, 17, CONFIG.TextColor)
-makeLabel(profileCard, "Online", UDim2.new(0, 16, 0, 112), UDim2.new(0.3, 0, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
+local friendsCountStat = makeLabel(profileCard, "--", UDim2.new(0, 14, 0, 112), UDim2.fromOffset(52, 20), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(profileCard, "Online", UDim2.new(0, 14, 0, 132), UDim2.fromOffset(52, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
 
-local accAgeVal = makeLabel(profileCard, player.AccountAge .. "d", UDim2.new(0.35, 0, 0, 88), UDim2.new(0.3, 0, 0, 24), Enum.Font.GothamBold, 17, CONFIG.TextColor)
-makeLabel(profileCard, "Account", UDim2.new(0.35, 0, 0, 112), UDim2.new(0.3, 0, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
+local accAgeVal = makeLabel(profileCard, player.AccountAge .. "d", UDim2.new(0, 72, 0, 112), UDim2.fromOffset(54, 20), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(profileCard, "Account", UDim2.new(0, 72, 0, 132), UDim2.fromOffset(54, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
 
-local playtimeVal = makeLabel(profileCard, "0m", UDim2.new(0.68, 0, 0, 88), UDim2.new(0.3, 0, 0, 24), Enum.Font.GothamBold, 17, CONFIG.TextColor)
-makeLabel(profileCard, "Playtime", UDim2.new(0.68, 0, 0, 112), UDim2.new(0.3, 0, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
+local playtimeVal = makeLabel(profileCard, "0m", UDim2.new(0, 132, 0, 112), UDim2.fromOffset(54, 20), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(profileCard, "Playtime", UDim2.new(0, 132, 0, 132), UDim2.fromOffset(54, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
 
--- 2. FPS
-local fpsCard = makeCard("FPSCard", scrollFrame, 2, 92)
-makeLabel(fpsCard, "Performance", UDim2.new(0, 16, 0, 14), UDim2.new(0.5, 0, 0, 18), Enum.Font.GothamMedium, 12, CONFIG.SubTextColor)
-local fpsValue = makeLabel(fpsCard, "60 FPS", UDim2.new(0, 16, 0, 38), UDim2.new(1, -32, 0, 36), Enum.Font.GothamBlack, 28, CONFIG.TextColor)
+local fpsCard = makeCard("FPSCard", dash, Vector2.new(0, 1), UDim2.new(0, margin, 1, -(margin + profileH + 10)), UDim2.fromOffset(leftW, fpsH))
+makeLabel(fpsCard, "Performance", UDim2.new(0, 14, 0, 12), UDim2.new(1, -28, 0, 16), Enum.Font.GothamMedium, 11, CONFIG.SubTextColor)
+local fpsValue = makeLabel(fpsCard, "60", UDim2.new(0, 14, 0, 32), UDim2.new(1, -28, 0, 28), Enum.Font.GothamBlack, 24, CONFIG.TextColor)
+makeLabel(fpsCard, "FPS", UDim2.new(0, 14, 0, 62), UDim2.new(1, -28, 0, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
 
--- 3. Game
-local gameCard = makeCard("GameCard", scrollFrame, 3, 196)
-local gameThumb = Instance.new("ImageLabel")
-gameThumb.Size = UDim2.new(1, 0, 0, 112)
-gameThumb.BackgroundColor3 = CONFIG.BgColor
-gameThumb.Image = "rbxthumb://type=GameThumbnail&id=" .. game.PlaceId .. "&w=768&h=432"
-gameThumb.ScaleType = Enum.ScaleType.Crop
-gameThumb.Parent = gameCard
-makeCorner(gameThumb, 16)
+-- ==========================================
+-- BOTTOM-RIGHT CLUSTER: GAME + SERVER + FRIENDS
+-- ==========================================
+local rightColW = 216
+local gameCardW = 196
+local gap = 10
 
-local gameNameLabel = makeLabel(gameCard, "Loading game...", UDim2.new(0, 16, 0, 122), UDim2.new(1, -32, 0, 24), Enum.Font.GothamBold, 15, CONFIG.TextColor)
-local gameCreatorLabel = makeLabel(gameCard, "Place " .. tostring(game.PlaceId), UDim2.new(0, 16, 0, 146), UDim2.new(1, -32, 0, 18), Enum.Font.Gotham, 12, CONFIG.SubTextColor)
-makeLabel(gameCard, "Place ID: " .. tostring(game.PlaceId), UDim2.new(0, 16, 0, 168), UDim2.new(1, -32, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
-
--- 4. Server + Rejoin + Server Hop
-local serverCard = makeCard("ServerCard", scrollFrame, 4, 158)
-makeLabel(serverCard, "This server", UDim2.new(0, 16, 0, 14), UDim2.new(1, -32, 0, 20), Enum.Font.GothamMedium, 13, CONFIG.TextColor)
-
-local srvPlayersVal = makeLabel(serverCard, "0/0", UDim2.new(0, 16, 0, 42), UDim2.new(0.32, 0, 0, 24), Enum.Font.GothamBold, 17, CONFIG.TextColor)
-makeLabel(serverCard, "Players", UDim2.new(0, 16, 0, 66), UDim2.new(0.32, 0, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
-
-local srvPingVal = makeLabel(serverCard, "--ms", UDim2.new(0.35, 0, 0, 42), UDim2.new(0.3, 0, 0, 24), Enum.Font.GothamBold, 17, CONFIG.TextColor)
-makeLabel(serverCard, "Ping", UDim2.new(0.35, 0, 0, 66), UDim2.new(0.3, 0, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
-
-local srvUptimeVal = makeLabel(serverCard, "0m", UDim2.new(0.68, 0, 0, 42), UDim2.new(0.3, 0, 0, 24), Enum.Font.GothamBold, 17, CONFIG.TextColor)
-makeLabel(serverCard, "Uptime", UDim2.new(0.68, 0, 0, 66), UDim2.new(0.3, 0, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
-
-local rejoinBtn = Instance.new("TextButton")
-rejoinBtn.Position = UDim2.new(0, 16, 0, 102)
-rejoinBtn.Size = UDim2.new(0.47, -20, 0, 42)
-rejoinBtn.BackgroundColor3 = CONFIG.ButtonColor
-rejoinBtn.Text = "Rejoin"
-rejoinBtn.Font = Enum.Font.GothamMedium
-rejoinBtn.TextSize = 13
-rejoinBtn.TextColor3 = CONFIG.TextColor
-rejoinBtn.AutoButtonColor = false
-rejoinBtn.Parent = serverCard
-makeCorner(rejoinBtn, 12)
-makeStroke(rejoinBtn, CONFIG.AccentWhite, 1, 0.4)
-
-local hopBtn = Instance.new("TextButton")
-hopBtn.Position = UDim2.new(0.53, 4, 0, 102)
-hopBtn.Size = UDim2.new(0.47, -20, 0, 42)
-hopBtn.BackgroundColor3 = CONFIG.ButtonColor
-hopBtn.Text = "Server hop"
-hopBtn.Font = Enum.Font.GothamMedium
-hopBtn.TextSize = 13
-hopBtn.TextColor3 = CONFIG.TextColor
-hopBtn.AutoButtonColor = false
-hopBtn.Parent = serverCard
-makeCorner(hopBtn, 12)
-makeStroke(hopBtn, CONFIG.AccentWhite, 1, 0.4)
-
--- 5. Friends Online
-local friendsCard = makeCard("FriendsCard", scrollFrame, 5, 134)
-makeLabel(friendsCard, "Friends online", UDim2.new(0, 16, 0, 14), UDim2.new(0.7, 0, 0, 20), Enum.Font.GothamMedium, 13, CONFIG.TextColor)
-local onlineRightCount = makeLabel(friendsCard, "0", UDim2.new(0.75, 0, 0, 14), UDim2.new(0.2, 0, 0, 20), Enum.Font.GothamBold, 13, CONFIG.SubTextColor, Enum.TextXAlignment.Right)
+local friendsH = 114
+local friendsCard = makeCard("FriendsCard", dash, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -margin), UDim2.fromOffset(rightColW, friendsH))
+makeLabel(friendsCard, "Friends online", UDim2.new(0, 14, 0, 10), UDim2.new(0.7, 0, 0, 16), Enum.Font.GothamMedium, 11, CONFIG.TextColor)
+local onlineRightCount = makeLabel(friendsCard, "0", UDim2.new(0.75, 0, 0, 10), UDim2.new(0.18, 0, 0, 16), Enum.Font.GothamBold, 11, CONFIG.SubTextColor, Enum.TextXAlignment.Right)
 
 local avatarsRow = Instance.new("Frame")
-avatarsRow.Position = UDim2.new(0, 16, 0, 44)
-avatarsRow.Size = UDim2.new(1, -32, 0, 42)
+avatarsRow.Position = UDim2.new(0, 14, 0, 36)
+avatarsRow.Size = UDim2.new(1, -28, 0, 36)
 avatarsRow.BackgroundTransparency = 1
 avatarsRow.Parent = friendsCard
 
@@ -489,7 +516,62 @@ avatarLayout.FillDirection = Enum.FillDirection.Horizontal
 avatarLayout.Padding = UDim.new(0, -6)
 avatarLayout.Parent = avatarsRow
 
-local friendsSubLabel = makeLabel(friendsCard, "Loading friends...", UDim2.new(0, 16, 0, 98), UDim2.new(1, -32, 0, 18), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
+local friendsSubLabel = makeLabel(friendsCard, "Loading friends...", UDim2.new(0, 14, 0, 82), UDim2.new(1, -28, 0, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
+
+local serverH = 140
+local serverCard = makeCard("ServerCard", dash, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -(margin + friendsH + gap)), UDim2.fromOffset(rightColW, serverH))
+makeLabel(serverCard, "This server", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 16), Enum.Font.GothamMedium, 11, CONFIG.TextColor)
+
+local srvPlayersVal = makeLabel(serverCard, "0/0", UDim2.new(0, 14, 0, 34), UDim2.fromOffset(66, 20), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(serverCard, "Players", UDim2.new(0, 14, 0, 54), UDim2.fromOffset(66, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
+
+local srvPingVal = makeLabel(serverCard, "--ms", UDim2.new(0, 82, 0, 34), UDim2.fromOffset(66, 20), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(serverCard, "Ping", UDim2.new(0, 82, 0, 54), UDim2.fromOffset(66, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
+
+local srvUptimeVal = makeLabel(serverCard, "0m", UDim2.new(0, 150, 0, 34), UDim2.fromOffset(54, 20), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+makeLabel(serverCard, "Uptime", UDim2.new(0, 150, 0, 54), UDim2.fromOffset(54, 14), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
+
+local rejoinBtn = Instance.new("TextButton")
+rejoinBtn.Position = UDim2.new(0, 12, 0, 86)
+rejoinBtn.Size = UDim2.fromOffset(92, 34)
+rejoinBtn.BackgroundColor3 = CONFIG.ButtonColor
+rejoinBtn.Text = "Rejoin"
+rejoinBtn.Font = Enum.Font.GothamMedium
+rejoinBtn.TextSize = 11
+rejoinBtn.TextColor3 = CONFIG.TextColor
+rejoinBtn.AutoButtonColor = false
+rejoinBtn.Parent = serverCard
+makeCorner(rejoinBtn, 10)
+makeStroke(rejoinBtn, CONFIG.AccentWhite, 1, 0.4)
+addButtonPressFX(rejoinBtn)
+
+local hopBtn = Instance.new("TextButton")
+hopBtn.Position = UDim2.new(0, 112, 0, 86)
+hopBtn.Size = UDim2.fromOffset(92, 34)
+hopBtn.BackgroundColor3 = CONFIG.ButtonColor
+hopBtn.Text = "Server hop"
+hopBtn.Font = Enum.Font.GothamMedium
+hopBtn.TextSize = 11
+hopBtn.TextColor3 = CONFIG.TextColor
+hopBtn.AutoButtonColor = false
+hopBtn.Parent = serverCard
+makeCorner(hopBtn, 10)
+makeStroke(hopBtn, CONFIG.AccentWhite, 1, 0.4)
+addButtonPressFX(hopBtn)
+
+local gameH = friendsH + gap + serverH
+local gameCard = makeCard("GameCard", dash, Vector2.new(1, 1), UDim2.new(1, -(margin + rightColW + gap), 1, -margin), UDim2.fromOffset(gameCardW, gameH))
+local gameThumb = Instance.new("ImageLabel")
+gameThumb.Size = UDim2.new(1, 0, 0, 120)
+gameThumb.BackgroundColor3 = CONFIG.BgColor
+gameThumb.Image = "rbxthumb://type=GameThumbnail&id=" .. game.PlaceId .. "&w=768&h=432"
+gameThumb.ScaleType = Enum.ScaleType.Crop
+gameThumb.Parent = gameCard
+makeCorner(gameThumb, 14)
+
+local gameNameLabel = makeLabel(gameCard, "Loading game...", UDim2.new(0, 14, 0, 132), UDim2.new(1, -28, 0, 22), Enum.Font.GothamBold, 14, CONFIG.TextColor)
+local gameCreatorLabel = makeLabel(gameCard, "Place " .. tostring(game.PlaceId), UDim2.new(0, 14, 0, 154), UDim2.new(1, -28, 0, 16), Enum.Font.Gotham, 11, CONFIG.SubTextColor)
+makeLabel(gameCard, "Place " .. tostring(game.PlaceId), UDim2.new(0, 14, 0, 184), UDim2.new(1, -28, 0, 16), Enum.Font.Gotham, 10, CONFIG.SubTextColor)
 
 -- ==========================================
 -- BUTTON ACTIONS: REJOIN & SERVER HOP
@@ -556,7 +638,7 @@ task.spawn(function()
 			if f.PlaceId == game.PlaceId then inSameGame += 1 end
 			if i <= 6 then
 				local av = Instance.new("ImageLabel")
-				av.Size = UDim2.fromOffset(36, 36)
+				av.Size = UDim2.fromOffset(30, 30)
 				av.BackgroundColor3 = CONFIG.BgColor
 				av.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(f.VisitorId) .. "&w=150&h=150"
 				av.Parent = avatarsRow
@@ -572,8 +654,12 @@ end)
 
 task.spawn(function()
 	while screenGui.Parent do
-		if #fxLayer:GetChildren() < (isMobile and 22 or 34) then
-			spawnSparkle(not dash.Visible)
+		if dash.Visible then
+			if #dashFxLayer:GetChildren() < (isMobile and 14 or 22) then
+				spawnSparkle(false, dashFxLayer)
+			end
+		elseif #fxLayer:GetChildren() < (isMobile and 20 or 30) then
+			spawnSparkle(true, fxLayer)
 		end
 		task.wait(0.18)
 	end
@@ -587,7 +673,7 @@ RunService.RenderStepped:Connect(function(dt)
 	frames += 1
 	local now = os.clock()
 	if now - lastFpsUpdate >= 0.5 then
-		fpsValue.Text = tostring(math.floor(frames / (now - lastFpsUpdate) + 0.5)) .. " FPS"
+		fpsValue.Text = tostring(math.floor(frames / (now - lastFpsUpdate) + 0.5))
 		frames = 0
 		lastFpsUpdate = now
 	end
@@ -625,25 +711,27 @@ end)
 -- OPEN / CLOSE ANIMATIONS
 -- ==========================================
 local isOpen = false
+local targetScale = isMobile and 0.78 or 1
+
 local function setDashboardOpen(state)
 	isOpen = state
+	setFovForState(isOpen)
 	if isOpen then
-		playFovPulse()
 		spawnShockwave(logoBtn.Position)
-		for _ = 1, 14 do task.spawn(spawnSparkle, false) end
 		dash.Visible = true
-		dashScale.Scale = 0.94
-		TweenService:Create(dashScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		dashScale.Scale = targetScale * 0.94
+		TweenService:Create(dashScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+		playTabPulseFX()
 		if isMobile then
 			TweenService:Create(logoBtn, TweenInfo.new(0.22, Enum.EasingStyle.Quad), {
-				Position = UDim2.new(1, -44, 1, -44),
-				Size = UDim2.fromOffset(44, 44),
+				Position = UDim2.new(0.5, 0, 0, 34),
+				Size = UDim2.fromOffset(40, 40),
 			}):Play()
 		else
 			logoBtn.Visible = false
 		end
 	else
-		local t = TweenService:Create(dashScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.94 })
+		local t = TweenService:Create(dashScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = targetScale * 0.94 })
 		t:Play()
 		t.Completed:Once(function()
 			if not isOpen then
