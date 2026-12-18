@@ -1,9 +1,11 @@
--- Auto Mine (PC Only) + Auto Click E + Auto Smelter + SPP
--- All toggles start OFF; no FOV changes; no fullscreen dark overlay.
+-- Death Note Dashboard + Mining Automation (Full Script)
+-- All ESP & Automation toggles start OFF | No FOV changes | Hotbar-safe dock | PC-only Auto Mine + SPP
 
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 local Stats = game:GetService("Stats")
@@ -19,11 +21,18 @@ pcall(function()
 	VirtualInputManager = game:GetService("VirtualInputManager")
 end)
 
+local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local isPC = UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
 
 local CONFIG = {
-	PcOnlyAutoMine = true,
+	LogoId = "rbxassetid://78362648391348",
+	ToggleKey = Enum.KeyCode.Z,
 	AutoMineKey = Enum.KeyCode.F6,
+	PcOnlyAutoMine = true,
+	LogoSizeMobile = 46,
+	LogoSizeDesktop = 58,
+	TopSafeY = 64,
+	DockBottomOffset = -74,
 	MineKeywords = { "mine", "ore", "rock", "stone", "node" },
 	SmelterKeywords = { "process stone", "smelter", "processor", "furnace" },
 	MaxPromptDistance = 22,
@@ -33,63 +42,571 @@ local CONFIG = {
 	WalkToTarget = true,
 }
 
+local THEME = {
+	Bg = Color3.fromRGB(0, 0, 0),
+	Card = Color3.fromRGB(14, 14, 16),
+	Button = Color3.fromRGB(24, 24, 28),
+	Stroke = Color3.fromRGB(140, 140, 152),
+	Text = Color3.fromRGB(255, 255, 255),
+	SubText = Color3.fromRGB(182, 182, 192),
+	Accent = Color3.fromRGB(255, 255, 255),
+	EffectsEnabled = true,
+}
+
 local STATE = {
 	AutoMine = false,
 	AutoE = false,
 	AutoSmelter = false,
 }
 
-local old = playerGui:FindFirstChild("AutoMineHub")
-if old then old:Destroy() end
+local oldGui = playerGui:FindFirstChild("DeathNoteDashboard")
+if oldGui then oldGui:Destroy() end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "AutoMineHub"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = false
-gui.DisplayOrder = 999
-gui.Parent = playerGui
+local themedFrames, themedStrokes, themedButtons, allCards = {}, {}, {}, {}
 
-local panel = Instance.new("Frame")
-panel.Position = UDim2.new(0, 16, 0.5, -148)
-panel.Size = UDim2.fromOffset(224, 296)
-panel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
-panel.BackgroundTransparency = 0.14
-panel.Active = true
-panel.Draggable = true
-panel.Parent = gui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-
-local stroke = Instance.new("UIStroke", panel)
-stroke.Color = Color3.fromRGB(220, 220, 230)
-stroke.Thickness = 1.2
-stroke.Transparency = 0.25
-
-local title = Instance.new("TextLabel")
-title.Position = UDim2.new(0, 12, 0, 8)
-title.Size = UDim2.new(1, -24, 0, 20)
-title.BackgroundTransparency = 1
-title.Font = Enum.Font.GothamBold
-title.TextSize = 13
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Text = isPC and "Mining Hub (PC)" or "Mining Hub (Mobile)"
-title.Parent = panel
-
-local statusLbl = Instance.new("TextLabel")
-statusLbl.Position = UDim2.new(0, 12, 0, 26)
-statusLbl.Size = UDim2.new(1, -24, 0, 16)
-statusLbl.BackgroundTransparency = 1
-statusLbl.Font = Enum.Font.Gotham
-statusLbl.TextSize = 10
-statusLbl.TextXAlignment = Enum.TextXAlignment.Left
-statusLbl.TextColor3 = Color3.fromRGB(170, 170, 180)
-statusLbl.Text = "Status: Ready (All OFF)"
-statusLbl.Parent = panel
-
-local function setStatus(msg)
-	statusLbl.Text = "Status: " .. tostring(msg)
+local function corner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = parent
+	return c
 end
 
+local function stroke(parent, color, thick, trans, track)
+	local s = Instance.new("UIStroke")
+	s.Color = color or THEME.Stroke
+	s.Thickness = thick or 1.2
+	s.Transparency = trans or 0.15
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	if track then table.insert(themedStrokes, s) end
+	return s
+end
+
+local function addSweep(card)
+	local sweep = Instance.new("Frame")
+	sweep.Name = "SweepFX"
+	sweep.Size = UDim2.new(0.5, 0, 1.9, 0)
+	sweep.Position = UDim2.new(-0.7, 0, -0.45, 0)
+	sweep.Rotation = 18
+	sweep.BackgroundColor3 = THEME.Accent
+	sweep.BackgroundTransparency = 0.84
+	sweep.BorderSizePixel = 0
+	sweep.ZIndex = card.ZIndex + 4
+	sweep.Parent = card
+
+	local grad = Instance.new("UIGradient")
+	grad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	grad.Parent = sweep
+end
+
+local function playSweep(card)
+	if not THEME.EffectsEnabled then return end
+	local sweep = card:FindFirstChild("SweepFX")
+	if not sweep then return end
+	sweep.Position = UDim2.new(-0.7, 0, -0.45, 0)
+	TweenService:Create(sweep, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(1.4, 0, -0.45, 0),
+	}):Play()
+end
+
+local function makeCard(name, parent, anchor, pos, size)
+	local f = Instance.new("Frame")
+	f.Name = name
+	f.AnchorPoint = anchor
+	f.Position = pos
+	f.Size = size
+	f.BackgroundColor3 = THEME.Card
+	f.BackgroundTransparency = 0.16
+	f.BorderSizePixel = 0
+	f.ClipsDescendants = true
+	f.Parent = parent
+	corner(f, 14)
+	local st = stroke(f, THEME.Stroke, 1.25, 0.18, true)
+	table.insert(themedFrames, f)
+	table.insert(allCards, f)
+	addSweep(f)
+
+	f.MouseEnter:Connect(function()
+		TweenService:Create(st, TweenInfo.new(0.15), { Color = THEME.Accent, Thickness = 1.8, Transparency = 0.04 }):Play()
+		playSweep(f)
+	end)
+	f.MouseLeave:Connect(function()
+		TweenService:Create(st, TweenInfo.new(0.18), { Color = THEME.Stroke, Thickness = 1.25, Transparency = 0.18 }):Play()
+	end)
+	return f
+end
+
+local function makeLabel(parent, text, pos, size, font, textSize, color, xAlign)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Position = pos
+	l.Size = size
+	l.Font = font or Enum.Font.Gotham
+	l.Text = text
+	l.TextSize = textSize or 13
+	l.TextColor3 = color or THEME.Text
+	l.TextXAlignment = xAlign or Enum.TextXAlignment.Left
+	l.TextTruncate = Enum.TextTruncate.AtEnd
+	l.Parent = parent
+	return l
+end
+
+-- ==========================================
+-- ROOT GUI & FX LAYER
+-- ==========================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "DeathNoteDashboard"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.DisplayOrder = 50
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
+
+local fxLayer = Instance.new("Frame")
+fxLayer.Size = UDim2.fromScale(1, 1)
+fxLayer.BackgroundTransparency = 1
+fxLayer.Active = false
+fxLayer.ZIndex = 20
+fxLayer.Parent = gui
+
+local rng = Random.new()
+local function spawnSparkle(targetPos)
+	if not THEME.EffectsEnabled then return end
+	local dot = Instance.new("Frame")
+	local sz = rng:NextInteger(2, 5)
+	dot.Size = UDim2.fromOffset(sz, sz)
+	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.03, 0.97), 0, rng:NextNumber(0.10, 0.86), 0)
+	dot.BackgroundColor3 = THEME.Accent
+	dot.BackgroundTransparency = 0.08
+	dot.BorderSizePixel = 0
+	dot.ZIndex = 21
+	dot.Parent = fxLayer
+	corner(dot, 99)
+
+	local tw = TweenService:Create(dot, TweenInfo.new(0.95, Enum.EasingStyle.Sine), {
+		Position = UDim2.new(dot.Position.X.Scale, dot.Position.X.Offset + rng:NextInteger(-22, 22), dot.Position.Y.Scale, dot.Position.Y.Offset - rng:NextInteger(22, 48)),
+		BackgroundTransparency = 1,
+	})
+	tw:Play()
+	tw.Completed:Once(function() dot:Destroy() end)
+end
+
+-- Always-visible draggable logo
+local logoPx = isMobile and CONFIG.LogoSizeMobile or CONFIG.LogoSizeDesktop
+local logoBtn = Instance.new("ImageButton")
+logoBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24)
+logoBtn.Size = UDim2.fromOffset(logoPx, logoPx)
+logoBtn.BackgroundColor3 = THEME.Bg
+logoBtn.AutoButtonColor = false
+logoBtn.ZIndex = 30
+logoBtn.Parent = gui
+corner(logoBtn, 14)
+
+local logoStroke = stroke(logoBtn, THEME.Accent, 2.2, 0.05, false)
+local logoGrad = Instance.new("UIGradient")
+logoGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(40, 40, 40)),
+	ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+})
+logoGrad.Parent = logoStroke
+
+local logoImg = Instance.new("ImageLabel")
+logoImg.AnchorPoint = Vector2.new(0.5, 0.5)
+logoImg.Position = UDim2.fromScale(0.5, 0.5)
+logoImg.Size = UDim2.fromScale(0.92, 0.92)
+logoImg.BackgroundTransparency = 1
+logoImg.Image = CONFIG.LogoId
+logoImg.ScaleType = Enum.ScaleType.Fit
+logoImg.ZIndex = 31
+logoImg.Parent = logoBtn
+
+local function spawnLogoPulse()
+	if not THEME.EffectsEnabled or not logoBtn.Visible then return end
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = logoBtn.Position
+	ring.Size = logoBtn.Size
+	ring.BackgroundTransparency = 1
+	ring.ZIndex = 24
+	ring.Parent = fxLayer
+	corner(ring, 16)
+	local rs = stroke(ring, THEME.Accent, 2, 0.15, false)
+
+	local grow = TweenService:Create(ring, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.fromOffset(logoBtn.AbsoluteSize.X + 34, logoBtn.AbsoluteSize.Y + 34),
+	})
+	local fade = TweenService:Create(rs, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 1,
+	})
+	grow:Play()
+	fade:Play()
+	fade.Completed:Once(function() ring:Destroy() end)
+end
+
+local dragging, moved, dragStart, startPos
+logoBtn.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		dragging, moved, dragStart, startPos = true, false, inp.Position, logoBtn.Position
+	end
+end)
+UserInputService.InputChanged:Connect(function(inp)
+	if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+		local d = inp.Position - dragStart
+		if d.Magnitude > 8 then moved = true end
+		logoBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
+end)
+
+-- Dashboard root (transparent, no FOV changes)
+local dash = Instance.new("Frame")
+dash.Size = UDim2.fromScale(1, 1)
+dash.BackgroundTransparency = 1
+dash.Active = false
+dash.Visible = false
+dash.ZIndex = 4
+dash.Parent = gui
+
+makeLabel(dash, "Welcome back, " .. player.DisplayName, UDim2.new(0, 18, 0, CONFIG.TopSafeY), UDim2.fromOffset(320, 26), Enum.Font.GothamBold, 20)
+local subLbl = makeLabel(dash, "Status: Ready (All OFF)", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(320, 16), Enum.Font.Gotham, 12, THEME.SubText)
+
+local function setStatus(msg)
+	subLbl.Text = "Status: " .. tostring(msg)
+end
+
+-- Top bar steppers + clock + close
+local topBar = Instance.new("Frame")
+topBar.AnchorPoint = Vector2.new(1, 0)
+topBar.Position = UDim2.new(1, -18, 0, CONFIG.TopSafeY)
+topBar.Size = UDim2.fromOffset(478, 36)
+topBar.BackgroundTransparency = 1
+topBar.Parent = dash
+
+local function makeStepper(labelText, defaultVal, xPos, onStep)
+	local box = Instance.new("Frame")
+	box.Position = UDim2.new(0, xPos, 0, 0)
+	box.Size = UDim2.fromOffset(106, 36)
+	box.BackgroundColor3 = THEME.Card
+	box.BackgroundTransparency = 0.16
+	box.Parent = topBar
+	corner(box, 12)
+	stroke(box, THEME.Stroke, 1.1, 0.2, true)
+	table.insert(themedFrames, box)
+
+	makeLabel(box, labelText, UDim2.new(0, 8, 0, 2), UDim2.fromOffset(44, 13), Enum.Font.Gotham, 9, THEME.SubText)
+	local valLbl = makeLabel(box, tostring(defaultVal), UDim2.new(0, 8, 0, 15), UDim2.fromOffset(44, 18), Enum.Font.GothamBold, 13)
+
+	local minus = Instance.new("TextButton")
+	minus.Position = UDim2.new(1, -50, 0.5, -11)
+	minus.Size = UDim2.fromOffset(22, 22)
+	minus.BackgroundColor3 = THEME.Button
+	minus.Text = "-"
+	minus.Font = Enum.Font.GothamBold
+	minus.TextSize = 13
+	minus.TextColor3 = THEME.Text
+	minus.Parent = box
+	corner(minus, 99)
+	table.insert(themedButtons, minus)
+
+	local plus = Instance.new("TextButton")
+	plus.Position = UDim2.new(1, -25, 0.5, -11)
+	plus.Size = UDim2.fromOffset(22, 22)
+	plus.BackgroundColor3 = THEME.Button
+	plus.Text = "+"
+	plus.Font = Enum.Font.GothamBold
+	plus.TextSize = 13
+	plus.TextColor3 = THEME.Text
+	plus.Parent = box
+	corner(plus, 99)
+	table.insert(themedButtons, plus)
+
+	local cur = defaultVal
+	local function setVal(v)
+		cur = onStep(v)
+		valLbl.Text = tostring(cur)
+	end
+	minus.MouseButton1Click:Connect(function() setVal(cur - 1) end)
+	plus.MouseButton1Click:Connect(function() setVal(cur + 1) end)
+	return setVal
+end
+
+local setSpeedUi = makeStepper("Speed", 16, 0, function(v)
+	v = math.clamp(v, 8, 120)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed = v end
+	return v
+end)
+local setJumpUi = makeStepper("Jump", 50, 112, function(v)
+	v = math.clamp(v, 20, 200)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.UseJumpPower = true; hum.JumpPower = v end
+	return v
+end)
+local setFovUi = makeStepper("FOV", 70, 224, function(v)
+	v = math.clamp(v, 30, 120)
+	local cam = workspace.CurrentCamera
+	if cam then cam.FieldOfView = v end
+	return v
+end)
+
+local clockPill = Instance.new("Frame")
+clockPill.Position = UDim2.new(0, 336, 0, 0)
+clockPill.Size = UDim2.fromOffset(100, 36)
+clockPill.BackgroundColor3 = THEME.Card
+clockPill.BackgroundTransparency = 0.16
+clockPill.Parent = topBar
+corner(clockPill, 12)
+stroke(clockPill, THEME.Stroke, 1.1, 0.2, true)
+table.insert(themedFrames, clockPill)
+local clockText = makeLabel(clockPill, "--:--", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamMedium, 11, THEME.Text, Enum.TextXAlignment.Center)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Position = UDim2.new(0, 442, 0, 0)
+closeBtn.Size = UDim2.fromOffset(36, 36)
+closeBtn.BackgroundColor3 = THEME.Button
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.TextColor3 = THEME.Text
+closeBtn.Parent = topBar
+corner(closeBtn, 99)
+stroke(closeBtn, THEME.Accent, 1.3, 0.15, true)
+table.insert(themedButtons, closeBtn)
+
+-- Pages
+local homePage = Instance.new("Frame")
+homePage.Size = UDim2.fromScale(1, 1)
+homePage.BackgroundTransparency = 1
+homePage.Active = false
+homePage.Parent = dash
+
+local cmdPage = Instance.new("Frame")
+cmdPage.Size = UDim2.fromScale(1, 1)
+cmdPage.BackgroundTransparency = 1
+cmdPage.Active = false
+cmdPage.Visible = false
+cmdPage.Parent = dash
+
+local settingsPage = Instance.new("Frame")
+settingsPage.Size = UDim2.fromScale(1, 1)
+settingsPage.BackgroundTransparency = 1
+settingsPage.Active = false
+settingsPage.Visible = false
+settingsPage.Parent = dash
+
+-- ==========================================
+-- TAB 1: HOME (Hotbar-safe + Game Icon + SPP)
+-- ==========================================
+local margin = 18
+local dockClearY = CONFIG.DockBottomOffset - 62
+
+local fpsCard = makeCard("FPS", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY - 110), UDim2.fromOffset(180, 72))
+makeLabel(fpsCard, "Performance", UDim2.new(0, 12, 0, 8), UDim2.new(1, -24, 0, 14), Enum.Font.Gotham, 10, THEME.SubText)
+local fpsVal = makeLabel(fpsCard, "60 FPS", UDim2.new(0, 12, 0, 26), UDim2.new(1, -24, 0, 32), Enum.Font.GothamBlack, 22)
+
+local profileCard = makeCard("Profile", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY), UDim2.fromOffset(180, 98))
+local pfpImg = Instance.new("ImageLabel")
+pfpImg.Position = UDim2.new(0, 12, 0, 10)
+pfpImg.Size = UDim2.fromOffset(38, 38)
+pfpImg.BackgroundColor3 = THEME.Bg
+pfpImg.Parent = profileCard
+corner(pfpImg, 99)
+makeLabel(profileCard, player.DisplayName, UDim2.new(0, 56, 0, 11), UDim2.new(1, -64, 0, 16), Enum.Font.GothamBold, 12)
+makeLabel(profileCard, "@" .. player.Name, UDim2.new(0, 56, 0, 28), UDim2.new(1, -64, 0, 14), Enum.Font.Gotham, 10, THEME.SubText)
+local friendsStat = makeLabel(profileCard, "-- Online", UDim2.new(0, 12, 0, 62), UDim2.fromOffset(60, 16), Enum.Font.GothamBold, 11)
+local ageStat = makeLabel(profileCard, player.AccountAge .. "d", UDim2.new(0, 76, 0, 62), UDim2.fromOffset(42, 16), Enum.Font.GothamBold, 11)
+local playStat = makeLabel(profileCard, "0m", UDim2.new(0, 122, 0, 62), UDim2.fromOffset(48, 16), Enum.Font.GothamBold, 11)
+
+local friendsCard = makeCard("Friends", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY), UDim2.fromOffset(220, 100))
+makeLabel(friendsCard, "Friends online", UDim2.new(0, 12, 0, 8), UDim2.new(0.7, 0, 0, 16), Enum.Font.GothamMedium, 11)
+local friendCountTop = makeLabel(friendsCard, "0", UDim2.new(0.75, 0, 0, 8), UDim2.new(0.2, 0, 0, 16), Enum.Font.GothamBold, 11, THEME.SubText, Enum.TextXAlignment.Right)
+local avatarsRow = Instance.new("Frame")
+avatarsRow.Position = UDim2.new(0, 12, 0, 32)
+avatarsRow.Size = UDim2.new(1, -24, 0, 34)
+avatarsRow.BackgroundTransparency = 1
+avatarsRow.Parent = friendsCard
+local avLayout = Instance.new("UIListLayout")
+avLayout.FillDirection = Enum.FillDirection.Horizontal
+avLayout.Padding = UDim.new(0, -6)
+avLayout.Parent = avatarsRow
+local friendsSub = makeLabel(friendsCard, "Loading friends...", UDim2.new(0, 12, 0, 74), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
+
+local serverCard = makeCard("Server", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY - 112), UDim2.fromOffset(220, 102))
+makeLabel(serverCard, "SPP Server", UDim2.new(0, 12, 0, 8), UDim2.new(1, -24, 0, 16), Enum.Font.GothamMedium, 11)
+local srvPlayers = makeLabel(serverCard, "0/0", UDim2.new(0, 12, 0, 28), UDim2.fromOffset(66, 18), Enum.Font.GothamBold, 13)
+local srvPing = makeLabel(serverCard, "--ms", UDim2.new(0, 82, 0, 28), UDim2.fromOffset(66, 18), Enum.Font.GothamBold, 13)
+local srvUptime = makeLabel(serverCard, "0m", UDim2.new(0, 152, 0, 28), UDim2.fromOffset(58, 18), Enum.Font.GothamBold, 13)
+
+local rejoinBtn = Instance.new("TextButton")
+rejoinBtn.Position = UDim2.new(0, 10, 0, 58)
+rejoinBtn.Size = UDim2.fromOffset(96, 34)
+rejoinBtn.BackgroundColor3 = THEME.Button
+rejoinBtn.Text = "Rejoin"
+rejoinBtn.Font = Enum.Font.GothamMedium
+rejoinBtn.TextSize = 11
+rejoinBtn.TextColor3 = THEME.Text
+rejoinBtn.Parent = serverCard
+corner(rejoinBtn, 10)
+stroke(rejoinBtn, THEME.Stroke, 1, 0.25, true)
+table.insert(themedButtons, rejoinBtn)
+
+local hopBtn = Instance.new("TextButton")
+hopBtn.Position = UDim2.new(0, 114, 0, 58)
+hopBtn.Size = UDim2.fromOffset(96, 34)
+hopBtn.BackgroundColor3 = THEME.Button
+hopBtn.Text = "Server hop"
+hopBtn.Font = Enum.Font.GothamMedium
+hopBtn.TextSize = 11
+hopBtn.TextColor3 = THEME.Text
+hopBtn.Parent = serverCard
+corner(hopBtn, 10)
+stroke(hopBtn, THEME.Stroke, 1, 0.25, true)
+table.insert(themedButtons, hopBtn)
+
+local gameCard = makeCard("Game", homePage, Vector2.new(1, 1), UDim2.new(1, -(margin + 230), 1, dockClearY), UDim2.fromOffset(230, 100))
+local gameIcon = Instance.new("ImageLabel")
+gameIcon.Name = "GameIcon"
+gameIcon.Position = UDim2.new(0, 12, 0, 18)
+gameIcon.Size = UDim2.fromOffset(64, 64)
+gameIcon.BackgroundColor3 = THEME.Bg
+gameIcon.BorderSizePixel = 0
+gameIcon.ScaleType = Enum.ScaleType.Crop
+gameIcon.Image = "rbxthumb://type=GameIcon&id=" .. game.PlaceId .. "&w=150&h=150"
+gameIcon.Parent = gameCard
+corner(gameIcon, 12)
+stroke(gameIcon, THEME.Accent, 1.2, 0.25, true)
+
+local gameName = makeLabel(gameCard, "Loading game...", UDim2.new(0, 86, 0, 18), UDim2.new(1, -96, 0, 22), Enum.Font.GothamBold, 13)
+local gameCreator = makeLabel(gameCard, "By ...", UDim2.new(0, 86, 0, 42), UDim2.new(1, -96, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
+makeLabel(gameCard, "Place " .. game.PlaceId, UDim2.new(0, 86, 0, 64), UDim2.new(1, -96, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
+
+-- ==========================================
+-- ESP ENGINE (All OFF by default)
+-- ==========================================
+local ESP = {
+	Enabled = false,
+	Chams = false,
+	Names = false,
+	Health = false,
+	Distance = false,
+	Tracers = false,
+	TeamCheck = false,
+}
+local espObjects = {}
+
+local function clearEsp(plr)
+	local data = espObjects[plr]
+	if not data then return end
+	if data.Highlight then pcall(function() data.Highlight:Destroy() end) end
+	if data.Billboard then pcall(function() data.Billboard:Destroy() end) end
+	if data.Tracer then pcall(function() data.Tracer:Remove() end) end
+	espObjects[plr] = nil
+end
+
+local function ensureEsp(plr)
+	if plr == player or espObjects[plr] then return end
+	local data = {}
+	local hl = Instance.new("Highlight")
+	hl.Name = "DeathNoteESP_HL"
+	hl.FillTransparency = 0.72
+	hl.OutlineTransparency = 0.1
+	hl.FillColor = Color3.fromRGB(255, 255, 255)
+	hl.OutlineColor = THEME.Accent
+	data.Highlight = hl
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "DeathNoteESP_Tag"
+	bb.Size = UDim2.fromOffset(150, 42)
+	bb.StudsOffset = Vector3.new(0, 3.2, 0)
+	bb.AlwaysOnTop = true
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 12
+	lbl.TextColor3 = Color3.new(1, 1, 1)
+	lbl.TextStrokeTransparency = 0.25
+	lbl.Parent = bb
+	data.Billboard = bb
+	data.Label = lbl
+
+	if typeof(Drawing) == "table" and type(Drawing.new) == "function" then
+		pcall(function()
+			local line = Drawing.new("Line")
+			line.Thickness = 1.4
+			line.Color = Color3.new(1, 1, 1)
+			line.Visible = false
+			data.Tracer = line
+		end)
+	end
+	espObjects[plr] = data
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do ensureEsp(plr) end
+Players.PlayerAdded:Connect(ensureEsp)
+Players.PlayerRemoving:Connect(clearEsp)
+
+RunService.RenderStepped:Connect(function()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+
+	for plr, data in pairs(espObjects) do
+		local char = plr.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local sameTeam = ESP.TeamCheck and plr.Team ~= nil and plr.Team == player.Team
+
+		if not ESP.Enabled or not char or not hum or not root or hum.Health <= 0 or sameTeam then
+			data.Highlight.Parent = nil
+			data.Billboard.Parent = nil
+			if data.Tracer then pcall(function() data.Tracer.Visible = false end) end
+		else
+			data.Highlight.Adornee = char
+			data.Highlight.Enabled = ESP.Chams
+			data.Highlight.OutlineColor = THEME.Accent
+			data.Highlight.Parent = gui
+
+			data.Billboard.Adornee = root
+			data.Billboard.Enabled = ESP.Names or ESP.Health or ESP.Distance
+			data.Billboard.Parent = gui
+
+			local parts = {}
+			if ESP.Names then table.insert(parts, plr.DisplayName) end
+			if ESP.Health then table.insert(parts, math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth) .. " HP") end
+			if ESP.Distance and myRoot then
+				table.insert(parts, math.floor((root.Position - myRoot.Position).Magnitude) .. "m")
+			end
+			data.Label.Text = table.concat(parts, " • ")
+
+			if data.Tracer then
+				pcall(function()
+					local screenPos, onScreen = cam:WorldToViewportPoint(root.Position)
+					if onScreen and ESP.Tracers then
+						data.Tracer.From = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y)
+						data.Tracer.To = Vector2.new(screenPos.X, screenPos.Y)
+						data.Tracer.Color = THEME.Accent
+						data.Tracer.Visible = true
+					else
+						data.Tracer.Visible = false
+					end
+				end)
+			end
+		end
+	end
+end)
+
+-- ==========================================
+-- AUTOMATION HELPERS (PC-only Auto Mine)
+-- ==========================================
 local function getRoot()
 	local char = player.Character
 	if not char then return nil, nil end
@@ -131,27 +648,21 @@ end
 local function matchesKeyword(str, list)
 	local s = string.lower(str or "")
 	for _, k in ipairs(list) do
-		if string.find(s, k, 1, true) then
-			return true
-		end
+		if string.find(s, k, 1, true) then return true end
 	end
 	return false
 end
 
 local function firePrompt(prompt)
 	if not prompt or not prompt.Enabled then return end
-
 	if typeof(fireproximityprompt) == "function" then
-		local ok = pcall(fireproximityprompt, prompt)
-		if ok then return end
+		if pcall(fireproximityprompt, prompt) then return end
 	end
-
 	pcall(function()
 		prompt:InputHoldBegin()
 		task.wait(math.clamp(prompt.HoldDuration or 0.1, 0.05, 0.35))
 		prompt:InputHoldEnd()
 	end)
-
 	if VirtualInputManager then
 		pcall(function()
 			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
@@ -164,7 +675,6 @@ end
 local function findNearestPrompt(keywords)
 	local root = getRoot()
 	if not root then return nil, math.huge end
-
 	local best, bestDist = nil, CONFIG.MaxPromptDistance
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("ProximityPrompt") and obj.Enabled then
@@ -185,7 +695,6 @@ end
 
 local function clickGuiButton(btn)
 	if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
-
 	if typeof(getconnections) == "function" then
 		local fired = false
 		pcall(function()
@@ -198,104 +707,365 @@ local function clickGuiButton(btn)
 		end)
 		if fired then return true end
 	end
-
 	return false
 end
 
-local toggleButtons = {}
+-- ==========================================
+-- TAB 2: COMMANDS (Search + Auto + ESP)
+-- ==========================================
+local cmdLeft = makeCard("CmdSearchCard", cmdPage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY), UDim2.fromOffset(295, 244))
+makeLabel(cmdLeft, "Commands & Automation", UDim2.new(0, 12, 0, 10), UDim2.new(1, -24, 0, 20), Enum.Font.GothamBold, 14)
 
-local function setState(stateKey, value)
-	if stateKey == "AutoMine" and CONFIG.PcOnlyAutoMine and not isPC then
+local searchBox = Instance.new("TextBox")
+searchBox.Position = UDim2.new(0, 12, 0, 36)
+searchBox.Size = UDim2.new(1, -56, 0, 30)
+searchBox.BackgroundColor3 = THEME.Button
+searchBox.PlaceholderText = "Search commands..."
+searchBox.PlaceholderColor3 = THEME.SubText
+searchBox.Text = ""
+searchBox.Font = Enum.Font.Gotham
+searchBox.TextSize = 12
+searchBox.TextColor3 = THEME.Text
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = cmdLeft
+corner(searchBox, 9)
+stroke(searchBox, THEME.Stroke, 1, 0.25, true)
+table.insert(themedButtons, searchBox)
+
+local clearSearch = Instance.new("TextButton")
+clearSearch.Position = UDim2.new(1, -38, 0, 36)
+clearSearch.Size = UDim2.fromOffset(26, 30)
+clearSearch.BackgroundColor3 = THEME.Button
+clearSearch.Text = "×"
+clearSearch.Font = Enum.Font.GothamBold
+clearSearch.TextSize = 15
+clearSearch.TextColor3 = THEME.Text
+clearSearch.Parent = cmdLeft
+corner(clearSearch, 9)
+table.insert(themedButtons, clearSearch)
+
+local cmdScroll = Instance.new("ScrollingFrame")
+cmdScroll.Position = UDim2.new(0, 12, 0, 74)
+cmdScroll.Size = UDim2.new(1, -24, 1, -84)
+cmdScroll.BackgroundTransparency = 1
+cmdScroll.ScrollBarThickness = 3
+cmdScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+cmdScroll.CanvasSize = UDim2.fromScale(0, 0)
+cmdScroll.Parent = cmdLeft
+
+local cmdGrid = Instance.new("UIGridLayout")
+cmdGrid.CellSize = UDim2.fromOffset(131, 36)
+cmdGrid.CellPadding = UDim2.fromOffset(8, 8)
+cmdGrid.Parent = cmdScroll
+
+local noclipConn, infJumpConn
+local cmdEntries = {}
+local autoButtons = {}
+
+local function addCmd(labelText, callback, stateKey)
+	local b = Instance.new("TextButton")
+	b.BackgroundColor3 = THEME.Button
+	b.Text = labelText
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = 11
+	b.TextColor3 = THEME.Text
+	b.Parent = cmdScroll
+	corner(b, 9)
+	stroke(b, THEME.Stroke, 1, 0.3, true)
+	table.insert(themedButtons, b)
+	table.insert(cmdEntries, { Button = b, Key = string.lower(labelText) })
+	if stateKey then autoButtons[stateKey] = { btn = b, base = labelText } end
+	b.MouseButton1Click:Connect(function() callback(b) end)
+end
+
+local function setAutoState(key, val)
+	if key == "AutoMine" and CONFIG.PcOnlyAutoMine and not isPC then
 		STATE.AutoMine = false
 		setStatus("Auto Mine is PC only")
 		return
 	end
-	STATE[stateKey] = value
-	local info = toggleButtons[stateKey]
+	STATE[key] = val
+	local info = autoButtons[key]
 	if info then
-		local on = STATE[stateKey]
-		info.btn.Text = info.label .. (on and ": ON" or ": OFF")
-		info.btn.BackgroundColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(26, 26, 30)
-		info.btn.TextColor3 = on and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+		info.btn.Text = info.base .. (val and ": ON" or ": OFF")
+		info.btn.BackgroundColor3 = val and THEME.Accent or THEME.Button
+		info.btn.TextColor3 = val and THEME.Bg or THEME.Text
 	end
 end
 
-local function makeToggle(label, stateKey, yPos, extraTag)
-	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.new(0, 12, 0, yPos)
-	btn.Size = UDim2.new(1, -24, 0, 36)
-	btn.BackgroundColor3 = Color3.fromRGB(26, 26, 30)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.TextColor3 = Color3.new(1, 1, 1)
-	btn.Text = label .. ": OFF" .. (extraTag or "")
-	btn.Parent = panel
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-
-	toggleButtons[stateKey] = { btn = btn, label = label }
-
-	btn.MouseButton1Click:Connect(function()
-		setState(stateKey, not STATE[stateKey])
-		setStatus(label .. (STATE[stateKey] and " enabled" or " disabled"))
-	end)
-end
-
-makeToggle("Auto Mine", "AutoMine", 48, " [PC]")
-makeToggle("Auto Click E", "AutoE", 90)
-makeToggle("Auto Smelter", "AutoSmelter", 132)
-
--- SPP (Server / Players / Ping + Hop & Rejoin)
-local sppBox = Instance.new("Frame")
-sppBox.Position = UDim2.new(0, 12, 0, 176)
-sppBox.Size = UDim2.new(1, -24, 0, 108)
-sppBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-sppBox.Parent = panel
-Instance.new("UICorner", sppBox).CornerRadius = UDim.new(0, 8)
-
-local sppTitle = Instance.new("TextLabel")
-sppTitle.Position = UDim2.new(0, 10, 0, 6)
-sppTitle.Size = UDim2.new(1, -20, 0, 16)
-sppTitle.BackgroundTransparency = 1
-sppTitle.Font = Enum.Font.GothamBold
-sppTitle.TextSize = 11
-sppTitle.TextXAlignment = Enum.TextXAlignment.Left
-sppTitle.TextColor3 = Color3.new(1, 1, 1)
-sppTitle.Text = "SPP"
-sppTitle.Parent = sppBox
-
-local sppStats = Instance.new("TextLabel")
-sppStats.Position = UDim2.new(0, 10, 0, 24)
-sppStats.Size = UDim2.new(1, -20, 0, 32)
-sppStats.BackgroundTransparency = 1
-sppStats.Font = Enum.Font.Gotham
-sppStats.TextSize = 10
-sppStats.TextXAlignment = Enum.TextXAlignment.Left
-sppStats.TextColor3 = Color3.fromRGB(185, 185, 195)
-sppStats.Text = "Players: 0/0 | Ping: --ms"
-sppStats.Parent = sppBox
-
-local function makeSmallBtn(text, xScale, xOff, wOff, cb)
-	local b = Instance.new("TextButton")
-	b.Position = UDim2.new(xScale, xOff, 1, -38)
-	b.Size = UDim2.new(0.5, wOff, 0, 30)
-	b.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 11
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Text = text
-	b.Parent = sppBox
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
-	b.MouseButton1Click:Connect(cb)
-end
-
-makeSmallBtn("Rejoin", 0, 8, -12, function()
-	setStatus("Rejoining...")
-	pcall(function()
-		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
-	end)
+addCmd("Auto Mine [PC]", function() setAutoState("AutoMine", not STATE.AutoMine) end, "AutoMine")
+addCmd("Auto Click E", function() setAutoState("AutoE", not STATE.AutoE) end, "AutoE")
+addCmd("Auto Smelter", function() setAutoState("AutoSmelter", not STATE.AutoSmelter) end, "AutoSmelter")
+addCmd("Speed 32", function(b)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local on = hum.WalkSpeed ~= 32
+		hum.WalkSpeed = on and 32 or 16
+		setSpeedUi(hum.WalkSpeed)
+		b.Text = on and "Speed: ON" or "Speed 32"
+	end
+end)
+addCmd("Jump 90", function(b)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local on = hum.JumpPower ~= 90
+		hum.UseJumpPower = true
+		hum.JumpPower = on and 90 or 50
+		setJumpUi(hum.JumpPower)
+		b.Text = on and "Jump: ON" or "Jump 90"
+	end
+end)
+addCmd("Noclip", function(b)
+	if noclipConn then
+		noclipConn:Disconnect(); noclipConn = nil; b.Text = "Noclip"
+	else
+		noclipConn = RunService.Stepped:Connect(function()
+			local c = player.Character
+			if c then for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end end
+		end)
+		b.Text = "Noclip: ON"
+	end
+end)
+addCmd("Inf Jump", function(b)
+	if infJumpConn then
+		infJumpConn:Disconnect(); infJumpConn = nil; b.Text = "Inf Jump"
+	else
+		infJumpConn = UserInputService.JumpRequest:Connect(function()
+			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+		end)
+		b.Text = "Inf Jump: ON"
+	end
+end)
+addCmd("Reset Char", function()
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if h then h.Health = 0 end
+end)
+addCmd("FX Burst", function()
+	for _, c in ipairs(allCards) do playSweep(c) end
+	spawnLogoPulse()
+	for _ = 1, 16 do task.spawn(spawnSparkle) end
 end)
 
-makeSmallBtn("Server Hop", 0.5, 4, -12, function()
+local function filterCmds()
+	local q = string.lower(searchBox.Text)
+	for _, entry in ipairs(cmdEntries) do
+		entry.Button.Visible = (q == "" or string.find(entry.Key, q, 1, true) ~= nil)
+	end
+end
+searchBox:GetPropertyChangedSignal("Text"):Connect(filterCmds)
+clearSearch.MouseButton1Click:Connect(function() searchBox.Text = ""; filterCmds() end)
+
+-- ESP Panel (All OFF by default)
+local espCard = makeCard("ESPPanel", cmdPage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY), UDim2.fromOffset(230, 244))
+makeLabel(espCard, "ESP", UDim2.new(0, 12, 0, 10), UDim2.new(1, -24, 0, 20), Enum.Font.GothamBold, 14)
+
+local espRows = {
+	{ "ESP Master", "Enabled" },
+	{ "Chams", "Chams" },
+	{ "Show Names", "Names" },
+	{ "Show Health", "Health" },
+	{ "Distance", "Distance" },
+	{ "Tracers", "Tracers" },
+	{ "Team Check", "TeamCheck" },
+}
+
+for i, row in ipairs(espRows) do
+	local y = 36 + (i - 1) * 28
+	makeLabel(espCard, row[1], UDim2.new(0, 12, 0, y), UDim2.fromOffset(135, 22), Enum.Font.Gotham, 12)
+	local tog = Instance.new("TextButton")
+	tog.Position = UDim2.new(1, -64, 0, y)
+	tog.Size = UDim2.fromOffset(52, 22)
+	tog.BackgroundColor3 = THEME.Button
+	tog.Text = "OFF"
+	tog.Font = Enum.Font.GothamBold
+	tog.TextSize = 10
+	tog.TextColor3 = THEME.Text
+	tog.Parent = espCard
+	corner(tog, 99)
+	tog.MouseButton1Click:Connect(function()
+		ESP[row[2]] = not ESP[row[2]]
+		tog.Text = ESP[row[2]] and "ON" or "OFF"
+		tog.BackgroundColor3 = ESP[row[2]] and THEME.Accent or THEME.Button
+		tog.TextColor3 = ESP[row[2]] and THEME.Bg or THEME.Text
+	end)
+end
+
+-- ==========================================
+-- TAB 3: SETTINGS (Themes + RGB + Keybind + FX)
+-- ==========================================
+local setPanel = makeCard("SettingsPanel", settingsPage, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, dockClearY), UDim2.fromOffset(470, 184))
+makeLabel(setPanel, "Settings — GUI Color, Keybind & Effects", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 20), Enum.Font.GothamBold, 14)
+
+local function applyTheme(accent, cardBg)
+	THEME.Accent = accent
+	THEME.Card = cardBg
+	logoStroke.Color = accent
+	for _, f in ipairs(themedFrames) do f.BackgroundColor3 = cardBg end
+	for _, s in ipairs(themedStrokes) do s.Color = accent end
+	for _, b in ipairs(themedButtons) do b.BackgroundColor3 = cardBg:Lerp(Color3.new(1, 1, 1), 0.14) end
+	for _, c in ipairs(allCards) do
+		local sw = c:FindFirstChild("SweepFX")
+		if sw then sw.BackgroundColor3 = accent end
+		playSweep(c)
+	end
+end
+
+local palettes = {
+	{ "B&W", Color3.fromRGB(255, 255, 255), Color3.fromRGB(14, 14, 16) },
+	{ "Crimson", Color3.fromRGB(240, 60, 90), Color3.fromRGB(24, 10, 14) },
+	{ "Cyan", Color3.fromRGB(60, 225, 255), Color3.fromRGB(10, 20, 26) },
+	{ "Violet", Color3.fromRGB(185, 115, 255), Color3.fromRGB(20, 12, 28) },
+	{ "Emerald", Color3.fromRGB(65, 235, 150), Color3.fromRGB(10, 24, 16) },
+}
+
+for i, p in ipairs(palettes) do
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(0, 14 + (i - 1) * 89, 0, 40)
+	btn.Size = UDim2.fromOffset(82, 34)
+	btn.BackgroundColor3 = p[3]
+	btn.Text = p[1]
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.TextColor3 = p[2]
+	btn.Parent = setPanel
+	corner(btn, 9)
+	stroke(btn, p[2], 1.2, 0.15, false)
+	btn.MouseButton1Click:Connect(function() applyTheme(p[2], p[3]) end)
+end
+
+local rgbInput = Instance.new("TextBox")
+rgbInput.Position = UDim2.new(0, 14, 0, 86)
+rgbInput.Size = UDim2.fromOffset(170, 34)
+rgbInput.BackgroundColor3 = THEME.Button
+rgbInput.PlaceholderText = "RGB e.g. 255,120,0"
+rgbInput.Text = ""
+rgbInput.Font = Enum.Font.Gotham
+rgbInput.TextSize = 12
+rgbInput.TextColor3 = THEME.Text
+rgbInput.Parent = setPanel
+corner(rgbInput, 9)
+
+local applyRgb = Instance.new("TextButton")
+applyRgb.Position = UDim2.new(0, 192, 0, 86)
+applyRgb.Size = UDim2.fromOffset(92, 34)
+applyRgb.BackgroundColor3 = THEME.Button
+applyRgb.Text = "Apply RGB"
+applyRgb.Font = Enum.Font.GothamBold
+applyRgb.TextSize = 11
+applyRgb.TextColor3 = THEME.Text
+applyRgb.Parent = setPanel
+corner(applyRgb, 9)
+table.insert(themedButtons, applyRgb)
+
+applyRgb.MouseButton1Click:Connect(function()
+	local r, g, b = string.match(rgbInput.Text, "(%d+)%s*,%s*(%d+)%s*,%s*(%d+)")
+	if r and g and b then
+		local col = Color3.fromRGB(math.clamp(tonumber(r), 0, 255), math.clamp(tonumber(g), 0, 255), math.clamp(tonumber(b), 0, 255))
+		applyTheme(col, Color3.fromRGB(14, 14, 16))
+	end
+end)
+
+local waitingForKey = false
+local keyBtn = Instance.new("TextButton")
+keyBtn.Position = UDim2.new(0, 294, 0, 86)
+keyBtn.Size = UDim2.fromOffset(162, 34)
+keyBtn.BackgroundColor3 = THEME.Button
+keyBtn.Text = "Key: " .. CONFIG.ToggleKey.Name
+keyBtn.Font = Enum.Font.GothamBold
+keyBtn.TextSize = 11
+keyBtn.TextColor3 = THEME.Text
+keyBtn.Parent = setPanel
+corner(keyBtn, 9)
+stroke(keyBtn, THEME.Stroke, 1, 0.25, true)
+table.insert(themedButtons, keyBtn)
+
+keyBtn.MouseButton1Click:Connect(function()
+	waitingForKey = true
+	keyBtn.Text = "Press any key..."
+end)
+
+local fxToggle = Instance.new("TextButton")
+fxToggle.Position = UDim2.new(0, 14, 0, 132)
+fxToggle.Size = UDim2.fromOffset(170, 36)
+fxToggle.BackgroundColor3 = THEME.Button
+fxToggle.Text = "Effects: ON"
+fxToggle.Font = Enum.Font.GothamBold
+fxToggle.TextSize = 12
+fxToggle.TextColor3 = THEME.Text
+fxToggle.Parent = setPanel
+corner(fxToggle, 10)
+table.insert(themedButtons, fxToggle)
+fxToggle.MouseButton1Click:Connect(function()
+	THEME.EffectsEnabled = not THEME.EffectsEnabled
+	fxToggle.Text = THEME.EffectsEnabled and "Effects: ON" or "Effects: OFF"
+end)
+
+-- ==========================================
+-- BOTTOM DOCK (Hotbar-safe)
+-- ==========================================
+local dock = Instance.new("Frame")
+dock.AnchorPoint = Vector2.new(0.5, 1)
+dock.Position = UDim2.new(0.5, 0, 1, CONFIG.DockBottomOffset)
+dock.Size = UDim2.fromOffset(316, 46)
+dock.BackgroundColor3 = THEME.Card
+dock.BackgroundTransparency = 0.14
+dock.ZIndex = 35
+dock.Parent = dash
+corner(dock, 99)
+stroke(dock, THEME.Stroke, 1.2, 0.15, true)
+table.insert(themedFrames, dock)
+table.insert(allCards, dock)
+addSweep(dock)
+
+local dockLayout = Instance.new("UIListLayout")
+dockLayout.FillDirection = Enum.FillDirection.Horizontal
+dockLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+dockLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+dockLayout.Padding = UDim.new(0, 6)
+dockLayout.Parent = dock
+
+local tabBtns = {}
+local function switchTab(name)
+	homePage.Visible = (name == "Home")
+	cmdPage.Visible = (name == "Commands")
+	settingsPage.Visible = (name == "Settings")
+	for n, b in pairs(tabBtns) do
+		local active = (n == name)
+		b.Size = UDim2.fromOffset(active and 112 or 88, 34)
+		b.BackgroundColor3 = active and THEME.Accent or THEME.Button
+		b.TextColor3 = active and THEME.Bg or THEME.Text
+	end
+	for _, c in ipairs(allCards) do
+		if c == dock or (c.Parent and c.Parent.Visible) then playSweep(c) end
+	end
+	spawnLogoPulse()
+	for _ = 1, 12 do task.spawn(spawnSparkle) end
+end
+
+for _, name in ipairs({ "Home", "Commands", "Settings" }) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.fromOffset(88, 34)
+	b.BackgroundColor3 = THEME.Button
+	b.Text = name
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 12
+	b.TextColor3 = THEME.Text
+	b.Parent = dock
+	corner(b, 99)
+	tabBtns[name] = b
+	b.MouseButton1Click:Connect(function() switchTab(name) end)
+end
+switchTab("Home")
+
+-- ==========================================
+-- SPP ACTIONS, DATA, LOOPS & KEYBINDS
+-- ==========================================
+rejoinBtn.MouseButton1Click:Connect(function()
+	setStatus("Rejoining...")
+	pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end)
+end)
+hopBtn.MouseButton1Click:Connect(function()
 	setStatus("Finding server...")
 	task.spawn(function()
 		local ok, res = pcall(function()
@@ -303,11 +1073,9 @@ makeSmallBtn("Server Hop", 0.5, 4, -12, function()
 			return HttpService:JSONDecode(game:HttpGet(url))
 		end)
 		if ok and res and type(res.data) == "table" then
-			for _, srv in ipairs(res.data) do
-				if srv.playing < srv.maxPlayers and srv.id ~= game.JobId then
-					pcall(function()
-						TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, player)
-					end)
+			for _, s in ipairs(res.data) do
+				if s.playing < s.maxPlayers and s.id ~= game.JobId then
+					pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, player) end)
 					return
 				end
 			end
@@ -316,30 +1084,87 @@ makeSmallBtn("Server Hop", 0.5, 4, -12, function()
 	end)
 end)
 
--- PC keybind for Auto Mine
-UserInputService.InputBegan:Connect(function(input, gp)
-	if gp then return end
-	if isPC and input.KeyCode == CONFIG.AutoMineKey then
-		setState("AutoMine", not STATE.AutoMine)
-		setStatus("Auto Mine " .. (STATE.AutoMine and "ON" or "OFF"))
+task.spawn(function()
+	local ok, thumb = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+	end)
+	if ok then pfpImg.Image = thumb end
+
+	local okInfo, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
+	if okInfo and info then
+		gameName.Text = info.Name
+		gameCreator.Text = "By " .. info.Creator.Name
+		if info.IconImageAssetId and info.IconImageAssetId > 0 then
+			gameIcon.Image = "rbxassetid://" .. info.IconImageAssetId
+		end
+	end
+
+	local okF, online = pcall(function() return player:GetFriendsOnline(50) end)
+	if okF and online then
+		friendsStat.Text = #online .. " Online"
+		friendCountTop.Text = tostring(#online)
+		local same = 0
+		for i, f in ipairs(online) do
+			if f.PlaceId == game.PlaceId then same += 1 end
+			if i <= 6 then
+				local av = Instance.new("ImageLabel")
+				av.Size = UDim2.fromOffset(30, 30)
+				av.BackgroundColor3 = THEME.Bg
+				av.Image = "rbxthumb://type=AvatarHeadShot&id=" .. f.VisitorId .. "&w=150&h=150"
+				av.Parent = avatarsRow
+				corner(av, 99)
+				stroke(av, THEME.Accent, 1.2, 0.2, true)
+			end
+		end
+		friendsSub.Text = same .. " of them are playing this game"
 	end
 end)
 
--- SPP live stats loop
+local startClock = os.clock()
+local frames, lastFps = 0, os.clock()
+RunService.RenderStepped:Connect(function(dt)
+	logoGrad.Rotation = (logoGrad.Rotation + dt * 115) % 360
+	frames += 1
+	local now = os.clock()
+	if now - lastFps >= 0.5 then
+		fpsVal.Text = math.floor(frames / (now - lastFps) + 0.5) .. " FPS"
+		frames, lastFps = 0, now
+	end
+end)
+
 task.spawn(function()
+	local tick = 0
 	while gui.Parent do
-		local pingStr = "--ms"
+		tick += 1
+		local t = os.date("*t")
+		clockText.Text = string.format("%02d:%02d %s %d", t.hour, t.min, os.date("%a"), t.day)
+		local mins = math.floor((os.clock() - startClock) / 60)
+		local tStr = mins >= 60 and (math.floor(mins / 60) .. "h " .. (mins % 60) .. "m") or (mins .. "m")
+		playStat.Text = tStr
+		srvUptime.Text = tStr
+		srvPlayers.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
 		pcall(function()
 			local ping = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
-			pingStr = math.floor(ping + 0.5) .. "ms"
+			srvPing.Text = math.floor(ping + 0.5) .. "ms"
 		end)
-		local shortJob = string.sub(tostring(game.JobId), 1, 8)
-		sppStats.Text = string.format("Players: %d/%d | Ping: %s\nJob: %s", #Players:GetPlayers(), Players.MaxPlayers, pingStr, shortJob)
-		task.wait(1)
+
+		if THEME.EffectsEnabled then
+			task.spawn(spawnSparkle)
+			if tick % 2 == 0 then spawnLogoPulse() end
+			if dash.Visible and tick % 3 == 0 then
+				for _, c in ipairs(allCards) do
+					if c == dock or (c.Parent and c.Parent.Visible) then
+						playSweep(c)
+						break
+					end
+				end
+			end
+		end
+		task.wait(0.85)
 	end
 end)
 
--- Auto Click E
+-- Auto Click E loop
 task.spawn(function()
 	while gui.Parent do
 		if STATE.AutoE then
@@ -357,12 +1182,12 @@ task.spawn(function()
 	end
 end)
 
--- Auto Mine (PC only)
+-- Auto Mine loop (PC only)
 task.spawn(function()
 	while gui.Parent do
 		if STATE.AutoMine then
 			if CONFIG.PcOnlyAutoMine and not isPC then
-				setState("AutoMine", false)
+				setAutoState("AutoMine", false)
 				setStatus("Auto Mine disabled on mobile")
 			else
 				local ok, err = pcall(function()
@@ -370,9 +1195,7 @@ task.spawn(function()
 					local prompt, dist = findNearestPrompt(CONFIG.MineKeywords)
 					if root and hum and prompt then
 						local pos = getPromptPos(prompt)
-						if pos and CONFIG.WalkToTarget and dist > 6 then
-							hum:MoveTo(pos)
-						end
+						if pos and CONFIG.WalkToTarget and dist > 6 then hum:MoveTo(pos) end
 						equipPickaxe()
 						setStatus("Mining (" .. math.floor(dist) .. "m)")
 						firePrompt(prompt)
@@ -390,7 +1213,7 @@ task.spawn(function()
 	end
 end)
 
--- Auto Smelter
+-- Auto Smelter loop
 task.spawn(function()
 	while gui.Parent do
 		if STATE.AutoSmelter then
@@ -423,5 +1246,42 @@ task.spawn(function()
 			if not ok then setStatus("Smelt err: " .. tostring(err)) end
 		end
 		task.wait(0.35)
+	end
+end)
+
+local isOpen = false
+local function setOpen(state)
+	isOpen = state
+	dash.Visible = isOpen
+	logoBtn.Visible = true
+	logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24)
+	logoBtn.Size = isOpen and UDim2.fromOffset(42, 42) or UDim2.fromOffset(logoPx, logoPx)
+	spawnLogoPulse()
+	if isOpen then switchTab("Home") end
+end
+
+setOpen(false)
+logoBtn.MouseButton1Click:Connect(function() if not moved then setOpen(not isOpen) end end)
+closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
+
+UserInputService.InputBegan:Connect(function(inp, gp)
+	if inp.UserInputType == Enum.UserInputType.Keyboard then
+		if waitingForKey then
+			waitingForKey = false
+			if inp.KeyCode ~= Enum.KeyCode.Unknown then
+				CONFIG.ToggleKey = inp.KeyCode
+				keyBtn.Text = "Key: " .. inp.KeyCode.Name
+			else
+				keyBtn.Text = "Key: " .. CONFIG.ToggleKey.Name
+			end
+			return
+		end
+		if gp then return end
+		if inp.KeyCode == CONFIG.ToggleKey then
+			setOpen(not isOpen)
+		elseif isPC and inp.KeyCode == CONFIG.AutoMineKey then
+			setAutoState("AutoMine", not STATE.AutoMine)
+			setStatus("Auto Mine " .. (STATE.AutoMine and "ON" or "OFF"))
+		end
 	end
 end)
