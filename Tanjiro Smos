@@ -1,5 +1,5 @@
 -- Death Note Logo Launcher + Tabbed HUD (Home / Commands [Search] / Settings + ESP)
--- Game Icon PFP Added | All ESP OFF by default | No FOV changes | Always-visible Logo | Always-on Effects
+-- Hotbar-safe Dock | Rebindable Toggle Key | All ESP OFF by default | No FOV snap | Game Icon PFP
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -17,9 +17,10 @@ local isMobile = UserInputService.TouchEnabled and not UserInputService.Keyboard
 local CONFIG = {
 	LogoId = "rbxassetid://78362648391348",
 	ToggleKey = Enum.KeyCode.Z,
-	LogoSizeMobile = 48,
-	LogoSizeDesktop = 62,
+	LogoSizeMobile = 46,
+	LogoSizeDesktop = 58,
 	TopSafeY = 64,
+	DockBottomOffset = -74, -- Clears Roblox hotbar slots 1-4
 }
 
 local THEME = {
@@ -83,7 +84,7 @@ local function playSweep(card)
 	local sweep = card:FindFirstChild("SweepFX")
 	if not sweep then return end
 	sweep.Position = UDim2.new(-0.7, 0, -0.45, 0)
-	TweenService:Create(sweep, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	TweenService:Create(sweep, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Position = UDim2.new(1.4, 0, -0.45, 0),
 	}):Play()
 end
@@ -131,12 +132,13 @@ local function makeLabel(parent, text, pos, size, font, textSize, color, xAlign)
 end
 
 -- ==========================================
--- ROOT GUI & ALWAYS-ON EFFECTS
+-- ROOT GUI & EFFECTS
 -- ==========================================
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeathNoteDashboard"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
+gui.DisplayOrder = 50
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
@@ -153,7 +155,7 @@ local function spawnSparkle(targetPos)
 	local dot = Instance.new("Frame")
 	local sz = rng:NextInteger(2, 5)
 	dot.Size = UDim2.fromOffset(sz, sz)
-	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.03, 0.97), 0, rng:NextNumber(0.08, 0.94), 0)
+	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.03, 0.97), 0, rng:NextNumber(0.10, 0.86), 0)
 	dot.BackgroundColor3 = THEME.Accent
 	dot.BackgroundTransparency = 0.08
 	dot.BorderSizePixel = 0
@@ -169,11 +171,11 @@ local function spawnSparkle(targetPos)
 	tw.Completed:Once(function() dot:Destroy() end)
 end
 
--- Logo Launcher (Always visible)
+-- Logo Launcher (Always visible, draggable)
 local logoPx = isMobile and CONFIG.LogoSizeMobile or CONFIG.LogoSizeDesktop
 local logoBtn = Instance.new("ImageButton")
 logoBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26)
+logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24)
 logoBtn.Size = UDim2.fromOffset(logoPx, logoPx)
 logoBtn.BackgroundColor3 = THEME.Bg
 logoBtn.AutoButtonColor = false
@@ -249,20 +251,21 @@ dash.Visible = false
 dash.ZIndex = 4
 dash.Parent = gui
 
-local titleLbl = makeLabel(dash, "Welcome back, " .. player.DisplayName, UDim2.new(0, 18, 0, CONFIG.TopSafeY), UDim2.fromOffset(320, 26), Enum.Font.GothamBold, 20)
-local subLbl = makeLabel(dash, "Ready to play.", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(300, 16), Enum.Font.Gotham, 12, THEME.SubText)
+makeLabel(dash, "Welcome back, " .. player.DisplayName, UDim2.new(0, 18, 0, CONFIG.TopSafeY), UDim2.fromOffset(320, 26), Enum.Font.GothamBold, 20)
+makeLabel(dash, "Ready to play.", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(300, 16), Enum.Font.Gotham, 12, THEME.SubText)
 
+-- Top-Right Speed / Jump / FOV Steppers + Clock + Close
 local topBar = Instance.new("Frame")
 topBar.AnchorPoint = Vector2.new(1, 0)
 topBar.Position = UDim2.new(1, -18, 0, CONFIG.TopSafeY)
-topBar.Size = UDim2.fromOffset(370, 36)
+topBar.Size = UDim2.fromOffset(478, 36)
 topBar.BackgroundTransparency = 1
 topBar.Parent = dash
 
 local function makeStepper(labelText, defaultVal, xPos, onStep)
 	local box = Instance.new("Frame")
 	box.Position = UDim2.new(0, xPos, 0, 0)
-	box.Size = UDim2.fromOffset(108, 36)
+	box.Size = UDim2.fromOffset(106, 36)
 	box.BackgroundColor3 = THEME.Card
 	box.BackgroundTransparency = 0.16
 	box.Parent = topBar
@@ -270,8 +273,8 @@ local function makeStepper(labelText, defaultVal, xPos, onStep)
 	stroke(box, THEME.Stroke, 1.1, 0.2, true)
 	table.insert(themedFrames, box)
 
-	makeLabel(box, labelText, UDim2.new(0, 8, 0, 2), UDim2.fromOffset(46, 13), Enum.Font.Gotham, 9, THEME.SubText)
-	local valLbl = makeLabel(box, tostring(defaultVal), UDim2.new(0, 8, 0, 15), UDim2.fromOffset(46, 18), Enum.Font.GothamBold, 13)
+	makeLabel(box, labelText, UDim2.new(0, 8, 0, 2), UDim2.fromOffset(44, 13), Enum.Font.Gotham, 9, THEME.SubText)
+	local valLbl = makeLabel(box, tostring(defaultVal), UDim2.new(0, 8, 0, 15), UDim2.fromOffset(44, 18), Enum.Font.GothamBold, 13)
 
 	local minus = Instance.new("TextButton")
 	minus.Position = UDim2.new(1, -50, 0.5, -11)
@@ -313,15 +316,21 @@ local setSpeedUi = makeStepper("Speed", 16, 0, function(v)
 	if hum then hum.WalkSpeed = v end
 	return v
 end)
-local setJumpUi = makeStepper("Jump", 50, 114, function(v)
+local setJumpUi = makeStepper("Jump", 50, 112, function(v)
 	v = math.clamp(v, 20, 200)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then hum.UseJumpPower = true; hum.JumpPower = v end
 	return v
 end)
+local setFovUi = makeStepper("FOV", 70, 224, function(v)
+	v = math.clamp(v, 30, 120)
+	local cam = workspace.CurrentCamera
+	if cam then cam.FieldOfView = v end
+	return v
+end)
 
 local clockPill = Instance.new("Frame")
-clockPill.Position = UDim2.new(0, 228, 0, 0)
+clockPill.Position = UDim2.new(0, 336, 0, 0)
 clockPill.Size = UDim2.fromOffset(100, 36)
 clockPill.BackgroundColor3 = THEME.Card
 clockPill.BackgroundTransparency = 0.16
@@ -332,7 +341,7 @@ table.insert(themedFrames, clockPill)
 local clockText = makeLabel(clockPill, "--:--", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamMedium, 11, THEME.Text, Enum.TextXAlignment.Center)
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Position = UDim2.new(0, 334, 0, 0)
+closeBtn.Position = UDim2.new(0, 442, 0, 0)
 closeBtn.Size = UDim2.fromOffset(36, 36)
 closeBtn.BackgroundColor3 = THEME.Button
 closeBtn.Text = "X"
@@ -366,14 +375,16 @@ settingsPage.Visible = false
 settingsPage.Parent = dash
 
 -- ==========================================
--- TAB 1: HOME
+-- TAB 1: HOME (Above Hotbar Safe Zone)
 -- ==========================================
 local margin = 18
-local fpsCard = makeCard("FPS", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, -184), UDim2.fromOffset(180, 74))
+local dockClearY = CONFIG.DockBottomOffset - 62
+
+local fpsCard = makeCard("FPS", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY - 110), UDim2.fromOffset(180, 72))
 makeLabel(fpsCard, "Performance", UDim2.new(0, 12, 0, 8), UDim2.new(1, -24, 0, 14), Enum.Font.Gotham, 10, THEME.SubText)
 local fpsVal = makeLabel(fpsCard, "60 FPS", UDim2.new(0, 12, 0, 26), UDim2.new(1, -24, 0, 32), Enum.Font.GothamBlack, 22)
 
-local profileCard = makeCard("Profile", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, -74), UDim2.fromOffset(180, 100))
+local profileCard = makeCard("Profile", homePage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY), UDim2.fromOffset(180, 98))
 local pfpImg = Instance.new("ImageLabel")
 pfpImg.Position = UDim2.new(0, 12, 0, 10)
 pfpImg.Size = UDim2.fromOffset(38, 38)
@@ -386,7 +397,7 @@ local friendsStat = makeLabel(profileCard, "-- Online", UDim2.new(0, 12, 0, 62),
 local ageStat = makeLabel(profileCard, player.AccountAge .. "d", UDim2.new(0, 76, 0, 62), UDim2.fromOffset(42, 16), Enum.Font.GothamBold, 11)
 local playStat = makeLabel(profileCard, "0m", UDim2.new(0, 122, 0, 62), UDim2.fromOffset(48, 16), Enum.Font.GothamBold, 11)
 
-local friendsCard = makeCard("Friends", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -74), UDim2.fromOffset(220, 102))
+local friendsCard = makeCard("Friends", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY), UDim2.fromOffset(220, 100))
 makeLabel(friendsCard, "Friends online", UDim2.new(0, 12, 0, 8), UDim2.new(0.7, 0, 0, 16), Enum.Font.GothamMedium, 11)
 local friendCountTop = makeLabel(friendsCard, "0", UDim2.new(0.75, 0, 0, 8), UDim2.new(0.2, 0, 0, 16), Enum.Font.GothamBold, 11, THEME.SubText, Enum.TextXAlignment.Right)
 local avatarsRow = Instance.new("Frame")
@@ -400,7 +411,7 @@ avLayout.Padding = UDim.new(0, -6)
 avLayout.Parent = avatarsRow
 local friendsSub = makeLabel(friendsCard, "Loading friends...", UDim2.new(0, 12, 0, 74), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
 
-local serverCard = makeCard("Server", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -186), UDim2.fromOffset(220, 104))
+local serverCard = makeCard("Server", homePage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY - 112), UDim2.fromOffset(220, 102))
 makeLabel(serverCard, "This server", UDim2.new(0, 12, 0, 8), UDim2.new(1, -24, 0, 16), Enum.Font.GothamMedium, 11)
 local srvPlayers = makeLabel(serverCard, "0/0", UDim2.new(0, 12, 0, 28), UDim2.fromOffset(66, 18), Enum.Font.GothamBold, 13)
 local srvPing = makeLabel(serverCard, "--ms", UDim2.new(0, 82, 0, 28), UDim2.fromOffset(66, 18), Enum.Font.GothamBold, 13)
@@ -432,8 +443,8 @@ corner(hopBtn, 10)
 stroke(hopBtn, THEME.Stroke, 1, 0.25, true)
 table.insert(themedButtons, hopBtn)
 
--- Game Card with Game Icon (PFP of the game)
-local gameCard = makeCard("Game", homePage, Vector2.new(1, 1), UDim2.new(1, -(margin + 230), 1, -74), UDim2.fromOffset(230, 102))
+-- Game Card with Game Icon (PFP)
+local gameCard = makeCard("Game", homePage, Vector2.new(1, 1), UDim2.new(1, -(margin + 230), 1, dockClearY), UDim2.fromOffset(230, 100))
 local gameIcon = Instance.new("ImageLabel")
 gameIcon.Name = "GameIcon"
 gameIcon.Position = UDim2.new(0, 12, 0, 18)
@@ -563,9 +574,9 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ==========================================
--- TAB 2: COMMANDS (Searchable + ESP Toggles)
+-- TAB 2: COMMANDS (Searchable + ESP Card)
 -- ==========================================
-local cmdLeft = makeCard("CmdSearchCard", cmdPage, Vector2.new(0, 1), UDim2.new(0, margin, 1, -76), UDim2.fromOffset(275, 236))
+local cmdLeft = makeCard("CmdSearchCard", cmdPage, Vector2.new(0, 1), UDim2.new(0, margin, 1, dockClearY), UDim2.fromOffset(275, 236))
 makeLabel(cmdLeft, "Commands", UDim2.new(0, 12, 0, 10), UDim2.new(1, -24, 0, 20), Enum.Font.GothamBold, 14)
 
 local searchBox = Instance.new("TextBox")
@@ -689,7 +700,7 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(filterCmds)
 clearSearch.MouseButton1Click:Connect(function() searchBox.Text = ""; filterCmds() end)
 
 -- ESP Panel
-local espCard = makeCard("ESPPanel", cmdPage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, -76), UDim2.fromOffset(230, 236))
+local espCard = makeCard("ESPPanel", cmdPage, Vector2.new(1, 1), UDim2.new(1, -margin, 1, dockClearY), UDim2.fromOffset(230, 236))
 makeLabel(espCard, "ESP", UDim2.new(0, 12, 0, 10), UDim2.new(1, -24, 0, 20), Enum.Font.GothamBold, 14)
 
 local espRows = {
@@ -724,10 +735,10 @@ for i, row in ipairs(espRows) do
 end
 
 -- ==========================================
--- TAB 3: SETTINGS (Themes + Custom RGB + FX)
+-- TAB 3: SETTINGS (Themes + RGB + Keybind + FX)
 -- ==========================================
-local setPanel = makeCard("SettingsPanel", settingsPage, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -76), UDim2.fromOffset(470, 182))
-makeLabel(setPanel, "Settings — GUI Color & Effects", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 20), Enum.Font.GothamBold, 14)
+local setPanel = makeCard("SettingsPanel", settingsPage, Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, dockClearY), UDim2.fromOffset(470, 184))
+makeLabel(setPanel, "Settings — GUI Color, Keybind & Effects", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 20), Enum.Font.GothamBold, 14)
 
 local function applyTheme(accent, cardBg)
 	THEME.Accent = accent
@@ -798,8 +809,28 @@ applyRgb.MouseButton1Click:Connect(function()
 	end
 end)
 
+-- Rebindable Toggle Key Button
+local waitingForKey = false
+local keyBtn = Instance.new("TextButton")
+keyBtn.Position = UDim2.new(0, 294, 0, 86)
+keyBtn.Size = UDim2.fromOffset(162, 34)
+keyBtn.BackgroundColor3 = THEME.Button
+keyBtn.Text = "Key: " .. CONFIG.ToggleKey.Name
+keyBtn.Font = Enum.Font.GothamBold
+keyBtn.TextSize = 11
+keyBtn.TextColor3 = THEME.Text
+keyBtn.Parent = setPanel
+corner(keyBtn, 9)
+stroke(keyBtn, THEME.Stroke, 1, 0.25, true)
+table.insert(themedButtons, keyBtn)
+
+keyBtn.MouseButton1Click:Connect(function()
+	waitingForKey = true
+	keyBtn.Text = "Press any key..."
+end)
+
 local fxToggle = Instance.new("TextButton")
-fxToggle.Position = UDim2.new(0, 14, 0, 130)
+fxToggle.Position = UDim2.new(0, 14, 0, 132)
 fxToggle.Size = UDim2.fromOffset(170, 36)
 fxToggle.BackgroundColor3 = THEME.Button
 fxToggle.Text = "Effects: ON"
@@ -819,11 +850,11 @@ end)
 -- ==========================================
 local dock = Instance.new("Frame")
 dock.AnchorPoint = Vector2.new(0.5, 1)
-dock.Position = UDim2.new(0.5, 0, 1, -14)
+dock.Position = UDim2.new(0.5, 0, 1, CONFIG.DockBottomOffset)
 dock.Size = UDim2.fromOffset(316, 46)
 dock.BackgroundColor3 = THEME.Card
 dock.BackgroundTransparency = 0.14
-dock.ZIndex = 14
+dock.ZIndex = 35
 dock.Parent = dash
 corner(dock, 99)
 stroke(dock, THEME.Stroke, 1.2, 0.15, true)
@@ -974,8 +1005,8 @@ local function setOpen(state)
 	isOpen = state
 	dash.Visible = isOpen
 	logoBtn.Visible = true
-	logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26)
-	logoBtn.Size = isOpen and UDim2.fromOffset(44, 44) or UDim2.fromOffset(logoPx, logoPx)
+	logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24)
+	logoBtn.Size = isOpen and UDim2.fromOffset(42, 42) or UDim2.fromOffset(logoPx, logoPx)
 	spawnLogoPulse()
 	if isOpen then
 		switchTab("Home")
@@ -985,6 +1016,21 @@ end
 setOpen(false)
 logoBtn.MouseButton1Click:Connect(function() if not moved then setOpen(not isOpen) end end)
 closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
+
 UserInputService.InputBegan:Connect(function(inp, gp)
-	if not gp and inp.KeyCode == CONFIG.ToggleKey then setOpen(not isOpen) end
+	if inp.UserInputType == Enum.UserInputType.Keyboard then
+		if waitingForKey then
+			waitingForKey = false
+			if inp.KeyCode ~= Enum.KeyCode.Unknown then
+				CONFIG.ToggleKey = inp.KeyCode
+				keyBtn.Text = "Key: " .. inp.KeyCode.Name
+			else
+				keyBtn.Text = "Key: " .. CONFIG.ToggleKey.Name
+			end
+			return
+		end
+		if not gp and inp.KeyCode == CONFIG.ToggleKey then
+			setOpen(not isOpen)
+		end
+	end
 end)
