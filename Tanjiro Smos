@@ -1,5 +1,5 @@
 -- Death Note Logo Launcher + Tabbed HUD (Home / Commands [Search] / Settings + ESP)
--- Place in StarterPlayerScripts / StarterGui or execute directly
+-- Game Icon PFP Added | All ESP OFF by default | No FOV changes | Always-visible Logo | Always-on Effects
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -18,9 +18,7 @@ local CONFIG = {
 	LogoId = "rbxassetid://78362648391348",
 	ToggleKey = Enum.KeyCode.Z,
 	LogoSizeMobile = 48,
-	LogoSizeDesktop = 64,
-	FovDefault = 70,
-	FovOpen = 50,
+	LogoSizeDesktop = 62,
 	TopSafeY = 64,
 }
 
@@ -28,7 +26,7 @@ local THEME = {
 	Bg = Color3.fromRGB(0, 0, 0),
 	Card = Color3.fromRGB(14, 14, 16),
 	Button = Color3.fromRGB(24, 24, 28),
-	Stroke = Color3.fromRGB(120, 120, 132),
+	Stroke = Color3.fromRGB(140, 140, 152),
 	Text = Color3.fromRGB(255, 255, 255),
 	SubText = Color3.fromRGB(182, 182, 192),
 	Accent = Color3.fromRGB(255, 255, 255),
@@ -51,8 +49,8 @@ end
 local function stroke(parent, color, thick, trans, track)
 	local s = Instance.new("UIStroke")
 	s.Color = color or THEME.Stroke
-	s.Thickness = thick or 1
-	s.Transparency = trans or 0.2
+	s.Thickness = thick or 1.2
+	s.Transparency = trans or 0.15
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = parent
 	if track then table.insert(themedStrokes, s) end
@@ -62,18 +60,19 @@ end
 local function addSweep(card)
 	local sweep = Instance.new("Frame")
 	sweep.Name = "SweepFX"
-	sweep.Size = UDim2.new(0.45, 0, 1.8, 0)
-	sweep.Position = UDim2.new(-0.65, 0, -0.4, 0)
+	sweep.Size = UDim2.new(0.5, 0, 1.9, 0)
+	sweep.Position = UDim2.new(-0.7, 0, -0.45, 0)
 	sweep.Rotation = 18
 	sweep.BackgroundColor3 = THEME.Accent
-	sweep.BackgroundTransparency = 0.88
+	sweep.BackgroundTransparency = 0.84
 	sweep.BorderSizePixel = 0
-	sweep.ZIndex = card.ZIndex + 3
+	sweep.ZIndex = card.ZIndex + 4
 	sweep.Parent = card
+
 	local grad = Instance.new("UIGradient")
 	grad.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0.45),
+		NumberSequenceKeypoint.new(0.5, 0.35),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	grad.Parent = sweep
@@ -83,9 +82,9 @@ local function playSweep(card)
 	if not THEME.EffectsEnabled then return end
 	local sweep = card:FindFirstChild("SweepFX")
 	if not sweep then return end
-	sweep.Position = UDim2.new(-0.65, 0, -0.4, 0)
-	TweenService:Create(sweep, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.new(1.35, 0, -0.4, 0),
+	sweep.Position = UDim2.new(-0.7, 0, -0.45, 0)
+	TweenService:Create(sweep, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(1.4, 0, -0.45, 0),
 	}):Play()
 end
 
@@ -101,17 +100,17 @@ local function makeCard(name, parent, anchor, pos, size)
 	f.ClipsDescendants = true
 	f.Parent = parent
 	corner(f, 14)
-	local st = stroke(f, THEME.Stroke, 1.1, 0.22, true)
+	local st = stroke(f, THEME.Stroke, 1.25, 0.18, true)
 	table.insert(themedFrames, f)
 	table.insert(allCards, f)
 	addSweep(f)
 
 	f.MouseEnter:Connect(function()
-		TweenService:Create(st, TweenInfo.new(0.15), { Color = THEME.Accent, Thickness = 1.6, Transparency = 0.05 }):Play()
+		TweenService:Create(st, TweenInfo.new(0.15), { Color = THEME.Accent, Thickness = 1.8, Transparency = 0.04 }):Play()
 		playSweep(f)
 	end)
 	f.MouseLeave:Connect(function()
-		TweenService:Create(st, TweenInfo.new(0.18), { Color = THEME.Stroke, Thickness = 1.1, Transparency = 0.22 }):Play()
+		TweenService:Create(st, TweenInfo.new(0.18), { Color = THEME.Stroke, Thickness = 1.25, Transparency = 0.18 }):Play()
 	end)
 	return f
 end
@@ -132,7 +131,7 @@ local function makeLabel(parent, text, pos, size, font, textSize, color, xAlign)
 end
 
 -- ==========================================
--- ROOT GUI (Transparent Overlay, Safe Inset)
+-- ROOT GUI & ALWAYS-ON EFFECTS
 -- ==========================================
 local gui = Instance.new("ScreenGui")
 gui.Name = "DeathNoteDashboard"
@@ -145,47 +144,48 @@ local fxLayer = Instance.new("Frame")
 fxLayer.Size = UDim2.fromScale(1, 1)
 fxLayer.BackgroundTransparency = 1
 fxLayer.Active = false
-fxLayer.ZIndex = 18
+fxLayer.ZIndex = 20
 fxLayer.Parent = gui
 
 local rng = Random.new()
 local function spawnSparkle(targetPos)
 	if not THEME.EffectsEnabled then return end
 	local dot = Instance.new("Frame")
-	local sz = rng:NextInteger(2, 4)
+	local sz = rng:NextInteger(2, 5)
 	dot.Size = UDim2.fromOffset(sz, sz)
-	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.05, 0.95), 0, rng:NextNumber(0.12, 0.92), 0)
+	dot.Position = targetPos or UDim2.new(rng:NextNumber(0.03, 0.97), 0, rng:NextNumber(0.08, 0.94), 0)
 	dot.BackgroundColor3 = THEME.Accent
-	dot.BackgroundTransparency = 0.15
+	dot.BackgroundTransparency = 0.08
 	dot.BorderSizePixel = 0
-	dot.ZIndex = 19
+	dot.ZIndex = 21
 	dot.Parent = fxLayer
 	corner(dot, 99)
 
-	local tw = TweenService:Create(dot, TweenInfo.new(0.85, Enum.EasingStyle.Sine), {
-		Position = UDim2.new(dot.Position.X.Scale, dot.Position.X.Offset + rng:NextInteger(-18, 18), dot.Position.Y.Scale, dot.Position.Y.Offset - rng:NextInteger(18, 42)),
+	local tw = TweenService:Create(dot, TweenInfo.new(0.95, Enum.EasingStyle.Sine), {
+		Position = UDim2.new(dot.Position.X.Scale, dot.Position.X.Offset + rng:NextInteger(-22, 22), dot.Position.Y.Scale, dot.Position.Y.Offset - rng:NextInteger(22, 48)),
 		BackgroundTransparency = 1,
 	})
 	tw:Play()
 	tw.Completed:Once(function() dot:Destroy() end)
 end
 
--- Logo Launcher
+-- Logo Launcher (Always visible)
 local logoPx = isMobile and CONFIG.LogoSizeMobile or CONFIG.LogoSizeDesktop
 local logoBtn = Instance.new("ImageButton")
 logoBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-logoBtn.Position = isMobile and UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24) or UDim2.fromScale(0.5, 0.5)
+logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26)
 logoBtn.Size = UDim2.fromOffset(logoPx, logoPx)
 logoBtn.BackgroundColor3 = THEME.Bg
 logoBtn.AutoButtonColor = false
-logoBtn.ZIndex = 26
+logoBtn.ZIndex = 30
 logoBtn.Parent = gui
 corner(logoBtn, 14)
-local logoStroke = stroke(logoBtn, THEME.Accent, 1.8, 0.1, false)
+
+local logoStroke = stroke(logoBtn, THEME.Accent, 2.2, 0.05, false)
 local logoGrad = Instance.new("UIGradient")
 logoGrad.Color = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(35, 35, 35)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(40, 40, 40)),
 	ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
 })
 logoGrad.Parent = logoStroke
@@ -197,8 +197,31 @@ logoImg.Size = UDim2.fromScale(0.92, 0.92)
 logoImg.BackgroundTransparency = 1
 logoImg.Image = CONFIG.LogoId
 logoImg.ScaleType = Enum.ScaleType.Fit
-logoImg.ZIndex = 27
+logoImg.ZIndex = 31
 logoImg.Parent = logoBtn
+
+local function spawnLogoPulse()
+	if not THEME.EffectsEnabled or not logoBtn.Visible then return end
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = logoBtn.Position
+	ring.Size = logoBtn.Size
+	ring.BackgroundTransparency = 1
+	ring.ZIndex = 24
+	ring.Parent = fxLayer
+	corner(ring, 16)
+	local rs = stroke(ring, THEME.Accent, 2, 0.15, false)
+
+	local grow = TweenService:Create(ring, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.fromOffset(logoBtn.AbsoluteSize.X + 34, logoBtn.AbsoluteSize.Y + 34),
+	})
+	local fade = TweenService:Create(rs, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 1,
+	})
+	grow:Play()
+	fade:Play()
+	fade.Completed:Once(function() ring:Destroy() end)
+end
 
 local dragging, moved, dragStart, startPos
 logoBtn.InputBegan:Connect(function(inp)
@@ -217,7 +240,7 @@ UserInputService.InputEnded:Connect(function(inp)
 	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
 end)
 
--- Dashboard Root (NO black background)
+-- Dashboard Root (Transparent, no FOV changes)
 local dash = Instance.new("Frame")
 dash.Size = UDim2.fromScale(1, 1)
 dash.BackgroundTransparency = 1
@@ -226,31 +249,29 @@ dash.Visible = false
 dash.ZIndex = 4
 dash.Parent = gui
 
--- Header (No TANJIRO / LIVE badges)
 local titleLbl = makeLabel(dash, "Welcome back, " .. player.DisplayName, UDim2.new(0, 18, 0, CONFIG.TopSafeY), UDim2.fromOffset(320, 26), Enum.Font.GothamBold, 20)
 local subLbl = makeLabel(dash, "Ready to play.", UDim2.new(0, 18, 0, CONFIG.TopSafeY + 25), UDim2.fromOffset(300, 16), Enum.Font.Gotham, 12, THEME.SubText)
 
--- Top-Right Speed / Jump / FOV Steppers + Clock + Close
 local topBar = Instance.new("Frame")
 topBar.AnchorPoint = Vector2.new(1, 0)
 topBar.Position = UDim2.new(1, -18, 0, CONFIG.TopSafeY)
-topBar.Size = UDim2.fromOffset(478, 36)
+topBar.Size = UDim2.fromOffset(370, 36)
 topBar.BackgroundTransparency = 1
 topBar.Parent = dash
 
 local function makeStepper(labelText, defaultVal, xPos, onStep)
 	local box = Instance.new("Frame")
 	box.Position = UDim2.new(0, xPos, 0, 0)
-	box.Size = UDim2.fromOffset(106, 36)
+	box.Size = UDim2.fromOffset(108, 36)
 	box.BackgroundColor3 = THEME.Card
 	box.BackgroundTransparency = 0.16
 	box.Parent = topBar
 	corner(box, 12)
-	stroke(box, THEME.Stroke, 1, 0.25, true)
+	stroke(box, THEME.Stroke, 1.1, 0.2, true)
 	table.insert(themedFrames, box)
 
-	makeLabel(box, labelText, UDim2.new(0, 8, 0, 2), UDim2.fromOffset(44, 13), Enum.Font.Gotham, 9, THEME.SubText)
-	local valLbl = makeLabel(box, tostring(defaultVal), UDim2.new(0, 8, 0, 15), UDim2.fromOffset(44, 18), Enum.Font.GothamBold, 13)
+	makeLabel(box, labelText, UDim2.new(0, 8, 0, 2), UDim2.fromOffset(46, 13), Enum.Font.Gotham, 9, THEME.SubText)
+	local valLbl = makeLabel(box, tostring(defaultVal), UDim2.new(0, 8, 0, 15), UDim2.fromOffset(46, 18), Enum.Font.GothamBold, 13)
 
 	local minus = Instance.new("TextButton")
 	minus.Position = UDim2.new(1, -50, 0.5, -11)
@@ -292,32 +313,26 @@ local setSpeedUi = makeStepper("Speed", 16, 0, function(v)
 	if hum then hum.WalkSpeed = v end
 	return v
 end)
-local setJumpUi = makeStepper("Jump", 50, 112, function(v)
+local setJumpUi = makeStepper("Jump", 50, 114, function(v)
 	v = math.clamp(v, 20, 200)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then hum.UseJumpPower = true; hum.JumpPower = v end
 	return v
 end)
-local setFovUi = makeStepper("FOV", CONFIG.FovOpen, 224, function(v)
-	v = math.clamp(v, 30, 120)
-	local cam = workspace.CurrentCamera
-	if cam then cam.FieldOfView = v end
-	return v
-end)
 
 local clockPill = Instance.new("Frame")
-clockPill.Position = UDim2.new(0, 336, 0, 0)
+clockPill.Position = UDim2.new(0, 228, 0, 0)
 clockPill.Size = UDim2.fromOffset(100, 36)
 clockPill.BackgroundColor3 = THEME.Card
 clockPill.BackgroundTransparency = 0.16
 clockPill.Parent = topBar
 corner(clockPill, 12)
-stroke(clockPill, THEME.Stroke, 1, 0.25, true)
+stroke(clockPill, THEME.Stroke, 1.1, 0.2, true)
 table.insert(themedFrames, clockPill)
 local clockText = makeLabel(clockPill, "--:--", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamMedium, 11, THEME.Text, Enum.TextXAlignment.Center)
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Position = UDim2.new(0, 442, 0, 0)
+closeBtn.Position = UDim2.new(0, 334, 0, 0)
 closeBtn.Size = UDim2.fromOffset(36, 36)
 closeBtn.BackgroundColor3 = THEME.Button
 closeBtn.Text = "X"
@@ -326,7 +341,7 @@ closeBtn.TextSize = 14
 closeBtn.TextColor3 = THEME.Text
 closeBtn.Parent = topBar
 corner(closeBtn, 99)
-stroke(closeBtn, THEME.Accent, 1.2, 0.2, true)
+stroke(closeBtn, THEME.Accent, 1.3, 0.15, true)
 table.insert(themedButtons, closeBtn)
 
 -- Pages
@@ -417,20 +432,33 @@ corner(hopBtn, 10)
 stroke(hopBtn, THEME.Stroke, 1, 0.25, true)
 table.insert(themedButtons, hopBtn)
 
-local gameCard = makeCard("Game", homePage, Vector2.new(1, 1), UDim2.new(1, -(margin + 230), 1, -74), UDim2.fromOffset(200, 102))
-local gameName = makeLabel(gameCard, "Loading game...", UDim2.new(0, 12, 0, 14), UDim2.new(1, -24, 0, 22), Enum.Font.GothamBold, 13)
-local gameCreator = makeLabel(gameCard, "Place " .. game.PlaceId, UDim2.new(0, 12, 0, 38), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
-makeLabel(gameCard, "Place ID: " .. game.PlaceId, UDim2.new(0, 12, 0, 68), UDim2.new(1, -24, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
+-- Game Card with Game Icon (PFP of the game)
+local gameCard = makeCard("Game", homePage, Vector2.new(1, 1), UDim2.new(1, -(margin + 230), 1, -74), UDim2.fromOffset(230, 102))
+local gameIcon = Instance.new("ImageLabel")
+gameIcon.Name = "GameIcon"
+gameIcon.Position = UDim2.new(0, 12, 0, 18)
+gameIcon.Size = UDim2.fromOffset(64, 64)
+gameIcon.BackgroundColor3 = THEME.Bg
+gameIcon.BorderSizePixel = 0
+gameIcon.ScaleType = Enum.ScaleType.Crop
+gameIcon.Image = "rbxthumb://type=GameIcon&id=" .. game.PlaceId .. "&w=150&h=150"
+gameIcon.Parent = gameCard
+corner(gameIcon, 12)
+stroke(gameIcon, THEME.Accent, 1.2, 0.25, true)
+
+local gameName = makeLabel(gameCard, "Loading game...", UDim2.new(0, 86, 0, 18), UDim2.new(1, -96, 0, 22), Enum.Font.GothamBold, 13)
+local gameCreator = makeLabel(gameCard, "By ...", UDim2.new(0, 86, 0, 42), UDim2.new(1, -96, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
+makeLabel(gameCard, "Place " .. game.PlaceId, UDim2.new(0, 86, 0, 64), UDim2.new(1, -96, 0, 16), Enum.Font.Gotham, 10, THEME.SubText)
 
 -- ==========================================
--- ESP ENGINE (Name, Health, Distance, Chams, Tracers)
+-- ESP ENGINE (All OFF by default)
 -- ==========================================
 local ESP = {
-	Enabled = true,
-	Chams = true,
-	Names = true,
-	Health = true,
-	Distance = true,
+	Enabled = false,
+	Chams = false,
+	Names = false,
+	Health = false,
+	Distance = false,
 	Tracers = false,
 	TeamCheck = false,
 }
@@ -641,18 +669,14 @@ addCmd("Inf Jump", function(b)
 		b.Text = "Inf Jump: ON"
 	end
 end)
-addCmd("FOV 50/70", function(b)
-	local cam = workspace.CurrentCamera
-	if cam then
-		local nextFov = (cam.FieldOfView <= 55) and 70 or 50
-		cam.FieldOfView = nextFov
-		setFovUi(nextFov)
-		b.Text = "FOV: " .. nextFov
-	end
-end)
 addCmd("Reset Char", function()
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if h then h.Health = 0 end
+end)
+addCmd("FX Burst", function()
+	for _, c in ipairs(allCards) do playSweep(c) end
+	spawnLogoPulse()
+	for _ = 1, 16 do task.spawn(spawnSparkle) end
 end)
 
 local function filterCmds()
@@ -802,8 +826,10 @@ dock.BackgroundTransparency = 0.14
 dock.ZIndex = 14
 dock.Parent = dash
 corner(dock, 99)
-stroke(dock, THEME.Stroke, 1.1, 0.2, true)
+stroke(dock, THEME.Stroke, 1.2, 0.15, true)
 table.insert(themedFrames, dock)
+table.insert(allCards, dock)
+addSweep(dock)
 
 local dockLayout = Instance.new("UIListLayout")
 dockLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -824,9 +850,10 @@ local function switchTab(name)
 		b.TextColor3 = active and THEME.Bg or THEME.Text
 	end
 	for _, c in ipairs(allCards) do
-		if c.Parent and c.Parent.Visible then playSweep(c) end
+		if c == dock or (c.Parent and c.Parent.Visible) then playSweep(c) end
 	end
-	for _ = 1, 10 do task.spawn(spawnSparkle) end
+	spawnLogoPulse()
+	for _ = 1, 12 do task.spawn(spawnSparkle) end
 end
 
 for _, name in ipairs({ "Home", "Commands", "Settings" }) do
@@ -845,7 +872,7 @@ end
 switchTab("Home")
 
 -- ==========================================
--- DATA, REJOIN/HOP, FOV & TOGGLE
+-- DATA, GAME ICON, REJOIN/HOP & FX LOOP
 -- ==========================================
 rejoinBtn.MouseButton1Click:Connect(function()
 	TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
@@ -869,11 +896,16 @@ task.spawn(function()
 		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
 	end)
 	if ok then pfpImg.Image = thumb end
+
 	local okInfo, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
 	if okInfo and info then
 		gameName.Text = info.Name
 		gameCreator.Text = "By " .. info.Creator.Name
+		if info.IconImageAssetId and info.IconImageAssetId > 0 then
+			gameIcon.Image = "rbxassetid://" .. info.IconImageAssetId
+		end
 	end
+
 	local okF, online = pcall(function() return player:GetFriendsOnline(50) end)
 	if okF and online then
 		friendsStat.Text = #online .. " Online"
@@ -898,7 +930,7 @@ end)
 local startClock = os.clock()
 local frames, lastFps = 0, os.clock()
 RunService.RenderStepped:Connect(function(dt)
-	logoGrad.Rotation = (logoGrad.Rotation + dt * 95) % 360
+	logoGrad.Rotation = (logoGrad.Rotation + dt * 115) % 360
 	frames += 1
 	local now = os.clock()
 	if now - lastFps >= 0.5 then
@@ -908,7 +940,9 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 task.spawn(function()
+	local tick = 0
 	while gui.Parent do
+		tick += 1
 		local t = os.date("*t")
 		clockText.Text = string.format("%02d:%02d %s %d", t.hour, t.min, os.date("%a"), t.day)
 		local mins = math.floor((os.clock() - startClock) / 60)
@@ -918,42 +952,37 @@ task.spawn(function()
 		srvPlayers.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
 		local okP, ping = pcall(function() return math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
 		if okP then srvPing.Text = ping .. "ms" end
-		if dash.Visible then task.spawn(spawnSparkle) end
-		task.wait(0.8)
+
+		if THEME.EffectsEnabled then
+			task.spawn(spawnSparkle)
+			if tick % 2 == 0 then spawnLogoPulse() end
+			if dash.Visible and tick % 3 == 0 then
+				for _, c in ipairs(allCards) do
+					if c == dock or (c.Parent and c.Parent.Visible) then
+						playSweep(c)
+						break
+					end
+				end
+			end
+		end
+		task.wait(0.85)
 	end
 end)
 
 local isOpen = false
-local fovTween
 local function setOpen(state)
 	isOpen = state
 	dash.Visible = isOpen
-	local cam = workspace.CurrentCamera
-	if fovTween then fovTween:Cancel() end
-	if cam then
-		if isOpen then
-			setFovUi(CONFIG.FovOpen)
-			fovTween = TweenService:Create(cam, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = CONFIG.FovOpen })
-			fovTween:Play()
-		else
-			cam.FieldOfView = CONFIG.FovDefault
-		end
-	end
+	logoBtn.Visible = true
+	logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 26)
+	logoBtn.Size = isOpen and UDim2.fromOffset(44, 44) or UDim2.fromOffset(logoPx, logoPx)
+	spawnLogoPulse()
 	if isOpen then
 		switchTab("Home")
-		if isMobile then
-			logoBtn.Position = UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24)
-			logoBtn.Size = UDim2.fromOffset(36, 36)
-		else
-			logoBtn.Visible = false
-		end
-	else
-		logoBtn.Visible = true
-		logoBtn.Position = isMobile and UDim2.new(0.5, 0, 0, CONFIG.TopSafeY + 24) or UDim2.fromScale(0.5, 0.5)
-		logoBtn.Size = UDim2.fromOffset(logoPx, logoPx)
 	end
 end
 
+setOpen(false)
 logoBtn.MouseButton1Click:Connect(function() if not moved then setOpen(not isOpen) end end)
 closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
 UserInputService.InputBegan:Connect(function(inp, gp)
