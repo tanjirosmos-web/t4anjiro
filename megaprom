@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Real slide/ski pose & ground glide on C, topLine.Parent = topBar fix, INFO PFP + Date
+-- Updated: Forward Slide (C), removed ski/back, topLine.Parent = topBar fix, INFO PFP + Date
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -1179,7 +1179,7 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Real Slide/Ski Lunge (C, No Cooldown) + Red Target + Auto Fight
+-- 5. COMBAT: Slide (C, No Cooldown) + Red Target + Auto Fight
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = false, 140, 250
 local headAimChance = 40
@@ -1379,13 +1379,13 @@ local function startLunge()
 	bg.MaxTorque = Vector3.new(35000, 35000, 35000)
 	bg.P = 8000
 	bg.D = 450
-	bg.CFrame = CFrame.lookAt(root.Position, root.Position + dir) * CFrame.Angles(math.rad(-58), 0, math.rad(18))
+	bg.CFrame = CFrame.lookAt(root.Position, root.Position + dir) * CFrame.Angles(math.rad(-52), 0, math.rad(14))
 	bg.Parent = root
 
 	pcall(function()
 		hum.HipHeight = math.max(0.2, origHipHeight * 0.35)
 		if rootJoint and rootJoint:IsA("Motor6D") and origJointC0 then
-			rootJoint.C0 = origJointC0 * CFrame.Angles(math.rad(-55), 0, math.rad(16))
+			rootJoint.C0 = origJointC0 * CFrame.Angles(math.rad(-50), 0, math.rad(12))
 		end
 	end)
 
@@ -1398,7 +1398,7 @@ local function startLunge()
 		while elapsed < duration and slideToken == myToken and root.Parent do
 			local alpha = 1 - (elapsed / duration)
 			bv.Velocity = dir * (baseSpeed * (0.45 + 0.55 * alpha))
-			bg.CFrame = CFrame.lookAt(root.Position, root.Position + dir) * CFrame.Angles(math.rad(-58 * alpha), 0, math.rad(18 * alpha))
+			bg.CFrame = CFrame.lookAt(root.Position, root.Position + dir) * CFrame.Angles(math.rad(-52 * alpha), 0, math.rad(14 * alpha))
 			elapsed += RunService.RenderStepped:Wait()
 		end
 		if slideToken == myToken then
@@ -1413,7 +1413,7 @@ local function startLunge()
 	end)
 end
 
-addToggle(combatTab, "Inf Slide / Ski (Key: C)", function(s)
+addToggle(combatTab, "Inf Slide (Key: C)", function(s)
 	infLungeEnabled = s
 	if not s then
 		slideToken += 1
