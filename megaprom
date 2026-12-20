@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Fixed: topLine.Parent = topBar (removed circular parent crash), lungeKey fix, INFO PFP + Date
+-- Updated: Real slide/ski pose & ground glide on C, topLine.Parent = topBar fix, INFO PFP + Date
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -1179,7 +1179,7 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Inf Lunge (C, No Cooldown) + Red Target + Auto Fight + 30-50% Head Aim
+-- 5. COMBAT: Real Slide/Ski Lunge (C, No Cooldown) + Red Target + Auto Fight
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = false, 140, 250
 local headAimChance = 40
@@ -1192,6 +1192,7 @@ local lungeKey = Enum.KeyCode.C
 local lastLungeTime = 0
 local lungeUntil = 0
 local lastClickAttackTime = 0
+local slideToken = 0
 local redTargetPlayer: Player? = nil
 local redHighlight: Highlight? = nil
 
@@ -1246,7 +1247,7 @@ local function setRedTarget(plr: Player?)
 		hl.Adornee = plr.Character
 		hl.Parent = plr.Character
 		redHighlight = hl
-		combatStatusLbl.Text = "Red Target: " .. plr.Name .. " (Lunge C locks to RED)"
+		combatStatusLbl.Text = "Red Target: " .. plr.Name .. " (Slide C locks to RED)"
 	else
 		combatStatusLbl.Text = "Red Target: NONE (Click player character)"
 	end
@@ -1308,6 +1309,8 @@ local function clearLungeForce()
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local bv = root and root:FindFirstChild("NOTHING_LungeVel")
 	if bv then bv:Destroy() end
+	local bg = root and root:FindFirstChild("NOTHING_SlideGyro")
+	if bg then bg:Destroy() end
 end
 
 local function startLunge()
@@ -1356,40 +1359,78 @@ local function startLunge()
 		end
 	end
 
-	local speedStuds = math.clamp(lungeSpeed, 0, 100) * 1.15
+	local baseSpeed = math.clamp(lungeSpeed, 0, 100) * 1.25
 	clearLungeForce()
+	slideToken += 1
+	local myToken = slideToken
+
+	local origHipHeight = hum.HipHeight
+	local rootJoint = root:FindFirstChild("RootJoint") or char:FindFirstChild("RootJoint", true)
+	local origJointC0 = (rootJoint and rootJoint:IsA("Motor6D")) and rootJoint.C0 or nil
 
 	local bv = Instance.new("BodyVelocity")
 	bv.Name = "NOTHING_LungeVel"
-	bv.MaxForce = Vector3.new(35000, 0, 35000)
-	bv.Velocity = dir * speedStuds
+	bv.MaxForce = Vector3.new(45000, 0, 45000)
+	bv.Velocity = dir * baseSpeed
 	bv.Parent = root
 
-	lastLungeTime = now
-	lungeUntil = now + 0.22
+	local bg = Instance.new("BodyGyro")
+	bg.Name = "NOTHING_SlideGyro"
+	bg.MaxTorque = Vector3.new(35000, 35000, 35000)
+	bg.P = 8000
+	bg.D = 450
+	bg.CFrame = CFrame.lookAt(root.Position, root.Position + dir) * CFrame.Angles(math.rad(-58), 0, math.rad(18))
+	bg.Parent = root
 
-	task.delay(0.22, function()
-		if bv and bv.Parent then
-			bv:Destroy()
+	pcall(function()
+		hum.HipHeight = math.max(0.2, origHipHeight * 0.35)
+		if rootJoint and rootJoint:IsA("Motor6D") and origJointC0 then
+			rootJoint.C0 = origJointC0 * CFrame.Angles(math.rad(-55), 0, math.rad(16))
+		end
+	end)
+
+	lastLungeTime = now
+	lungeUntil = now + 0.55
+
+	task.spawn(function()
+		local duration = 0.55
+		local elapsed = 0
+		while elapsed < duration and slideToken == myToken and root.Parent do
+			local alpha = 1 - (elapsed / duration)
+			bv.Velocity = dir * (baseSpeed * (0.45 + 0.55 * alpha))
+			bg.CFrame = CFrame.lookAt(root.Position, root.Position + dir) * CFrame.Angles(math.rad(-58 * alpha), 0, math.rad(18 * alpha))
+			elapsed += RunService.RenderStepped:Wait()
+		end
+		if slideToken == myToken then
+			clearLungeForce()
+			pcall(function()
+				if hum and hum.Parent then hum.HipHeight = origHipHeight end
+				if rootJoint and rootJoint:IsA("Motor6D") and origJointC0 then
+					rootJoint.C0 = origJointC0
+				end
+			end)
 		end
 	end)
 end
 
-addToggle(combatTab, "Inf Lunge No Cooldown (Key: C)", function(s)
+addToggle(combatTab, "Inf Slide / Ski (Key: C)", function(s)
 	infLungeEnabled = s
-	if not s then clearLungeForce() end
+	if not s then
+		slideToken += 1
+		clearLungeForce()
+	end
 end)
 addToggle(combatTab, "Click Character -> Red Target", function(s)
 	clickRedTargetEnabled = s
 	if not s then setRedTarget(nil) end
 end)
-addToggle(combatTab, "Lunge Only To Red Target", function(s)
+addToggle(combatTab, "Slide Only To Red Target", function(s)
 	lungeToRedTargetEnabled = s
 end)
-addToggle(combatTab, "Auto Fight (Left Click On Lunge)", function(s)
+addToggle(combatTab, "Auto Fight (Left Click On Slide)", function(s)
 	autoFightOnLungeEnabled = s
 end)
-addSlider(combatTab, "Speed Lunge (0/100)", 0, 100, 65, function(val)
+addSlider(combatTab, "Speed Slide (0/100)", 0, 100, 65, function(val)
 	lungeSpeed = val
 end)
 addActionButton(combatTab, "Clear Red Target", function()
