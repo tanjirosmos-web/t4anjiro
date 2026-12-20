@@ -1,305 +1,1348 @@
--- Novoline-Style Dashboard UI (Standalone Luau)
--- Toggle visibility with Z key or the top-left "Widgets" button
-
+-- NOTHING | V10 | VIP
+-- MADE BY TANJIRO
+-- Tabs: INFO, ESP, ER4ORR, NOTHING, COMBAT
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
-local Stats = game:GetService("Stats")
-local MarketplaceService = game:GetService("MarketplaceService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
 
-local LocalPlayer = Players.LocalPlayer
-local startTime = tick()
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = Workspace.CurrentCamera
 
--- Clean up old instance if re-executed
-local guiName = "NovolineDashboardUI"
-if game:GetService("CoreGui"):FindFirstChild(guiName) then
-    game:GetService("CoreGui")[guiName]:Destroy()
-elseif LocalPlayer:WaitForChild("PlayerGui"):FindFirstChild(guiName) then
-    LocalPlayer.PlayerGui[guiName]:Destroy()
+local HUB_TITLE = "NOTHING | V10 | VIP"
+local BIO_TEXT = "MADE BY TANJIRO"
+local LOGO_IMAGE_ID = "rbxassetid://72744625277118"
+local LOAD_DURATION = 5
+
+local THEME = {
+	BgMain = Color3.fromRGB(0, 0, 0),
+	BgTop = Color3.fromRGB(0, 0, 0),
+	BgSide = Color3.fromRGB(0, 0, 0),
+	BgRow = Color3.fromRGB(8, 8, 8),
+	BgHover = Color3.fromRGB(22, 22, 22),
+	BgToggle = Color3.fromRGB(0, 0, 0),
+	LineBlack = Color3.fromRGB(0, 0, 0),
+	TextPrimary = Color3.fromRGB(255, 255, 255),
+	TextMuted = Color3.fromRGB(175, 175, 175),
+	PureWhite = Color3.fromRGB(255, 255, 255),
+	PureBlack = Color3.fromRGB(0, 0, 0),
+	Stroke = Color3.fromRGB(0, 0, 0),
+	PillOff = Color3.fromRGB(28, 28, 28),
+}
+
+-- Cleanup old instances
+for _, name in ipairs({ "BW_HubUI", "NOTHING_V10_VIP_GUI", "BW_ExtraGUI", "NOTHING_ESP_Overlay", "NOTHING_AimFOV_GUI" }) do
+	local old = playerGui:FindFirstChild(name)
+	if old then old:Destroy() end
+end
+if Lighting:FindFirstChild("BW_HubBlur") then
+	Lighting.BW_HubBlur:Destroy()
 end
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = guiName
-ScreenGui.ResetOnSpawn = false
-ScreenGui.IgnoreGuiInset = true
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+-- Main ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "NOTHING_V10_VIP_GUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
 
--- Parent safely to CoreGui if supported by executor, else PlayerGui
-local ok = pcall(function() ScreenGui.Parent = game:GetService("CoreGui") end)
-if not ok then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+-- Reusable Black & White animated title effect
+local function applyBWTitleEffect(label: TextLabel, speed: number?, strokeThickness: number?)
+	local sweepSpeed = speed or 0.025
+	label.TextColor3 = THEME.PureWhite
+	label.Font = Enum.Font.GothamBlack
 
--- Helper functions
-local function createCard(parent, size, pos, anchor)
-    local frame = Instance.new("Frame")
-    frame.Size = size
-    frame.Position = pos
-    frame.AnchorPoint = anchor or Vector2.new(0, 0)
-    frame.BackgroundColor3 = Color3.fromRGB(18, 19, 24)
-    frame.BackgroundTransparency = 0.22
-    frame.BorderSizePixel = 0
-    frame.Parent = parent
+	local stroke = label:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke", label)
+	stroke.Color = THEME.PureBlack
+	stroke.Thickness = strokeThickness or 1
+	stroke.Transparency = 0.25
 
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 14)
-    corner.Parent = frame
+	local grad = label:FindFirstChildOfClass("UIGradient") or Instance.new("UIGradient", label)
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, THEME.PureWhite),
+		ColorSequenceKeypoint.new(0.45, THEME.TextMuted),
+		ColorSequenceKeypoint.new(0.55, THEME.PureBlack),
+		ColorSequenceKeypoint.new(0.7, THEME.TextMuted),
+		ColorSequenceKeypoint.new(1, THEME.PureWhite),
+	})
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(255, 255, 255)
-    stroke.Transparency = 0.88
-    stroke.Thickness = 1
-    stroke.Parent = frame
-
-    return frame
+	task.spawn(function()
+		local t = 0
+		while gui.Parent and label.Parent do
+			t += sweepSpeed
+			grad.Offset = Vector2.new(math.sin(t) * 0.55, 0)
+			task.wait(0.02)
+		end
+	end)
+	return grad
 end
 
-local function createLabel(parent, text, size, pos, textSize, color, font, alignX)
-    local lbl = Instance.new("TextLabel")
-    lbl.Text = text
-    lbl.Size = size
-    lbl.Position = pos
-    lbl.TextSize = textSize or 14
-    lbl.TextColor3 = color or Color3.fromRGB(240, 240, 245)
-    lbl.Font = font or Enum.Font.GothamMedium
-    lbl.TextXAlignment = alignX or Enum.TextXAlignment.Left
-    lbl.BackgroundTransparency = 1
-    lbl.Parent = parent
-    return lbl
+local clickSound = Instance.new("Sound")
+clickSound.SoundId = "rbxassetid://6895079853"
+clickSound.Volume = 0.25
+clickSound.Parent = gui
+
+local function playClick()
+	pcall(function() clickSound:Play() end)
 end
 
-local function createButton(parent, text, size, pos, bgColor, textColor)
-    local btn = Instance.new("TextButton")
-    btn.Text = text
-    btn.Size = size
-    btn.Position = pos
-    btn.BackgroundColor3 = bgColor or Color3.fromRGB(34, 36, 44)
-    btn.BackgroundTransparency = 0.15
-    btn.TextColor3 = textColor or Color3.fromRGB(240, 240, 245)
-    btn.Font = Enum.Font.GothamSemibold
-    btn.TextSize = 12
-    btn.BorderSizePixel = 0
-    btn.AutoButtonColor = true
-    btn.Parent = parent
+-- Small Snow Effect
+local snowControllers = {}
 
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 10)
-    corner.Parent = btn
+local function spawnFlake(layer: GuiObject, minSize: number, maxSize: number, zIndex: number)
+	local flake = Instance.new("Frame")
+	local size = math.random(minSize, maxSize)
+	local startX = math.random()
+	local driftX = startX + (math.random(-14, 14) / 100)
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(255, 255, 255)
-    stroke.Transparency = 0.9
-    stroke.Thickness = 1
-    stroke.Parent = btn
+	flake.Name = "SnowFlake"
+	flake.Size = UDim2.new(0, size, 0, size)
+	flake.Position = UDim2.new(startX, 0, -0.08, 0)
+	flake.BackgroundColor3 = math.random() > 0.25 and THEME.PureWhite or THEME.TextMuted
+	flake.BackgroundTransparency = math.random(2, 6) / 10
+	flake.BorderSizePixel = 0
+	flake.ZIndex = zIndex
+	flake.Parent = layer
+	Instance.new("UICorner", flake).CornerRadius = UDim.new(1, 0)
 
-    return btn
+	local duration = math.random(24, 48) / 10
+	local tween = TweenService:Create(flake, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+		Position = UDim2.new(driftX, 0, 1.08, 0),
+		BackgroundTransparency = 1,
+	})
+	tween:Play()
+	tween.Completed:Connect(function() flake:Destroy() end)
 end
 
-local function copyToClipboard(str)
-    if setclipboard then
-        setclipboard(tostring(str))
-    elseif toclipboard then
-        toclipboard(tostring(str))
-    end
+local function attachSnowEffect(target: GuiObject, opts)
+	opts = opts or {}
+	local minSize = opts.minSize or 2
+	local maxSize = opts.maxSize or 4
+	local interval = opts.interval or 0.25
+	local zIndex = opts.zIndex or (target.ZIndex + 1)
+	local requiresVisible = opts.requiresVisible == true
+	local checkFrame = opts.checkFrame or target
+
+	local layer = Instance.new("Frame")
+	layer.Name = "SnowLayer"
+	layer.Size = UDim2.new(1, 0, 1, 0)
+	layer.BackgroundTransparency = 1
+	layer.BorderSizePixel = 0
+	layer.ClipsDescendants = true
+	layer.ZIndex = zIndex
+	layer.Parent = target
+
+	local controller = {
+		burst = function(amount: number)
+			for _ = 1, (amount or 12) do
+				spawnFlake(layer, minSize, maxSize, zIndex)
+			end
+		end,
+	}
+	table.insert(snowControllers, controller)
+
+	task.spawn(function()
+		for _ = 1, 5 do spawnFlake(layer, minSize, maxSize, zIndex) end
+		while gui.Parent and target.Parent do
+			if not requiresVisible or checkFrame.Visible then
+				spawnFlake(layer, minSize, maxSize, zIndex)
+			end
+			task.wait(interval)
+		end
+	end)
+	return controller
 end
 
--- Root container for toggling
-local MainContainer = Instance.new("Frame")
-MainContainer.Size = UDim2.new(1, 0, 1, 0)
-MainContainer.BackgroundTransparency = 1
-MainContainer.Parent = ScreenGui
+-- Player Headshot Logo
+local function createPlayerLogo(parent, sizePx, zIndex, userId: number?)
+	local targetId = userId or player.UserId
+	local holder = Instance.new("Frame")
+	holder.Name = "PlayerLogo"
+	holder.Size = UDim2.new(0, sizePx, 0, sizePx)
+	holder.BackgroundColor3 = THEME.BgRow
+	holder.BorderSizePixel = 0
+	holder.ZIndex = zIndex
+	holder.Parent = parent
 
-----------------------------------------------------------------
--- TOP BAR
-----------------------------------------------------------------
-createLabel(MainContainer, "Welcome back, " .. LocalPlayer.DisplayName,
-    UDim2.new(0, 400, 0, 30), UDim2.new(0, 20, 0, 16), 24, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
+	Instance.new("UICorner", holder).CornerRadius = UDim.new(1, 0)
+	local stroke = Instance.new("UIStroke", holder)
+	stroke.Color = THEME.PureWhite
+	stroke.Thickness = 1
+	stroke.Transparency = 0.35
 
-createLabel(MainContainer, "It's the middle of the night, night owl",
-    UDim2.new(0, 350, 0, 18), UDim2.new(0, 22, 0, 46), 12, Color3.fromRGB(185, 190, 205), Enum.Font.Gotham)
+	local avatar = Instance.new("ImageLabel")
+	avatar.Size = UDim2.new(1, 0, 1, 0)
+	avatar.BackgroundTransparency = 1
+	avatar.ScaleType = Enum.ScaleType.Crop
+	avatar.ZIndex = zIndex + 1
+	avatar.Parent = holder
+	Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
 
--- Toggle pill button (always visible)
-local WidgetsBtn = createButton(ScreenGui, "Widgets", UDim2.new(0, 88, 0, 28), UDim2.new(0, 20, 0, 72), Color3.fromRGB(22, 24, 30))
-WidgetsBtn.MouseButton1Click:Connect(function()
-    MainContainer.Visible = not MainContainer.Visible
-end)
+	task.spawn(function()
+		local ok, content = pcall(function()
+			return Players:GetUserThumbnailAsync(targetId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+		end)
+		if ok and avatar.Parent then
+			avatar.Image = content
+		end
+	end)
+	return holder
+end
 
--- Top-right status pills (Executor + Clock)
-local execName = (identifyexecutor and identifyexecutor()) or "Executor"
-local ExecPill = createCard(MainContainer, UDim2.new(0, 100, 0, 28), UDim2.new(1, -148, 0, 18), Vector2.new(1, 0))
-createLabel(ExecPill, execName, UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
+-- Hub Logo
+local function createBWLogo(parent, sizePx, zIndex)
+	local holder = Instance.new("Frame")
+	holder.Name = "BWLogo"
+	holder.Size = UDim2.new(0, sizePx, 0, sizePx)
+	holder.BackgroundColor3 = THEME.BgMain
+	holder.BorderSizePixel = 0
+	holder.ZIndex = zIndex
+	holder.Parent = parent
+	Instance.new("UICorner", holder).CornerRadius = UDim.new(0, math.max(5, math.floor(sizePx * 0.22)))
 
-local ClockPill = createCard(MainContainer, UDim2.new(0, 120, 0, 28), UDim2.new(1, -20, 0, 18), Vector2.new(1, 0))
-local ClockLabel = createLabel(ClockPill, os.date("%H:%M  %a %d"), UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
+	local img = Instance.new("ImageLabel")
+	img.Size = UDim2.new(1, 0, 1, 0)
+	img.BackgroundTransparency = 1
+	img.Image = LOGO_IMAGE_ID
+	img.ScaleType = Enum.ScaleType.Crop
+	img.ZIndex = zIndex + 1
+	img.Parent = holder
+	return holder
+end
 
-----------------------------------------------------------------
--- LEFT COLUMN: FPS, Profile
-----------------------------------------------------------------
-local FPSCard = createCard(MainContainer, UDim2.new(0, 185, 0, 110), UDim2.new(0, 20, 1, -305), Vector2.new(0, 1))
-createLabel(FPSCard, "Novoline", UDim2.new(1, -20, 0, 20), UDim2.new(0, 14, 0, 12), 13, Color3.fromRGB(220, 225, 235), Enum.Font.GothamBold)
-local FPSValue = createLabel(FPSCard, "60", UDim2.new(1, -20, 0, 36), UDim2.new(0, 14, 0, 38), 32, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(FPSCard, "FPS", UDim2.new(1, -20, 0, 16), UDim2.new(0, 14, 0, 76), 11, Color3.fromRGB(160, 165, 180), Enum.Font.Gotham)
+-- Toggle Button
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "OpenCloseButton"
+toggleBtn.Size = UDim2.new(0, 148, 0, 38)
+toggleBtn.Position = UDim2.new(0.5, -74, 1, -62)
+toggleBtn.BackgroundColor3 = THEME.BgToggle
+toggleBtn.Text = ""
+toggleBtn.AutoButtonColor = false
+toggleBtn.ClipsDescendants = true
+toggleBtn.ZIndex = 20
+toggleBtn.Parent = gui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+attachSnowEffect(toggleBtn, { minSize = 2, maxSize = 3, interval = 0.4, zIndex = 21 })
 
-local ProfileCard = createCard(MainContainer, UDim2.new(0, 185, 0, 275), UDim2.new(0, 20, 1, -18), Vector2.new(0, 1))
-local AvatarImg = Instance.new("ImageLabel")
-AvatarImg.Size = UDim2.new(0, 72, 0, 72)
-AvatarImg.Position = UDim2.new(0, 14, 0, 16)
-AvatarImg.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
-AvatarImg.BorderSizePixel = 0
-AvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150"
-AvatarImg.Parent = ProfileCard
-local avCorner = Instance.new("UICorner")
-avCorner.CornerRadius = UDim.new(1, 0)
-avCorner.Parent = AvatarImg
+local toggleLogo = createBWLogo(toggleBtn, 24, 22)
+toggleLogo.Position = UDim2.new(0, 7, 0.5, -12)
 
-createLabel(ProfileCard, LocalPlayer.DisplayName, UDim2.new(1, -28, 0, 22), UDim2.new(0, 14, 0, 102), 16, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ProfileCard, "@" .. LocalPlayer.Name, UDim2.new(1, -28, 0, 16), UDim2.new(0, 14, 0, 124), 11, Color3.fromRGB(160, 165, 180), Enum.Font.Gotham)
+local toggleLabel = Instance.new("TextLabel")
+toggleLabel.Size = UDim2.new(1, -40, 1, 0)
+toggleLabel.Position = UDim2.new(0, 36, 0, 0)
+toggleLabel.BackgroundTransparency = 1
+toggleLabel.Text = "OPEN HUB"
+toggleLabel.TextColor3 = THEME.PureWhite
+toggleLabel.Font = Enum.Font.GothamBold
+toggleLabel.TextSize = 12
+toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
+toggleLabel.ZIndex = 23
+toggleLabel.Parent = toggleBtn
 
-createLabel(ProfileCard, tostring(LocalPlayer.AccountAge) .. "d", UDim2.new(0, 70, 0, 22), UDim2.new(0, 14, 0, 164), 16, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ProfileCard, "Account Age", UDim2.new(0, 80, 0, 14), UDim2.new(0, 14, 0, 186), 10, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
+-- Main Window
+local main = Instance.new("Frame")
+main.Name = "MainWindow"
+main.Size = UDim2.new(0, 580, 0, 360)
+main.Position = UDim2.new(0.5, -290, 0.5, -180)
+main.BackgroundColor3 = THEME.BgMain
+main.BorderSizePixel = 0
+main.ClipsDescendants = true
+main.Visible = false
+main.ZIndex = 5
+main.Parent = gui
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
-----------------------------------------------------------------
--- MIDDLE-LEFT: Quick Commands, Now Playing, Quick Actions
-----------------------------------------------------------------
-local CmdsCard = createCard(MainContainer, UDim2.new(0, 240, 0, 110), UDim2.new(0, 218, 1, -305), Vector2.new(0, 1))
-createLabel(CmdsCard, "Quick Commands", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-local CmdBtn1 = createButton(CmdsCard, "Bypasser", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.04, 0, 0, 38), Color3.fromRGB(48, 34, 28))
-local CmdBtn2 = createButton(CmdsCard, "ChatEdit", UDim2.new(0.45, 0, 0, 56), UDim2.new(0.51, 0, 0, 38), Color3.fromRGB(52, 24, 34))
+local mainStroke = Instance.new("UIStroke", main)
+mainStroke.Color = THEME.Stroke
+mainStroke.Thickness = 2
 
-local MusicCard = createCard(MainContainer, UDim2.new(0, 240, 0, 130), UDim2.new(0, 218, 1, -162), Vector2.new(0, 1))
-createLabel(MusicCard, "Now playing", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-createLabel(MusicCard, "Nothing playing", UDim2.new(1, -24, 0, 18), UDim2.new(0, 14, 0, 44), 13, Color3.fromRGB(255, 255, 255), Enum.Font.GothamSemibold)
-createLabel(MusicCard, "Pick a song from your library", UDim2.new(1, -24, 0, 14), UDim2.new(0, 14, 0, 62), 10, Color3.fromRGB(160, 165, 180), Enum.Font.Gotham)
+local strokeGradient = Instance.new("UIGradient")
+strokeGradient.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, THEME.PureWhite),
+	ColorSequenceKeypoint.new(0.5, THEME.LineBlack),
+	ColorSequenceKeypoint.new(1, THEME.PureWhite),
+})
+strokeGradient.Parent = mainStroke
 
-local ActionsCard = createCard(MainContainer, UDim2.new(0, 240, 0, 132), UDim2.new(0, 218, 1, -18), Vector2.new(0, 1))
-createLabel(ActionsCard, "Quick actions", UDim2.new(1, -24, 0, 20), UDim2.new(0, 14, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-local ActCmds = createButton(ActionsCard, "Cmds", UDim2.new(0.28, 0, 0, 74), UDim2.new(0.04, 0, 0, 40), Color3.fromRGB(28, 42, 68))
-local ActScripts = createButton(ActionsCard, "Scripts", UDim2.new(0.28, 0, 0, 74), UDim2.new(0.36, 0, 0, 40), Color3.fromRGB(48, 30, 62))
-local ActDiscord = createButton(ActionsCard, "Discord", UDim2.new(0.28, 0, 0, 74), UDim2.new(0.68, 0, 0, 40), Color3.fromRGB(28, 56, 48))
+local mainScale = Instance.new("UIScale", main)
+mainScale.Scale = 0.85
 
-----------------------------------------------------------------
--- RIGHT COLUMN: Current Game, This Server, Friends Online
-----------------------------------------------------------------
-local GameCard = createCard(MainContainer, UDim2.new(0, 200, 0, 268), UDim2.new(1, -238, 1, -18), Vector2.new(1, 1))
-local gameName = "Place " .. tostring(game.PlaceId)
-pcall(function()
-    local info = MarketplaceService:GetProductInfo(game.PlaceId)
-    if info and info.Name then gameName = info.Name end
-end)
+local mainCanvasGroup = Instance.new("CanvasGroup", main)
+mainCanvasGroup.Size = UDim2.new(1, 0, 1, 0)
+mainCanvasGroup.BackgroundTransparency = 1
+mainCanvasGroup.GroupTransparency = 1
+mainCanvasGroup.ZIndex = 6
 
-local GameThumb = Instance.new("ImageLabel")
-GameThumb.Size = UDim2.new(1, 0, 0, 120)
-GameThumb.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
-GameThumb.BorderSizePixel = 0
-GameThumb.Image = "rbxthumb://type=GameThumbnail&id=" .. game.PlaceId .. "&w=480&h=270"
-GameThumb.ScaleType = Enum.ScaleType.Crop
-GameThumb.Parent = GameCard
-local gtCorner = Instance.new("UICorner")
-gtCorner.CornerRadius = UDim.new(0, 14)
-gtCorner.Parent = GameThumb
-
-createLabel(GameCard, gameName, UDim2.new(1, -24, 0, 20), UDim2.new(0, 12, 0, 134), 14, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(GameCard, "Place " .. tostring(game.PlaceId), UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 158), 11, Color3.fromRGB(165, 170, 185), Enum.Font.Gotham)
-
-local CopyLinkBtn = createButton(GameCard, "Copy link", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -46))
-CopyLinkBtn.MouseButton1Click:Connect(function()
-    copyToClipboard("https://www.roblox.com/games/" .. tostring(game.PlaceId))
-end)
-
-local CopyJobBtn = createButton(GameCard, "Job ID", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -46))
-CopyJobBtn.MouseButton1Click:Connect(function()
-    copyToClipboard(game.JobId)
-end)
-
--- Server card
-local ServerCard = createCard(MainContainer, UDim2.new(0, 205, 0, 140), UDim2.new(1, -20, 1, -146), Vector2.new(1, 1))
-createLabel(ServerCard, "This server", UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-
-local PlayersVal = createLabel(ServerCard, "0/0", UDim2.new(0, 62, 0, 20), UDim2.new(0, 12, 0, 38), 15, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ServerCard, "Players", UDim2.new(0, 62, 0, 12), UDim2.new(0, 12, 0, 58), 9, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
-
-local PingVal = createLabel(ServerCard, "0ms", UDim2.new(0, 62, 0, 20), UDim2.new(0, 76, 0, 38), 15, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ServerCard, "Ping", UDim2.new(0, 62, 0, 12), UDim2.new(0, 76, 0, 58), 9, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
-
-local UptimeVal = createLabel(ServerCard, "0m", UDim2.new(0, 54, 0, 20), UDim2.new(0, 140, 0, 38), 15, Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold)
-createLabel(ServerCard, "Uptime", UDim2.new(0, 54, 0, 12), UDim2.new(0, 140, 0, 58), 9, Color3.fromRGB(150, 155, 170), Enum.Font.Gotham)
-
-local RejoinBtn = createButton(ServerCard, "Rejoin", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.04, 0, 1, -42))
-RejoinBtn.MouseButton1Click:Connect(function()
-    TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
-end)
-
-local HopBtn = createButton(ServerCard, "Server hop", UDim2.new(0.45, 0, 0, 32), UDim2.new(0.51, 0, 1, -42))
-HopBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
-        local data = HttpService:JSONDecode(game:HttpGet(url))
-        for _, s in ipairs(data.data or {}) do
-            if s.playing < s.maxPlayers and s.id ~= game.JobId then
-                TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, LocalPlayer)
-                break
-            end
-        end
-    end)
-end)
-
--- Friends card
-local FriendsCard = createCard(MainContainer, UDim2.new(0, 205, 0, 114), UDim2.new(1, -20, 1, -18), Vector2.new(1, 1))
-createLabel(FriendsCard, "Friends online", UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 10), 12, Color3.fromRGB(235, 235, 245), Enum.Font.GothamBold)
-local FriendsCountLbl = createLabel(FriendsCard, "Checking...", UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 82), 11, Color3.fromRGB(165, 170, 185), Enum.Font.Gotham)
+attachSnowEffect(mainCanvasGroup, { minSize = 2, maxSize = 4, interval = 0.16, zIndex = 6, requiresVisible = true, checkFrame = main })
 
 task.spawn(function()
-    local okFriends, online = pcall(function() return LocalPlayer:GetFriendsOnline() end)
-    if okFriends and online then
-        FriendsCountLbl.Text = tostring(#online) .. " friends online"
-        for i = 1, math.min(5, #online) do
-            local img = Instance.new("ImageLabel")
-            img.Size = UDim2.new(0, 30, 0, 30)
-            img.Position = UDim2.new(0, 12 + (i - 1) * 34, 0, 40)
-            img.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
-            img.BorderSizePixel = 0
-            img.Image = "rbxthumb://type=AvatarHeadShot&id=" .. online[i].VisitorId .. "&w=100&h=100"
-            img.Parent = FriendsCard
-            local c = Instance.new("UICorner")
-            c.CornerRadius = UDim.new(1, 0)
-            c.Parent = img
-        end
-    else
-        FriendsCountLbl.Text = "Unavailable"
-    end
+	while gui.Parent do
+		strokeGradient.Rotation = (strokeGradient.Rotation + 2) % 360
+		task.wait(0.02)
+	end
 end)
 
-----------------------------------------------------------------
--- KEYBIND: Toggle with Z
-----------------------------------------------------------------
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if not gameProcessed and input.KeyCode == Enum.KeyCode.Z then
-        MainContainer.Visible = not MainContainer.Visible
-    end
+-- Top Bar
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 42)
+topBar.BackgroundColor3 = THEME.BgTop
+topBar.BorderSizePixel = 0
+topBar.ZIndex = 7
+topBar.Parent = mainCanvasGroup
+
+local topLine = Instance.new("Frame")
+topLine.Size = UDim2.new(1, 0, 0, 2)
+topLine.Position = UDim2.new(0, 0, 1, -2)
+topLine.BackgroundColor3 = THEME.LineBlack
+topLine.BorderSizePixel = 0
+topLine.ZIndex = 9
+topLine.Parent = topBar
+
+local headerLogo = createBWLogo(topBar, 26, 8)
+headerLogo.Position = UDim2.new(0, 10, 0.5, -13)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -240, 1, 0)
+title.Position = UDim2.new(0, 44, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = HUB_TITLE
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 8
+title.Parent = topBar
+applyBWTitleEffect(title, 0.025, 1)
+
+local topPlayerLogo = createPlayerLogo(topBar, 22, 8)
+topPlayerLogo.Position = UDim2.new(1, -184, 0.5, -11)
+
+local topWelcomeLabel = Instance.new("TextLabel")
+topWelcomeLabel.Size = UDim2.new(0, 114, 1, 0)
+topWelcomeLabel.Position = UDim2.new(1, -156, 0, 0)
+topWelcomeLabel.BackgroundTransparency = 1
+topWelcomeLabel.Text = "Welcome, " .. player.DisplayName
+topWelcomeLabel.TextColor3 = THEME.TextMuted
+topWelcomeLabel.Font = Enum.Font.GothamMedium
+topWelcomeLabel.TextSize = 11
+topWelcomeLabel.TextTruncate = Enum.TextTruncate.AtEnd
+topWelcomeLabel.TextXAlignment = Enum.TextXAlignment.Right
+topWelcomeLabel.ZIndex = 8
+topWelcomeLabel.Parent = topBar
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0, 7)
+closeBtn.BackgroundColor3 = THEME.BgRow
+closeBtn.Text = "X"
+closeBtn.TextColor3 = THEME.PureWhite
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+closeBtn.ZIndex = 8
+closeBtn.Parent = topBar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+-- Sidebar
+local sidebar = Instance.new("Frame")
+sidebar.Size = UDim2.new(0, 152, 1, -42)
+sidebar.Position = UDim2.new(0, 0, 0, 42)
+sidebar.BackgroundColor3 = THEME.BgSide
+sidebar.BorderSizePixel = 0
+sidebar.ZIndex = 7
+sidebar.Parent = mainCanvasGroup
+
+local sideLine = Instance.new("Frame")
+sideLine.Size = UDim2.new(0, 2, 1, -42)
+sideLine.Position = UDim2.new(0, 152, 0, 42)
+sideLine.BackgroundColor3 = THEME.LineBlack
+sideLine.BorderSizePixel = 0
+sideLine.ZIndex = 9
+sideLine.Parent = mainCanvasGroup
+
+local tabContainer = Instance.new("ScrollingFrame")
+tabContainer.Size = UDim2.new(1, 0, 1, -64)
+tabContainer.Position = UDim2.new(0, 0, 0, 8)
+tabContainer.BackgroundTransparency = 1
+tabContainer.BorderSizePixel = 0
+tabContainer.ScrollBarThickness = 2
+tabContainer.ScrollBarImageColor3 = THEME.PureWhite
+tabContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
+tabContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
+tabContainer.ZIndex = 8
+tabContainer.Parent = sidebar
+
+local sideLayout = Instance.new("UIListLayout", tabContainer)
+sideLayout.Padding = UDim.new(0, 6)
+sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+local sidePad = Instance.new("UIPadding", tabContainer)
+sidePad.PaddingTop = UDim.new(0, 2)
+sidePad.PaddingBottom = UDim.new(0, 6)
+
+-- Bio footer pinned inside sidebar
+local bioBar = Instance.new("Frame")
+bioBar.Size = UDim2.new(1, -14, 0, 42)
+bioBar.Position = UDim2.new(0, 7, 1, -50)
+bioBar.BackgroundColor3 = THEME.BgRow
+bioBar.BorderSizePixel = 0
+bioBar.ClipsDescendants = true
+bioBar.ZIndex = 10
+bioBar.Parent = sidebar
+Instance.new("UICorner", bioBar).CornerRadius = UDim.new(0, 6)
+local bioStroke = Instance.new("UIStroke", bioBar)
+bioStroke.Color = THEME.PureWhite
+bioStroke.Thickness = 1
+bioStroke.Transparency = 0.72
+
+local bioLabel = Instance.new("TextLabel")
+bioLabel.Size = UDim2.new(1, -10, 1, -8)
+bioLabel.Position = UDim2.new(0, 5, 0, 4)
+bioLabel.BackgroundTransparency = 1
+bioLabel.Text = BIO_TEXT
+bioLabel.TextScaled = true
+bioLabel.ZIndex = 11
+bioLabel.Parent = bioBar
+applyBWTitleEffect(bioLabel, 0.03, 0.7)
+local bioSizeConstraint = Instance.new("UITextSizeConstraint", bioLabel)
+bioSizeConstraint.MinTextSize = 8
+bioSizeConstraint.MaxTextSize = 11
+
+-- Content Area
+local content = Instance.new("Frame")
+content.Size = UDim2.new(1, -166, 1, -54)
+content.Position = UDim2.new(0, 160, 0, 48)
+content.BackgroundTransparency = 1
+content.ZIndex = 7
+content.Parent = mainCanvasGroup
+
+-- Click effect helper
+local function attachClickEffect(btn: GuiButton, onClick)
+	local baseColor = btn.BackgroundColor3
+	local baseScale = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn)
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = THEME.BgHover }):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundColor3 = baseColor }):Play()
+		TweenService:Create(baseScale, TweenInfo.new(0.14), { Scale = 1 }):Play()
+	end)
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			playClick()
+			TweenService:Create(baseScale, TweenInfo.new(0.07), { Scale = 0.95 }):Play()
+		end
+	end)
+	btn.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			TweenService:Create(baseScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
+	end)
+	btn.MouseButton1Click:Connect(function()
+		if onClick then onClick() end
+	end)
+end
+
+-- Tabs system
+local pages = {}
+local tabBtns = {}
+
+local function createTab(name)
+	local tabBtn = Instance.new("TextButton")
+	tabBtn.Size = UDim2.new(1, -14, 0, 32)
+	tabBtn.BackgroundColor3 = THEME.BgRow
+	tabBtn.Text = name
+	tabBtn.TextColor3 = THEME.TextMuted
+	tabBtn.Font = Enum.Font.GothamSemibold
+	tabBtn.TextSize = 12
+	tabBtn.AutoButtonColor = false
+	tabBtn.ZIndex = 9
+	tabBtn.Parent = tabContainer
+	Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 6)
+	local tabStroke = Instance.new("UIStroke", tabBtn)
+	tabStroke.Color = THEME.PureWhite
+	tabStroke.Thickness = 1
+	tabStroke.Transparency = 0.82
+
+	local page = Instance.new("ScrollingFrame")
+	page.Size = UDim2.new(1, 0, 1, 0)
+	page.BackgroundTransparency = 1
+	page.BorderSizePixel = 0
+	page.ScrollBarThickness = 3
+	page.ScrollBarImageColor3 = THEME.PureWhite
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.Visible = false
+	page.ZIndex = 8
+	page.Parent = content
+
+	local layout = Instance.new("UIListLayout", page)
+	layout.Padding = UDim.new(0, 8)
+	local pad = Instance.new("UIPadding", page)
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 8)
+
+	attachClickEffect(tabBtn, function()
+		for k, p in pairs(pages) do p.Visible = (k == name) end
+		for k, b in pairs(tabBtns) do
+			local active = (k == name)
+			TweenService:Create(b, TweenInfo.new(0.15), {
+				BackgroundColor3 = active and THEME.PureWhite or THEME.BgRow,
+				TextColor3 = active and THEME.PureBlack or THEME.TextMuted,
+			}):Play()
+		end
+	end)
+
+	pages[name] = page
+	tabBtns[name] = tabBtn
+	return page
+end
+
+local function addToggle(page, labelText, callback)
+	local state = false
+	local row = Instance.new("TextButton")
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.BackgroundColor3 = THEME.BgRow
+	row.Text = ""
+	row.AutoButtonColor = false
+	row.ZIndex = 9
+	row.Parent = page
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+	local stroke = Instance.new("UIStroke", row)
+	stroke.Color = THEME.PureWhite
+	stroke.Thickness = 1
+	stroke.Transparency = 0.78
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -70, 1, 0)
+	lbl.Position = UDim2.new(0, 12, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 10
+	lbl.Parent = row
+	applyBWTitleEffect(lbl, 0.022, 0.75)
+
+	local pill = Instance.new("Frame")
+	pill.Size = UDim2.new(0, 40, 0, 20)
+	pill.Position = UDim2.new(1, -52, 0.5, -10)
+	pill.BackgroundColor3 = THEME.PillOff
+	pill.ZIndex = 10
+	pill.Parent = row
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.new(0, 16, 0, 16)
+	knob.Position = UDim2.new(0, 2, 0.5, -8)
+	knob.BackgroundColor3 = THEME.PureWhite
+	knob.ZIndex = 11
+	knob.Parent = pill
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+	attachClickEffect(row, function()
+		state = not state
+		TweenService:Create(pill, TweenInfo.new(0.16), { BackgroundColor3 = state and THEME.PureWhite or THEME.PillOff }):Play()
+		TweenService:Create(knob, TweenInfo.new(0.16), {
+			Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8),
+			BackgroundColor3 = state and THEME.PureBlack or THEME.PureWhite,
+		}):Play()
+		if callback then callback(state) end
+	end)
+end
+
+local function addActionButton(page, labelText, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 36)
+	btn.BackgroundColor3 = THEME.BgRow
+	btn.Text = labelText
+	btn.TextColor3 = THEME.TextPrimary
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 12
+	btn.AutoButtonColor = false
+	btn.ZIndex = 9
+	btn.Parent = page
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+	local stroke = Instance.new("UIStroke", btn)
+	stroke.Color = THEME.PureWhite
+	stroke.Thickness = 1
+	stroke.Transparency = 0.78
+	attachClickEffect(btn, callback)
+end
+
+local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
+	local value = defaultVal
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, 0, 0, 48)
+	card.BackgroundColor3 = THEME.BgRow
+	card.BorderSizePixel = 0
+	card.ZIndex = 9
+	card.Parent = page
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
+	local stroke = Instance.new("UIStroke", card)
+	stroke.Color = THEME.PureWhite
+	stroke.Thickness = 1
+	stroke.Transparency = 0.78
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -16, 0, 20)
+	lbl.Position = UDim2.new(0, 10, 0, 4)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = string.format("%s: %d", labelText, value)
+	lbl.TextColor3 = THEME.PureWhite
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 10
+	lbl.Parent = card
+
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, -20, 0, 8)
+	track.Position = UDim2.new(0, 10, 0, 30)
+	track.BackgroundColor3 = THEME.PillOff
+	track.BorderSizePixel = 0
+	track.ZIndex = 10
+	track.Parent = card
+	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+	local fill = Instance.new("Frame")
+	local ratio = (value - minVal) / math.max(1, (maxVal - minVal))
+	fill.Size = UDim2.new(math.clamp(ratio, 0, 1), 0, 1, 0)
+	fill.BackgroundColor3 = THEME.PureWhite
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 11
+	fill.Parent = track
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+	local dragging = false
+	local function updateFromX(posX)
+		local alpha = math.clamp((posX - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+		value = math.floor(minVal + (maxVal - minVal) * alpha + 0.5)
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		lbl.Text = string.format("%s: %d", labelText, value)
+		if callback then callback(value) end
+	end
+
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			updateFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			updateFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- Create ONLY the 5 requested tabs
+local infoTab = createTab("INFO")
+local espTab = createTab("ESP")
+local er4orrTab = createTab("ER4ORR")
+local nothingTab = createTab("NOTHING")
+local combatTab = createTab("COMBAT")
+
+----------------------------------------------------------------------
+-- 1. TAB INFO: PFP + Playtime + Username
+----------------------------------------------------------------------
+local startClock = os.clock()
+local infoCard = Instance.new("Frame")
+infoCard.Size = UDim2.new(1, 0, 0, 96)
+infoCard.BackgroundColor3 = THEME.BgRow
+infoCard.BorderSizePixel = 0
+infoCard.ZIndex = 9
+infoCard.Parent = infoTab
+Instance.new("UICorner", infoCard).CornerRadius = UDim.new(0, 8)
+local infoStroke = Instance.new("UIStroke", infoCard)
+infoStroke.Color = THEME.PureWhite
+infoStroke.Thickness = 1
+infoStroke.Transparency = 0.78
+
+local infoPfp = createPlayerLogo(infoCard, 68, 10, player.UserId)
+infoPfp.Position = UDim2.new(0, 14, 0.5, -34)
+
+local infoUser = Instance.new("TextLabel")
+infoUser.Size = UDim2.new(1, -102, 0, 26)
+infoUser.Position = UDim2.new(0, 94, 0, 14)
+infoUser.BackgroundTransparency = 1
+infoUser.Text = string.format("%s (@%s)", player.DisplayName, player.Name)
+infoUser.TextXAlignment = Enum.TextXAlignment.Left
+infoUser.TextSize = 14
+infoUser.ZIndex = 10
+infoUser.Parent = infoCard
+applyBWTitleEffect(infoUser, 0.025, 0.8)
+
+local infoPlaytime = Instance.new("TextLabel")
+infoPlaytime.Size = UDim2.new(1, -102, 0, 24)
+infoPlaytime.Position = UDim2.new(0, 94, 0, 44)
+infoPlaytime.BackgroundTransparency = 1
+infoPlaytime.Text = "Playtime: 00:00:00"
+infoPlaytime.TextColor3 = THEME.TextMuted
+infoPlaytime.Font = Enum.Font.GothamMedium
+infoPlaytime.TextSize = 12
+infoPlaytime.TextXAlignment = Enum.TextXAlignment.Left
+infoPlaytime.ZIndex = 10
+infoPlaytime.Parent = infoCard
+
+task.spawn(function()
+	while gui.Parent do
+		local elapsed = math.floor(os.clock() - startClock)
+		local h = math.floor(elapsed / 3600)
+		local m = math.floor((elapsed % 3600) / 60)
+		local s = elapsed % 60
+		infoPlaytime.Text = string.format("Playtime: %02d:%02d:%02d", h, m, s)
+		task.wait(1)
+	end
 end)
 
-----------------------------------------------------------------
--- LIVE UPDATES (FPS, Ping, Players, Uptime, Clock)
-----------------------------------------------------------------
-local frames = 0
-local lastTick = tick()
+----------------------------------------------------------------------
+-- 2. TAB ESP: Compact Box + PFP + Name + Health Color (Green/Yellow/Red)
+----------------------------------------------------------------------
+local espEnabled = false
+local espShowBox = true
+local espShowName = true
+local espShowLogo = true
+local espShowHealth = true
 
-RunService.RenderStepped:Connect(function()
-    frames += 1
-    local now = tick()
-    if now - lastTick >= 0.5 then
-        local fps = math.floor(frames / (now - lastTick))
-        FPSValue.Text = tostring(fps)
-        frames = 0
-        lastTick = now
+local espOverlay = Instance.new("ScreenGui")
+espOverlay.Name = "NOTHING_ESP_Overlay"
+espOverlay.ResetOnSpawn = false
+espOverlay.IgnoreGuiInset = true
+espOverlay.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+espOverlay.Parent = playerGui
 
-        PlayersVal.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
-        UptimeVal.Text = math.floor((now - startTime) / 60) .. "m"
-        ClockLabel.Text = os.date("%H:%M  %a %d")
+local espCards = {}
 
-        pcall(function()
-            local ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
-            PingVal.Text = tostring(ping) .. "ms"
-        end)
-    end
+local function getHealthColor(hp: number, maxHp: number): Color3
+	if hp <= 20 then
+		return Color3.fromRGB(255, 55, 55) -- Red when <= 20 HP
+	end
+	local ratio = hp / math.max(1, maxHp)
+	if ratio <= 0.5 then
+		return Color3.fromRGB(255, 215, 45) -- Yellow when low
+	end
+	return Color3.fromRGB(45, 235, 95) -- Green when healthy
+end
+
+local function getOrCreateEspCard(targetPlayer: Player)
+	if espCards[targetPlayer] then return espCards[targetPlayer] end
+
+	local box = Instance.new("Frame")
+	box.Name = "ESP_" .. targetPlayer.Name
+	box.BackgroundTransparency = 1
+	box.BorderSizePixel = 0
+	box.Visible = false
+	box.Parent = espOverlay
+
+	local outline = Instance.new("UIStroke", box)
+	outline.Color = THEME.PureWhite
+	outline.Thickness = 1.2
+
+	local pfp = createPlayerLogo(box, 18, 5, targetPlayer.UserId)
+	pfp.Position = UDim2.new(0, -24, 0, 0)
+
+	local hpBg = Instance.new("Frame")
+	hpBg.Size = UDim2.new(0, 3, 1, 0)
+	hpBg.Position = UDim2.new(0, -6, 0, 0)
+	hpBg.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+	hpBg.BorderSizePixel = 0
+	hpBg.Parent = box
+
+	local hpFill = Instance.new("Frame")
+	hpFill.Size = UDim2.new(1, 0, 1, 0)
+	hpFill.AnchorPoint = Vector2.new(0, 1)
+	hpFill.Position = UDim2.new(0, 0, 1, 0)
+	hpFill.BackgroundColor3 = Color3.fromRGB(45, 235, 95)
+	hpFill.BorderSizePixel = 0
+	hpFill.Parent = hpBg
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Size = UDim2.new(1, 44, 0, 14)
+	nameLbl.Position = UDim2.new(0, -22, 0, -16)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Text = targetPlayer.Name
+	nameLbl.TextColor3 = THEME.PureWhite
+	nameLbl.Font = Enum.Font.GothamBold
+	nameLbl.TextSize = 10
+	nameLbl.Parent = box
+	local nameStroke = Instance.new("UIStroke", nameLbl)
+	nameStroke.Color = THEME.PureBlack
+	nameStroke.Thickness = 1
+
+	local entry = {
+		box = box,
+		outline = outline,
+		pfp = pfp,
+		hpBg = hpBg,
+		hpFill = hpFill,
+		nameLbl = nameLbl,
+	}
+	espCards[targetPlayer] = entry
+	return entry
+end
+
+Players.PlayerRemoving:Connect(function(plr)
+	if espCards[plr] then
+		espCards[plr].box:Destroy()
+		espCards[plr] = nil
+	end
+end)
+
+addToggle(espTab, "ESP Master", function(state)
+	espEnabled = state
+	if not espEnabled then
+		for _, entry in pairs(espCards) do
+			entry.box.Visible = false
+		end
+	end
+end)
+addToggle(espTab, "ESP Box", function(state) espShowBox = state end)
+addToggle(espTab, "ESP Name Player", function(state) espShowName = state end)
+addToggle(espTab, "ESP Logo PFP", function(state) espShowLogo = state end)
+addToggle(espTab, "ESP Health Bar", function(state) espShowHealth = state end)
+
+----------------------------------------------------------------------
+-- 3. TAB ER4ORR: Name Input + Avatar + Korblox + Headless + Flame Horns
+----------------------------------------------------------------------
+local flameHornsEnabled = false
+local hornAttachments = {}
+local korbloxEnabled = false
+local headlessEnabled = false
+
+local charBox = Instance.new("Frame")
+charBox.Size = UDim2.new(1, 0, 0, 74)
+charBox.BackgroundColor3 = THEME.BgRow
+charBox.BorderSizePixel = 0
+charBox.ZIndex = 9
+charBox.Parent = er4orrTab
+Instance.new("UICorner", charBox).CornerRadius = UDim.new(0, 7)
+local charStroke = Instance.new("UIStroke", charBox)
+charStroke.Color = THEME.PureWhite
+charStroke.Thickness = 1
+charStroke.Transparency = 0.78
+
+local charPreview = createPlayerLogo(charBox, 48, 10, player.UserId)
+charPreview.Position = UDim2.new(0, 12, 0.5, -24)
+
+local nameInput = Instance.new("TextBox")
+nameInput.Size = UDim2.new(1, -82, 0, 28)
+nameInput.Position = UDim2.new(0, 70, 0, 10)
+nameInput.BackgroundColor3 = THEME.PureBlack
+nameInput.TextColor3 = THEME.PureWhite
+nameInput.PlaceholderText = "Write player username..."
+nameInput.Text = player.Name
+nameInput.Font = Enum.Font.GothamMedium
+nameInput.TextSize = 12
+nameInput.ClearTextOnFocus = false
+nameInput.ZIndex = 10
+nameInput.Parent = charBox
+Instance.new("UICorner", nameInput).CornerRadius = UDim.new(0, 6)
+
+local applyCharBtn = Instance.new("TextButton")
+applyCharBtn.Size = UDim2.new(1, -82, 0, 22)
+applyCharBtn.Position = UDim2.new(0, 70, 0, 43)
+applyCharBtn.BackgroundColor3 = THEME.PureWhite
+applyCharBtn.TextColor3 = THEME.PureBlack
+applyCharBtn.Text = "APPLY AVATAR"
+applyCharBtn.Font = Enum.Font.GothamBold
+applyCharBtn.TextSize = 10
+applyCharBtn.ZIndex = 10
+applyCharBtn.Parent = charBox
+Instance.new("UICorner", applyCharBtn).CornerRadius = UDim.new(0, 5)
+
+local function clearHorns()
+	for _, obj in ipairs(hornAttachments) do
+		if obj and obj.Parent then obj:Destroy() end
+	end
+	table.clear(hornAttachments)
+end
+
+local function applyFlameHorns(char: Model)
+	clearHorns()
+	local head = char:FindFirstChild("Head")
+	if not head or not head:IsA("BasePart") then return end
+
+	for _, side in ipairs({ -1, 1 }) do
+		local horn = Instance.new("Part")
+		horn.Name = "ER4ORR_Horn"
+		horn.Size = Vector3.new(0.28, 1.15, 0.28)
+		horn.Material = Enum.Material.Neon
+		horn.Color = Color3.fromRGB(255, 255, 255)
+		horn.CanCollide = false
+		horn.Massless = true
+		horn.CFrame = head.CFrame * CFrame.new(side * 0.45, 0.72, 0.05) * CFrame.Angles(math.rad(-25), 0, math.rad(-side * 28))
+		horn.Parent = char
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = head
+		weld.Part1 = horn
+		weld.Parent = horn
+
+		local fire = Instance.new("Fire")
+		fire.Size = 3
+		fire.Heat = 6
+		fire.Color = Color3.fromRGB(255, 255, 255)
+		fire.SecondaryColor = Color3.fromRGB(160, 160, 160)
+		fire.Parent = horn
+
+		table.insert(hornAttachments, horn)
+	end
+end
+
+local function applyKorblox(char: Model, state: boolean)
+	local leg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightLowerLeg")
+	if leg and leg:IsA("BasePart") then
+		leg.Transparency = state and 1 or 0
+		for _, child in ipairs(leg:GetChildren()) do
+			if child:IsA("Decal") or child:IsA("SpecialMesh") then
+				child:Destroy()
+			end
+		end
+	end
+	local upperLeg = char:FindFirstChild("RightUpperLeg")
+	if upperLeg and upperLeg:IsA("BasePart") then
+		upperLeg.Transparency = state and 0.65 or 0
+	end
+end
+
+local function applyHeadless(char: Model, state: boolean)
+	local head = char:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		head.Transparency = state and 1 or 0
+		local face = head:FindFirstChildOfClass("Decal")
+		if face then face.Transparency = state and 1 or 0 end
+	end
+	for _, acc in ipairs(char:GetChildren()) do
+		if acc:IsA("Accoutrement") then
+			local handle = acc:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				handle.Transparency = state and 1 or 0
+			end
+		end
+	end
+end
+
+local function applyAvatarFromUsername(username: string)
+	local trimmed = string.gsub(username or "", "^%s*(.-)%s*$", "%1")
+	if trimmed == "" then return end
+
+	local ok, userId = pcall(function()
+		return Players:GetUserIdFromNameAsync(trimmed)
+	end)
+	if not ok or not userId then return end
+
+	-- Update preview PFP
+	local thumbOk, content = pcall(function()
+		return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+	end)
+	if thumbOk then
+		local img = charPreview:FindFirstChildOfClass("ImageLabel")
+		if img then img.Image = content end
+	end
+
+	-- Apply humanoid description locally to character if supported
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		pcall(function()
+			local desc = Players:GetHumanoidDescriptionFromUserId(userId)
+			hum:ApplyDescriptionClientServer(desc)
+		end)
+		task.delay(0.25, function()
+			if player.Character then
+				if korbloxEnabled then applyKorblox(player.Character, true) end
+				if headlessEnabled then applyHeadless(player.Character, true) end
+				if flameHornsEnabled then applyFlameHorns(player.Character) end
+			end
+		end)
+	end
+end
+
+applyCharBtn.MouseButton1Click:Connect(function()
+	playClick()
+	applyAvatarFromUsername(nameInput.Text)
+end)
+
+addToggle(er4orrTab, "Korblox Leg", function(state)
+	korbloxEnabled = state
+	if player.Character then applyKorblox(player.Character, state) end
+end)
+
+addToggle(er4orrTab, "Headless", function(state)
+	headlessEnabled = state
+	if player.Character then applyHeadless(player.Character, state) end
+end)
+
+addToggle(er4orrTab, "Horns Effect Flame", function(state)
+	flameHornsEnabled = state
+	if flameHornsEnabled and player.Character then
+		applyFlameHorns(player.Character)
+	else
+		clearHorns()
+	end
+end)
+
+player.CharacterAdded:Connect(function(char)
+	task.wait(0.35)
+	if korbloxEnabled then applyKorblox(char, true) end
+	if headlessEnabled then applyHeadless(char, true) end
+	if flameHornsEnabled then applyFlameHorns(char) end
+end)
+
+----------------------------------------------------------------------
+-- 4. TAB NOTHING: Shift Lock (V), FOV (max 200), Copy Tools, Boost FPS
+----------------------------------------------------------------------
+local shiftLockEnabled = false
+local shiftLockKey = Enum.KeyCode.V
+local currentFov = 70
+
+addToggle(nothingTab, "Shift Lock (Key: V)", function(state)
+	shiftLockEnabled = state
+	UserInputService.MouseBehavior = state and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+end)
+
+addSlider(nothingTab, "Camera FOV", 30, 200, 70, function(val)
+	currentFov = val
+	if camera then
+		camera.FieldOfView = val
+	end
+end)
+
+addActionButton(nothingTab, "Copy Tools From Players", function()
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
+	local copied = 0
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			local sources = { plr:FindFirstChildOfClass("Backpack"), plr.Character }
+			for _, src in ipairs(sources) do
+				if src then
+					for _, item in ipairs(src:GetChildren()) do
+						if item:IsA("Tool") then
+							local clone = item:Clone()
+							clone.Parent = backpack
+							copied += 1
+						end
+					end
+				end
+			end
+		end
+	end
+	print("Copied tools:", copied)
+end)
+
+addActionButton(nothingTab, "Boost FPS", function()
+	Lighting.GlobalShadows = false
+	Lighting.FogEnd = 1e9
+	for _, eff in ipairs(Lighting:GetChildren()) do
+		if eff:IsA("PostEffect") then
+			eff.Enabled = false
+		end
+	end
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			obj.Material = Enum.Material.Plastic
+			obj.Reflectance = 0
+		elseif obj:IsA("Decal") or obj:IsA("Texture") then
+			obj.Transparency = 1
+		end
+	end
+end)
+
+----------------------------------------------------------------------
+-- 5. TAB COMBAT: Aimbot (ONLY while Scoped) + FOV + Smooth (0 - 1000)
+----------------------------------------------------------------------
+local aimbotEnabled = false
+local aimFovRadius = 140
+local aimSmoothSpeed = 250 -- 0 to 1000 scale
+
+local fovGui = Instance.new("ScreenGui")
+fovGui.Name = "NOTHING_AimFOV_GUI"
+fovGui.ResetOnSpawn = false
+fovGui.IgnoreGuiInset = true
+fovGui.Parent = playerGui
+
+local fovCircle = Instance.new("Frame")
+fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
+fovCircle.BackgroundTransparency = 1
+fovCircle.Visible = false
+fovCircle.Parent = fovGui
+Instance.new("UICorner", fovCircle).CornerRadius = UDim.new(1, 0)
+local fovStroke = Instance.new("UIStroke", fovCircle)
+fovStroke.Color = THEME.PureWhite
+fovStroke.Thickness = 1.2
+fovStroke.Transparency = 0.4
+
+addToggle(combatTab, "Aimbot (Scope Only -> Head)", function(state)
+	aimbotEnabled = state
+end)
+
+addSlider(combatTab, "FOV Target Head", 20, 400, 140, function(val)
+	aimFovRadius = val
+	fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
+end)
+
+addSlider(combatTab, "Smooth Scope Speed Aim Head", 0, 1000, 250, function(val)
+	aimSmoothSpeed = val
+end)
+
+local function isScoped()
+	local rmb = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+	local zoomed = camera and (camera.FieldOfView < (currentFov - 6))
+	local firstPerson = camera and ((camera.Focus.Position - camera.CFrame.Position).Magnitude < 1.2)
+	return rmb or zoomed or firstPerson
+end
+
+local function getClosestHeadInFov()
+	local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
+	local bestHead = nil
+	local bestDist = aimFovRadius
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			local head = plr.Character:FindFirstChild("Head")
+			if hum and hum.Health > 0 and head and head:IsA("BasePart") then
+				local screenPos, onScreen = camera:WorldToViewportPoint(head.Position)
+				if onScreen and screenPos.Z > 0 then
+					local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+					if dist <= bestDist then
+						bestDist = dist
+						bestHead = head
+					end
+				end
+			end
+		end
+	end
+	return bestHead
+end
+
+-- Render loop for ESP, Shift Lock, FOV, and Scope-Only Aimbot
+RunService.RenderStepped:Connect(function(dt)
+	if not camera then camera = Workspace.CurrentCamera end
+
+	if shiftLockEnabled then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			local _, yRot = camera.CFrame:ToOrientation()
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yRot, 0)
+		end
+	end
+
+	if espEnabled then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local entry = getOrCreateEspCard(plr)
+			local char = plr.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if plr ~= player and hum and hum.Health > 0 and root then
+				local pos, onScreen = camera:WorldToViewportPoint(root.Position)
+				if onScreen and pos.Z > 0 then
+					-- Compact box sizing
+					local boxH = math.clamp(780 / pos.Z, 26, 110)
+					local boxW = boxH * 0.62
+					entry.box.Size = UDim2.fromOffset(boxW, boxH)
+					entry.box.Position = UDim2.fromOffset(pos.X - (boxW * 0.5), pos.Y - (boxH * 0.5))
+
+					entry.outline.Enabled = espShowBox
+					entry.nameLbl.Visible = espShowName
+					entry.pfp.Visible = espShowLogo
+					entry.hpBg.Visible = espShowHealth
+
+					local ratio = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
+					entry.hpFill.Size = UDim2.new(1, 0, ratio, 0)
+					entry.hpFill.BackgroundColor3 = getHealthColor(hum.Health, hum.MaxHealth)
+
+					entry.box.Visible = true
+				else
+					entry.box.Visible = false
+				end
+			else
+				entry.box.Visible = false
+			end
+		end
+	end
+
+	local scoped = isScoped()
+	fovCircle.Visible = aimbotEnabled and scoped
+
+	if aimbotEnabled and scoped then
+		local head = getClosestHeadInFov()
+		if head then
+			local targetCf = CFrame.lookAt(camera.CFrame.Position, head.Position)
+			if aimSmoothSpeed <= 0 then
+				camera.CFrame = targetCf
+			else
+				local alpha = math.clamp((aimSmoothSpeed / 1000) * dt * 12, 0.005, 1)
+				camera.CFrame = camera.CFrame:Lerp(targetCf, alpha)
+			end
+		end
+	end
+end)
+
+-- Activate first tab
+pages["INFO"].Visible = true
+tabBtns["INFO"].BackgroundColor3 = THEME.PureWhite
+tabBtns["INFO"].TextColor3 = THEME.PureBlack
+
+-- Smooth Open / Close
+local isOpen = false
+local animBusy = false
+
+local function setOpen(state: boolean)
+	if animBusy or isOpen == state then return end
+	animBusy = true
+	isOpen = state
+	toggleLabel.Text = isOpen and "CLOSE HUB" or "OPEN HUB"
+
+	if isOpen then
+		main.Visible = true
+		main.Position = UDim2.new(0.5, -290, 0.5, -156)
+		mainScale.Scale = 0.85
+		mainCanvasGroup.GroupTransparency = 1
+		local t1 = TweenService:Create(mainScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		local t2 = TweenService:Create(mainCanvasGroup, TweenInfo.new(0.24), { GroupTransparency = 0 })
+		local t3 = TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, -290, 0.5, -180) })
+		t1:Play(); t2:Play(); t3:Play()
+		t1.Completed:Wait()
+	else
+		local t1 = TweenService:Create(mainScale, TweenInfo.new(0.2), { Scale = 0.88 })
+		local t2 = TweenService:Create(mainCanvasGroup, TweenInfo.new(0.18), { GroupTransparency = 1 })
+		local t3 = TweenService:Create(main, TweenInfo.new(0.2), { Position = UDim2.new(0.5, -290, 0.5, -162) })
+		t1:Play(); t2:Play(); t3:Play()
+		t2.Completed:Wait()
+		main.Visible = false
+	end
+	animBusy = false
+end
+
+-- Dragging + V keybind for Shift Lock
+local function makeDraggable(dragHandle, targetFrame, onTap)
+	local dragging, moved = false, false
+	local dragStart, startPos
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging, moved = true, false
+			dragStart, startPos = input.Position, targetFrame.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 5 then moved = true end
+			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+	dragHandle.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if dragging and not moved and onTap then onTap() end
+			dragging = false
+		end
+	end)
+end
+
+attachClickEffect(toggleBtn, nil)
+makeDraggable(toggleBtn, toggleBtn, function() setOpen(not isOpen) end)
+attachClickEffect(closeBtn, function() setOpen(false) end)
+makeDraggable(topBar, main, nil)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.RightShift then
+		playClick()
+		setOpen(not isOpen)
+	elseif input.KeyCode == shiftLockKey then
+		shiftLockEnabled = not shiftLockEnabled
+		UserInputService.MouseBehavior = shiftLockEnabled and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+	end
+end)
+
+-- 5s Loader (with PFP, Name, Welcome, and "MADE BY TANJIRO" — no "5s" counter shown)
+task.spawn(function()
+	local loader = Instance.new("Frame")
+	loader.Size = UDim2.new(0, 348, 0, 168)
+	loader.Position = UDim2.new(0.5, -174, 0.5, -84)
+	loader.BackgroundColor3 = THEME.PureBlack
+	loader.BorderSizePixel = 0
+	loader.ZIndex = 50
+	loader.Parent = gui
+	Instance.new("UICorner", loader).CornerRadius = UDim.new(0, 12)
+	local lStroke = Instance.new("UIStroke", loader)
+	lStroke.Color = THEME.PureWhite
+	lStroke.Thickness = 1
+	lStroke.Transparency = 0.65
+
+	attachSnowEffect(loader, { minSize = 2, maxSize = 3, interval = 0.25, zIndex = 51 })
+
+	local lHubLogo = createBWLogo(loader, 34, 52)
+	lHubLogo.Position = UDim2.new(0.5, -56, 0, 14)
+
+	local lPfp = createPlayerLogo(loader, 34, 52, player.UserId)
+	lPfp.Position = UDim2.new(0.5, 22, 0, 14)
+
+	local lTitle = Instance.new("TextLabel")
+	lTitle.Size = UDim2.new(1, -20, 0, 22)
+	lTitle.Position = UDim2.new(0, 10, 0, 54)
+	lTitle.BackgroundTransparency = 1
+	lTitle.Text = HUB_TITLE
+	lTitle.TextSize = 14
+	lTitle.ZIndex = 53
+	lTitle.Parent = loader
+	applyBWTitleEffect(lTitle, 0.025, 1)
+
+	local lWelcome = Instance.new("TextLabel")
+	lWelcome.Size = UDim2.new(1, -20, 0, 18)
+	lWelcome.Position = UDim2.new(0, 10, 0, 77)
+	lWelcome.BackgroundTransparency = 1
+	lWelcome.Text = string.format("Welcome, %s (@%s)", player.DisplayName, player.Name)
+	lWelcome.TextColor3 = THEME.TextPrimary
+	lWelcome.Font = Enum.Font.GothamSemibold
+	lWelcome.TextSize = 11
+	lWelcome.ZIndex = 53
+	lWelcome.Parent = loader
+
+	local lBio = Instance.new("TextLabel")
+	lBio.Size = UDim2.new(1, -20, 0, 16)
+	lBio.Position = UDim2.new(0, 10, 0, 97)
+	lBio.BackgroundTransparency = 1
+	lBio.Text = BIO_TEXT
+	lBio.TextColor3 = THEME.TextMuted
+	lBio.Font = Enum.Font.GothamMedium
+	lBio.TextSize = 10
+	lBio.ZIndex = 53
+	lBio.Parent = loader
+
+	local barBg = Instance.new("Frame")
+	barBg.Size = UDim2.new(1, -40, 0, 6)
+	barBg.Position = UDim2.new(0, 20, 1, -24)
+	barBg.BackgroundColor3 = THEME.PillOff
+	barBg.BorderSizePixel = 0
+	barBg.ZIndex = 53
+	barBg.Parent = loader
+	Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+	local barFill = Instance.new("Frame")
+	barFill.Size = UDim2.new(0, 0, 1, 0)
+	barFill.BackgroundColor3 = THEME.PureWhite
+	barFill.BorderSizePixel = 0
+	barFill.ZIndex = 54
+	barFill.Parent = barBg
+	Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+	local tween = TweenService:Create(barFill, TweenInfo.new(LOAD_DURATION, Enum.EasingStyle.Linear), { Size = UDim2.new(1, 0, 1, 0) })
+	tween:Play()
+	tween.Completed:Wait()
+
+	loader:Destroy()
+	setOpen(true)
 end)
