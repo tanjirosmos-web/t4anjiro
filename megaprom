@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Auto Dodge (RMB + Space) on enemy fight in COMBAT tab
+-- Updated: Auto Dodge set to 15-stud default & status readout
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -1174,25 +1174,20 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Best Head Aimbot (RMB) + Auto Dash (0/100) + Head Hitbox (0/20) + Auto Dodge (RMB + Space)
+-- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs)
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = true, 220, 0
-local autoDashOnFight = true
-local dashSpeed = 80 -- 0 / 100 scale
-local hitHeadUiEnabled = true
 local headHitboxEnabled = false
 local headHitboxSize = 6 -- 0 / 20 scale
 local headHitboxOutline = true
 local autoDodgeEnabled = true
-local dodgeRange = 24
-local dodgeCooldownTenths = 8 -- 0.8s
+local dodgeRange = 15 -- 15-stud fight status
+local dodgeCooldownTenths = 6 -- 0.6s
 local lateralEvadeBoost = true
 local originalHeadData = setmetatable({}, { __mode = "k" })
-local dashToken = 0
 local dodgeToken = 0
-local lastDashTime = 0
 local lastDodgeTime = 0
-local lastHitUiTime = 0
+local lastMyHealth = nil
 local dodgeSideFlip = 1
 
 local fovGui = Instance.new("ScreenGui")
@@ -1214,46 +1209,6 @@ local fovStroke = Instance.new("UIStroke", fovCircle)
 fovStroke.Color = THEME.PureWhite
 fovStroke.Thickness = 1.2
 fovStroke.Transparency = 0.4
-
--- Client-side HIT HEAD 100 indicator
-local hitGui = Instance.new("ScreenGui")
-hitGui.Name = "NOTHING_HitMarker_GUI"
-hitGui.ResetOnSpawn = false
-hitGui.DisplayOrder = 999999
-hitGui.IgnoreGuiInset = true
-hitGui.Parent = playerGui
-
-local hitLabel = Instance.new("TextLabel")
-hitLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-hitLabel.Position = UDim2.new(0.5, 0, 0.42, 0)
-hitLabel.Size = UDim2.new(0, 220, 0, 32)
-hitLabel.BackgroundTransparency = 1
-hitLabel.Text = "HIT HEAD 100"
-hitLabel.TextColor3 = Color3.fromRGB(255, 55, 55)
-hitLabel.Font = Enum.Font.GothamBlack
-hitLabel.TextSize = 20
-hitLabel.TextStrokeTransparency = 0.2
-hitLabel.Visible = false
-hitLabel.Parent = hitGui
-
-local function showClientHitHead100()
-	if not hitHeadUiEnabled then return end
-	if os.clock() - lastHitUiTime < 0.22 then return end
-	lastHitUiTime = os.clock()
-	hitLabel.Visible = true
-	hitLabel.TextTransparency = 0
-	hitLabel.Position = UDim2.new(0.5, 0, 0.43, 0)
-	local tw = TweenService:Create(hitLabel, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.new(0.5, 0, 0.37, 0),
-		TextTransparency = 1,
-	})
-	tw:Play()
-	tw.Completed:Connect(function()
-		if os.clock() - lastHitUiTime >= 0.34 then
-			hitLabel.Visible = false
-		end
-	end)
-end
 
 local function restoreHeadPart(head: BasePart)
 	local saved = originalHeadData[head]
@@ -1345,13 +1300,18 @@ local combatStatus = Instance.new("TextLabel")
 combatStatus.Size = UDim2.new(1, -16, 1, 0)
 combatStatus.Position = UDim2.new(0, 10, 0, 0)
 combatStatus.BackgroundTransparency = 1
-combatStatus.Text = "RMB: Head Aim | Auto Dash | Auto Dodge (RMB+Space)"
+combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %d studs", dodgeRange)
 combatStatus.TextColor3 = THEME.TextMuted
 combatStatus.Font = Enum.Font.GothamSemibold
 combatStatus.TextSize = 11
 combatStatus.TextXAlignment = Enum.TextXAlignment.Left
 combatStatus.ZIndex = 10
 combatStatus.Parent = combatPanel
+
+local function refreshCombatStatus()
+	local dodgeState = autoDodgeEnabled and (tostring(dodgeRange) .. " studs") or "OFF"
+	combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %s", dodgeState)
+end
 
 local function getTargetBodyPart(target: Player?)
 	local char = target and target.Character
@@ -1386,31 +1346,19 @@ local function getClosestHeadInFov(): BasePart?
 	return bestPart
 end
 
-local function getNearestPlayerHead(maxDist: number): BasePart?
-	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not myRoot then return nil end
-	local bestHead, bestDist = nil, maxDist
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player and plr.Character then
-			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local head = plr.Character:FindFirstChild("Head")
-			local root = plr.Character:FindFirstChild("HumanoidRootPart") or head
-			if hum and hum.Health > 0 and head and head:IsA("BasePart") and root then
-				local dist = (root.Position - myRoot.Position).Magnitude
-				if dist < bestDist then
-					bestDist, bestHead = dist, head
-				end
-			end
-		end
-	end
-	return bestHead
-end
-
-local function isEnemyFightingNearMe(maxDist: number): BasePart?
+local function findThreatNearMe(maxDist: number): BasePart?
 	local myChar = player.Character
 	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	if not myRoot then return nil end
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+	if not myRoot or not myHum or myHum.Health <= 0 then return nil end
 
+	local tookDamage = false
+	if lastMyHealth ~= nil and myHum.Health < lastMyHealth then
+		tookDamage = true
+	end
+	lastMyHealth = myHum.Health
+
+	local closestThreat, closestDist = nil, maxDist
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= player and plr.Character then
 			local tChar = plr.Character
@@ -1420,24 +1368,21 @@ local function isEnemyFightingNearMe(maxDist: number): BasePart?
 			if tHum and tHum.Health > 0 and tRoot then
 				local dist = (tRoot.Position - myRoot.Position).Magnitude
 				if dist <= maxDist then
-					local hasToolEquipped = tChar:FindFirstChildOfClass("Tool") ~= nil
+					local hasTool = tChar:FindFirstChildOfClass("Tool") ~= nil
+					local movingFast = tRoot.AssemblyLinearVelocity.Magnitude > 10
 					local toMe = (myRoot.Position - tRoot.Position)
-					local facingMe = toMe.Magnitude > 0.1 and (tRoot.CFrame.LookVector:Dot(toMe.Unit) > 0.45)
-					if hasToolEquipped and facingMe then
-						return (tHead and tHead:IsA("BasePart")) and tHead or tRoot
+					local facingMe = toMe.Magnitude > 0.1 and (tRoot.CFrame.LookVector:Dot(toMe.Unit) > 0.15)
+					if tookDamage or hasTool or facingMe or movingFast or dist <= 12 then
+						if dist < closestDist then
+							closestDist = dist
+							closestThreat = (tHead and tHead:IsA("BasePart")) and tHead or tRoot
+						end
 					end
 				end
 			end
 		end
 	end
-	return nil
-end
-
-local function clearDashForce()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local bv = root and root:FindFirstChild("NOTHING_DashVel")
-	if bv then bv:Destroy() end
+	return closestThreat
 end
 
 local function clearDodgeForce()
@@ -1460,7 +1405,7 @@ local function triggerAutoDodge(threatPart: BasePart?)
 	lastDodgeTime = os.clock()
 	dodgeSideFlip = -dodgeSideFlip
 
-	-- Send Right Click + Space dodge input
+	-- Attempt RMB + Space dodge input
 	if VirtualInputManager and camera then
 		local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
 		pcall(function()
@@ -1475,7 +1420,7 @@ local function triggerAutoDodge(threatPart: BasePart?)
 		end)
 	end
 
-	-- Optional lateral evade boost to clear melee/gun line
+	-- Lateral/back-step evade boost so dodge works even if input spoofing is blocked
 	if lateralEvadeBoost then
 		clearDodgeForce()
 		dodgeToken += 1
@@ -1487,7 +1432,7 @@ local function triggerAutoDodge(threatPart: BasePart?)
 			local away = (root.Position - threatPart.Position)
 			local flatAway = Vector3.new(away.X, 0, away.Z)
 			if flatAway.Magnitude > 0.5 then
-				backVec = flatAway.Unit * 0.55
+				backVec = flatAway.Unit * 0.65
 			end
 		end
 		local evadeDir = (rightVec + backVec)
@@ -1497,61 +1442,16 @@ local function triggerAutoDodge(threatPart: BasePart?)
 
 		local bv = Instance.new("BodyVelocity")
 		bv.Name = "NOTHING_DodgeVel"
-		bv.MaxForce = Vector3.new(65000, 0, 65000)
-		bv.Velocity = evadeDir * 58
+		bv.MaxForce = Vector3.new(75000, 0, 75000)
+		bv.Velocity = evadeDir * 68
 		bv.Parent = root
 
-		task.delay(0.18, function()
+		task.delay(0.2, function()
 			if dodgeToken == myToken then
 				clearDodgeForce()
 			end
 		end)
 	end
-end
-
-local function triggerAutoDashFromPlayer()
-	if not autoDashOnFight or dashSpeed <= 0 then return end
-	if os.clock() - lastDashTime < 0.28 then return end
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not hum or not root or hum.Health <= 0 then return end
-
-	local targetHead = getClosestHeadInFov() or getNearestPlayerHead(65)
-	if not targetHead then return end
-
-	local delta = targetHead.Position - root.Position
-	local flat = Vector3.new(delta.X, 0, delta.Z)
-	if flat.Magnitude < 2.2 then return end
-
-	lastDashTime = os.clock()
-	local dir = flat.Unit
-	local boostedSpeed = math.clamp(dashSpeed, 0, 100) * 1.85
-
-	clearDashForce()
-	dashToken += 1
-	local myToken = dashToken
-
-	local bv = Instance.new("BodyVelocity")
-	bv.Name = "NOTHING_DashVel"
-	bv.MaxForce = Vector3.new(75000, 0, 75000)
-	bv.Velocity = dir * boostedSpeed
-	bv.Parent = root
-
-	if hitHeadUiEnabled and flat.Magnitude <= 18 then
-		showClientHitHead100()
-	end
-
-	task.delay(0.16, function()
-		if dashToken == myToken and bv and bv.Parent then
-			bv.Velocity = dir * (boostedSpeed * 0.45)
-		end
-	end)
-	task.delay(0.28, function()
-		if dashToken == myToken then
-			clearDashForce()
-		end
-	end)
 end
 
 addToggle(combatTab, "RMB Best Head Aimbot", function(s) aimbotEnabled = s end)
@@ -1560,27 +1460,19 @@ addSlider(combatTab, "Head FOV", 20, 400, 220, function(val)
 	fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
 end)
 addSlider(combatTab, "Head Aim Smooth (0 = Best Snap)", 0, 1000, 0, function(val) aimSmoothSpeed = val end)
-addToggle(combatTab, "Auto Dash On Fight (No Key)", function(s)
-	autoDashOnFight = s
-	if not s then
-		dashToken += 1
-		clearDashForce()
-	end
-end)
-addSlider(combatTab, "Boost Dash Speed (0/100)", 0, 100, 80, function(val)
-	dashSpeed = val
-end)
-addToggle(combatTab, "Auto Dodge (RMB + Space)", function(s)
+addToggle(combatTab, "Auto Dodge (15 Status | RMB+Space)", function(s)
 	autoDodgeEnabled = s
 	if not s then
 		dodgeToken += 1
 		clearDodgeForce()
 	end
+	refreshCombatStatus()
 end)
-addSlider(combatTab, "Dodge Range (Studs)", 5, 50, 24, function(val)
+addSlider(combatTab, "Dodge Range (Studs)", 5, 50, 15, function(val)
 	dodgeRange = val
+	refreshCombatStatus()
 end)
-addSlider(combatTab, "Dodge Cooldown (x0.1s)", 2, 30, 8, function(val)
+addSlider(combatTab, "Dodge Cooldown (x0.1s)", 2, 30, 6, function(val)
 	dodgeCooldownTenths = val
 end)
 addToggle(combatTab, "Dodge Lateral Evade Boost", function(s)
@@ -1599,16 +1491,16 @@ addToggle(combatTab, "Head Hitbox Outline", function(s)
 	headHitboxOutline = s
 	if headHitboxEnabled then updateHeadHitboxes() else restoreAllHeadHitboxes() end
 end)
-addToggle(combatTab, "Client HIT HEAD 100 UI", function(s)
-	hitHeadUiEnabled = s
-	if not s then hitLabel.Visible = false end
-end)
 
 Players.PlayerRemoving:Connect(function(plr)
 	if plr.Character then
 		local head = plr.Character:FindFirstChild("Head")
 		if head and head:IsA("BasePart") then restoreHeadPart(head) end
 	end
+end)
+
+player.CharacterAdded:Connect(function()
+	lastMyHealth = nil
 end)
 
 local function isRightClickAiming()
@@ -1723,20 +1615,15 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	local aiming = isRightClickAiming()
-	local attacking = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
 	if shiftLockEnabled and not aiming then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	end
 
 	if autoDodgeEnabled then
-		local threat = isEnemyFightingNearMe(dodgeRange)
+		local threat = findThreatNearMe(dodgeRange)
 		if threat then
 			triggerAutoDodge(threat)
 		end
-	end
-
-	if autoDashOnFight and (attacking or aiming) then
-		triggerAutoDashFromPlayer()
 	end
 
 	local seat, model, root = getSeatedVehicle()
@@ -1839,12 +1726,6 @@ RunService.RenderStepped:Connect(function(dt)
 			else
 				local alpha = math.clamp((aimSmoothSpeed / 1000) * dt * 12, 0.05, 0.95)
 				camera.CFrame = camera.CFrame:Lerp(targetCf, alpha)
-			end
-			if hitHeadUiEnabled and attacking then
-				local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-				if myRoot and (headPart.Position - myRoot.Position).Magnitude <= 22 then
-					showClientHitHead100()
-				end
 			end
 		end
 	end
