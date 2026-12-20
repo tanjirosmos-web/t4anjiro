@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Fixed: Executor-safe service loading, DisplayOrder, loader fallback, COMBAT C-slide + Red Target + Auto Fight + 30-50% Head Aim
+-- Fixed: setOpen state sync, single loader open, executor-safe services, COMBAT C-slide + Red Target + Auto Fight + 30-50% Head Aim
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -288,10 +288,10 @@ strokeGradient.Parent = mainStroke
 local mainScale = Instance.new("UIScale", main)
 mainScale.Scale = 1
 
-local mainCanvasGroup = Instance.new("CanvasGroup", main)
+local mainCanvasGroup = Instance.new("Frame", main)
+mainCanvasGroup.Name = "ContentRoot"
 mainCanvasGroup.Size = UDim2.new(1, 0, 1, 0)
 mainCanvasGroup.BackgroundTransparency = 1
-mainCanvasGroup.GroupTransparency = 0
 mainCanvasGroup.ZIndex = 6
 
 attachSnowEffect(mainCanvasGroup, { minSize = 2, maxSize = 4, interval = 0.18, zIndex = 6, requiresVisible = true, checkFrame = main })
@@ -1635,21 +1635,16 @@ pages["INFO"].Visible = true
 tabBtns["INFO"].BackgroundColor3 = THEME.PureWhite
 tabBtns["INFO"].TextColor3 = THEME.PureBlack
 
-local isOpen, animBusy = false, false
+local isOpen = false
 local function setOpen(state: boolean)
-	if isOpen == state then return end
-	animBusy = true
 	isOpen = state
 	toggleLabel.Text = isOpen and "CLOSE HUB" or "OPEN HUB"
-	if isOpen then
-		main.Visible = true
-		main.Position = UDim2.new(0.5, -295, 0.5, -185)
-		mainScale.Scale = 1
-		mainCanvasGroup.GroupTransparency = 0
-	else
-		main.Visible = false
-	end
-	animBusy = false
+
+	main.Visible = isOpen
+	main.Position = UDim2.new(0.5, -295, 0.5, -185)
+	main.Size = UDim2.new(0, 590, 0, 370)
+	mainScale.Scale = 1
+	mainCanvasGroup.Visible = isOpen
 end
 
 local function makeDraggable(dragHandle, targetFrame, onTap)
@@ -1699,7 +1694,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
--- 5s Loader with guaranteed open fallback
+-- 5s Loader (single open trigger)
 task.spawn(function()
 	local loader = Instance.new("Frame")
 	loader.Size = UDim2.new(0, 348, 0, 168)
@@ -1771,15 +1766,18 @@ task.spawn(function()
 	barFill.Parent = barBg
 	Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
 
+	local finished = false
+	local function finishLoader()
+		if finished then return end
+		finished = true
+		if loader and loader.Parent then loader:Destroy() end
+		isOpen = false
+		setOpen(true)
+	end
+
 	local tween = TweenService:Create(barFill, TweenInfo.new(LOAD_DURATION, Enum.EasingStyle.Linear), { Size = UDim2.new(1, 0, 1, 0) })
 	tween:Play()
-
-	task.delay(LOAD_DURATION + 0.5, function()
-		if loader and loader.Parent then loader:Destroy() end
-		setOpen(true)
-	end)
-
+	task.delay(LOAD_DURATION + 0.5, finishLoader)
 	tween.Completed:Wait()
-	if loader and loader.Parent then loader:Destroy() end
-	setOpen(true)
+	finishLoader()
 end)
