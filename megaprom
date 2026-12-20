@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Key C Slide fix, 0-100 Slide Speed slider, Open/Close animations, Red Target + Auto Fight + 30-50% Head Aim
+-- Updated: Slide -> Lunge (Key: C, 0-100 Speed), anti-shake impulse, Red Target + Auto Fight + 30-50% Head Aim
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -318,7 +318,7 @@ topLine.Position = UDim2.new(0, 0, 1, -2)
 topLine.BackgroundColor3 = THEME.LineBlack
 topLine.BorderSizePixel = 0
 topLine.ZIndex = 9
-topLine.Parent = topBar
+topBar.Parent = topBar
 
 local headerLogo = createBWLogo(topBar, 26, 8)
 headerLogo.Position = UDim2.new(0, 10, 0.5, -13)
@@ -1158,18 +1158,18 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Inf Slide (C, No Cooldown) + Red Target + Auto Fight + 30-50% Head Aim
+-- 5. COMBAT: Inf Lunge (C, No Cooldown) + Red Target + Auto Fight + 30-50% Head Aim
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = false, 140, 250
 local headAimChance = 40
-local infSlideEnabled = false
-local slideToRedTargetEnabled = true
+local infLungeEnabled = false
+local lungeToRedTargetEnabled = true
 local clickRedTargetEnabled = true
-local autoFightOnSlideEnabled = true
-local slideSpeed = 65 -- 0 / 100 scale
-local slideKey = Enum.KeyCode.C
-local slideActive = false
-local slideEndTime = 0
+local autoFightOnLungeEnabled = true
+local lungeSpeed = 65 -- 0 / 100 scale
+local lungeKey = Enum.KeyCode.C
+local lastLungeTime = 0
+local lungeUntil = 0
 local lastClickAttackTime = 0
 local redTargetPlayer: Player? = nil
 local redHighlight: Highlight? = nil
@@ -1225,7 +1225,7 @@ local function setRedTarget(plr: Player?)
 		hl.Adornee = plr.Character
 		hl.Parent = plr.Character
 		redHighlight = hl
-		combatStatusLbl.Text = "Red Target: " .. plr.Name .. " (Slide C locks to RED)"
+		combatStatusLbl.Text = "Red Target: " .. plr.Name .. " (Lunge C locks to RED)"
 	else
 		combatStatusLbl.Text = "Red Target: NONE (Click player character)"
 	end
@@ -1253,7 +1253,7 @@ if mouse then
 end
 
 local function triggerLeftClickFight()
-	if os.clock() - lastClickAttackTime < 0.12 then return end
+	if os.clock() - lastClickAttackTime < 0.14 then return end
 	lastClickAttackTime = os.clock()
 	local char = player.Character
 	if char then
@@ -1274,26 +1274,27 @@ local function triggerLeftClickFight()
 	end
 end
 
-local function applySlideImpulse(root: BasePart, dir: Vector3, speedStuds: number)
-	root.AssemblyLinearVelocity = Vector3.new(dir.X * speedStuds, root.AssemblyLinearVelocity.Y, dir.Z * speedStuds)
-	local bv = root:FindFirstChild("NOTHING_SlideVel")
-	if not bv then
-		bv = Instance.new("BodyVelocity")
-		bv.Name = "NOTHING_SlideVel"
-		bv.MaxForce = Vector3.new(1e5, 0, 1e5)
-		bv.Parent = root
-	end
-	bv.Velocity = Vector3.new(dir.X * speedStuds, 0, dir.Z * speedStuds)
+local function getTargetBodyPart(target: Player?)
+	local char = target and target.Character
+	if not char then return nil end
+	return char:FindFirstChild("HumanoidRootPart")
+		or char:FindFirstChild("UpperTorso")
+		or char:FindFirstChild("Torso")
 end
 
-local function clearSlideImpulse()
+local function clearLungeForce()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local bv = root and root:FindFirstChild("NOTHING_SlideVel")
+	local bv = root and root:FindFirstChild("NOTHING_LungeVel")
 	if bv then bv:Destroy() end
 end
 
-local function startSlide()
+local function startLunge()
+	local now = os.clock()
+	if not infLungeEnabled and (now - lastLungeTime < 0.85) then
+		return
+	end
+
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1302,36 +1303,73 @@ local function startSlide()
 	for _, obj in ipairs(char:GetDescendants()) do
 		if obj:IsA("NumberValue") or obj:IsA("IntValue") then
 			local n = string.lower(obj.Name)
-			if string.find(n, "cooldown") or string.find(n, "slidecd") or string.find(n, "stamina") then
+			if string.find(n, "cooldown") or string.find(n, "lungecd") or string.find(n, "slidecd") or string.find(n, "stamina") then
 				pcall(function() obj.Value = 0 end)
 			end
 		end
 	end
 
-	slideActive = true
-	slideEndTime = os.clock() + (infSlideEnabled and 0.65 or 0.4)
-	pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+	local dir: Vector3? = nil
+	local targetBody = lungeToRedTargetEnabled and getTargetBodyPart(redTargetPlayer) or nil
+	if targetBody then
+		local delta = targetBody.Position - root.Position
+		local flat = Vector3.new(delta.X, 0, delta.Z)
+		if flat.Magnitude > 1.5 then
+			dir = flat.Unit
+		end
+		if autoFightOnLungeEnabled and delta.Magnitude <= 18 then
+			triggerLeftClickFight()
+		end
+	end
+
+	if not dir then
+		dir = hum.MoveDirection
+		if dir.Magnitude < 0.05 and camera then
+			local look = camera.CFrame.LookVector
+			dir = Vector3.new(look.X, 0, look.Z)
+		end
+		if dir and dir.Magnitude > 0.01 then
+			dir = dir.Unit
+		else
+			dir = root.CFrame.LookVector
+		end
+	end
+
+	local speedStuds = math.clamp(lungeSpeed, 0, 100) * 1.15
+	clearLungeForce()
+
+	local bv = Instance.new("BodyVelocity")
+	bv.Name = "NOTHING_LungeVel"
+	bv.MaxForce = Vector3.new(35000, 0, 35000)
+	bv.Velocity = dir * speedStuds
+	bv.Parent = root
+
+	lastLungeTime = now
+	lungeUntil = now + 0.22
+
+	task.delay(0.22, function()
+		if bv and bv.Parent then
+			bv:Destroy()
+		end
+	end)
 end
 
-addToggle(combatTab, "Inf Slide No Cooldown (Key: C)", function(s)
-	infSlideEnabled = s
-	if not s then
-		slideActive = false
-		clearSlideImpulse()
-	end
+addToggle(combatTab, "Inf Lunge No Cooldown (Key: C)", function(s)
+	infLungeEnabled = s
+	if not s then clearLungeForce() end
 end)
 addToggle(combatTab, "Click Character -> Red Target", function(s)
 	clickRedTargetEnabled = s
 	if not s then setRedTarget(nil) end
 end)
-addToggle(combatTab, "Slide Only To Red Target", function(s)
-	slideToRedTargetEnabled = s
+addToggle(combatTab, "Lunge Only To Red Target", function(s)
+	lungeToRedTargetEnabled = s
 end)
-addToggle(combatTab, "Auto Fight (Left Click On Slide)", function(s)
-	autoFightOnSlideEnabled = s
+addToggle(combatTab, "Auto Fight (Left Click On Lunge)", function(s)
+	autoFightOnLungeEnabled = s
 end)
-addSlider(combatTab, "Speed Slide (0/100)", 0, 100, 65, function(val)
-	slideSpeed = val
+addSlider(combatTab, "Speed Lunge (0/100)", 0, 100, 65, function(val)
+	lungeSpeed = val
 end)
 addActionButton(combatTab, "Clear Red Target", function()
 	setRedTarget(nil)
@@ -1419,14 +1457,6 @@ ddosStatus.ZIndex = 9
 ddosStatus.Parent = ddosTab
 Instance.new("UICorner", ddosStatus).CornerRadius = UDim.new(0, 6)
 
-local function getTargetBodyPart(target: Player?)
-	local char = target and target.Character
-	if not char then return nil end
-	return char:FindFirstChild("HumanoidRootPart")
-		or char:FindFirstChild("UpperTorso")
-		or char:FindFirstChild("Torso")
-end
-
 local function getSeatedVehicle()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1491,7 +1521,7 @@ addActionButton(ddosTab, "Stop DDOS & Fling (Normal Drive)", function()
 	ddosStatus.Text = "Status: NORMAL DRIVE"
 end)
 
--- Render loop
+-- Render loop (low-jitter)
 RunService.RenderStepped:Connect(function(dt)
 	if not camera then camera = Workspace.CurrentCamera end
 
@@ -1506,49 +1536,18 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- Key C Slide + Red Target Lock + Auto Fight Left Click
-	if slideActive then
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local speedStuds = math.clamp(slideSpeed, 0, 100) * 1.6
-		if hum and root and hum.Health > 0 then
-			local targetBody = slideToRedTargetEnabled and getTargetBodyPart(redTargetPlayer) or nil
-			if targetBody then
-				local toTarget = targetBody.Position - root.Position
-				local flatDir = Vector3.new(toTarget.X, 0, toTarget.Z)
-				if flatDir.Magnitude > 0.5 then
-					local dir = flatDir.Unit
-					applySlideImpulse(root, dir, speedStuds)
-					root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
-				end
-				if autoFightOnSlideEnabled and toTarget.Magnitude <= 14 then
-					triggerLeftClickFight()
-				end
-			elseif not slideToRedTargetEnabled then
-				local dir = hum.MoveDirection
-				if dir.Magnitude < 0.05 then
-					local look = camera.CFrame.LookVector
-					dir = Vector3.new(look.X, 0, look.Z)
-				end
-				if dir.Magnitude > 0.01 then
-					applySlideImpulse(root, dir.Unit, speedStuds)
-				end
-			end
-		end
-		if os.clock() >= slideEndTime then
-			slideActive = false
-			clearSlideImpulse()
+	-- Auto-fight while inside active lunge window near red target
+	if autoFightOnLungeEnabled and os.clock() <= lungeUntil then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local targetBody = lungeToRedTargetEnabled and getTargetBodyPart(redTargetPlayer) or nil
+		if root and targetBody and (targetBody.Position - root.Position).Magnitude <= 18 then
+			triggerLeftClickFight()
 		end
 	end
 
-	if shiftLockEnabled then
+	local scoped = isScoped()
+	if shiftLockEnabled and not scoped then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root then
-			local _, yRot = camera.CFrame:ToOrientation()
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yRot, 0)
-		end
 	end
 
 	local seat, model, root = getSeatedVehicle()
@@ -1573,9 +1572,9 @@ RunService.RenderStepped:Connect(function(dt)
 		else
 			local bodyCf = CFrame.lookAt(tBody.Position + (tBody.CFrame.LookVector * 0.35), tBody.Position + tBody.CFrame.LookVector * 6)
 			if model and model.PrimaryPart then
-				model:PivotTo(model:GetPivot():Lerp(bodyCf, math.clamp(dt * 18, 0.1, 1)))
+				model:PivotTo(model:GetPivot():Lerp(bodyCf, math.clamp(dt * 12, 0.1, 1)))
 			elseif root then
-				root.CFrame = root.CFrame:Lerp(bodyCf, math.clamp(dt * 18, 0.1, 1))
+				root.CFrame = root.CFrame:Lerp(bodyCf, math.clamp(dt * 12, 0.1, 1))
 			end
 			if root then
 				root.AssemblyLinearVelocity = Vector3.zero
@@ -1641,7 +1640,6 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	local scoped = isScoped()
 	fovCircle.Visible = aimbotEnabled and scoped
 	if aimbotEnabled and scoped then
 		local aimPart = getClosestTargetInFov()
@@ -1650,7 +1648,7 @@ RunService.RenderStepped:Connect(function(dt)
 			if aimSmoothSpeed <= 0 then
 				camera.CFrame = targetCf
 			else
-				local alpha = math.clamp((aimSmoothSpeed / 1000) * dt * 12, 0.005, 1)
+				local alpha = math.clamp((aimSmoothSpeed / 1000) * dt * 10, 0.01, 0.85)
 				camera.CFrame = camera.CFrame:Lerp(targetCf, alpha)
 			end
 		end
@@ -1729,8 +1727,8 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 	if input.KeyCode == Enum.KeyCode.RightShift then
 		playClick(); setOpen(not isOpen)
-	elseif input.KeyCode == slideKey then
-		startSlide()
+	elseif input.KeyCode == lungeKey then
+		startLunge()
 	elseif input.KeyCode == ddosKey then
 		ddosEnabled = not ddosEnabled
 		if toggleSetters["ddos_toggle"] then
