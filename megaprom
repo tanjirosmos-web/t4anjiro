@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Auto Dash on Fight (no key), Best Head Aimbot (RMB)
+-- Fixed: topBar.Parent = mainRoot (removed self-parent crash)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -316,7 +316,7 @@ topLine.Position = UDim2.new(0, 0, 1, -2)
 topLine.BackgroundColor3 = THEME.LineBlack
 topLine.BorderSizePixel = 0
 topLine.ZIndex = 9
-topBar.Parent = topBar
+topLine.Parent = topBar
 
 local headerLogo = createBWLogo(topBar, 26, 8)
 headerLogo.Position = UDim2.new(0, 10, 0.5, -13)
@@ -1666,7 +1666,7 @@ local function makeDraggable(dragHandle, targetFrame, onTap)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
 			local delta = input.Position - dragStart
 			if delta.Magnitude > 5 then moved = true end
 			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
