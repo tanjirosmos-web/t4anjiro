@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Slide -> Lunge (Key: C, 0-100 Speed), anti-shake impulse, Red Target + Auto Fight + 30-50% Head Aim
+-- Updated: INFO tab Player PFP + Date/Account Age, Lunge C (0-100), anti-shake, Red Target + Auto Fight + 30-50% Head Aim
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -663,21 +663,26 @@ local combatTab = createTab("COMBAT")
 local ddosTab = createTab("DDOS")
 
 ----------------------------------------------------------------------
--- 1. INFO
+-- 1. INFO (Player PFP + Date/Account Age + Playtime)
 ----------------------------------------------------------------------
 local startClock = os.clock()
 local infoCard = Instance.new("Frame")
-infoCard.Size = UDim2.new(1, 0, 0, 96)
+infoCard.Size = UDim2.new(1, 0, 0, 118)
 infoCard.BackgroundColor3 = THEME.BgRow
 infoCard.ZIndex = 9
 infoCard.Parent = infoTab
 Instance.new("UICorner", infoCard).CornerRadius = UDim.new(0, 8)
-local infoPfp = createPlayerLogo(infoCard, 68, 10, player.UserId)
-infoPfp.Position = UDim2.new(0, 14, 0.5, -34)
+local infoStroke = Instance.new("UIStroke", infoCard)
+infoStroke.Color = THEME.PureWhite
+infoStroke.Thickness = 1
+infoStroke.Transparency = 0.78
+
+local infoPfp = createPlayerLogo(infoCard, 76, 10, player.UserId)
+infoPfp.Position = UDim2.new(0, 14, 0.5, -38)
 
 local infoUser = Instance.new("TextLabel")
-infoUser.Size = UDim2.new(1, -102, 0, 26)
-infoUser.Position = UDim2.new(0, 94, 0, 14)
+infoUser.Size = UDim2.new(1, -110, 0, 24)
+infoUser.Position = UDim2.new(0, 102, 0, 12)
 infoUser.BackgroundTransparency = 1
 infoUser.Text = string.format("%s (@%s)", player.DisplayName, player.Name)
 infoUser.TextXAlignment = Enum.TextXAlignment.Left
@@ -686,14 +691,26 @@ infoUser.ZIndex = 10
 infoUser.Parent = infoCard
 applyBWTitleEffect(infoUser, 0.025, 0.8)
 
+local infoDate = Instance.new("TextLabel")
+infoDate.Size = UDim2.new(1, -110, 0, 20)
+infoDate.Position = UDim2.new(0, 102, 0, 40)
+infoDate.BackgroundTransparency = 1
+infoDate.Text = string.format("Date: %s | Age: %d days", os.date("%Y-%m-%d"), player.AccountAge)
+infoDate.TextColor3 = THEME.TextPrimary
+infoDate.Font = Enum.Font.GothamMedium
+infoDate.TextSize = 11
+infoDate.TextXAlignment = Enum.TextXAlignment.Left
+infoDate.ZIndex = 10
+infoDate.Parent = infoCard
+
 local infoPlaytime = Instance.new("TextLabel")
-infoPlaytime.Size = UDim2.new(1, -102, 0, 24)
-infoPlaytime.Position = UDim2.new(0, 94, 0, 44)
+infoPlaytime.Size = UDim2.new(1, -110, 0, 20)
+infoPlaytime.Position = UDim2.new(0, 102, 0, 64)
 infoPlaytime.BackgroundTransparency = 1
 infoPlaytime.Text = "Playtime: 00:00:00"
 infoPlaytime.TextColor3 = THEME.TextMuted
 infoPlaytime.Font = Enum.Font.GothamMedium
-infoPlaytime.TextSize = 12
+infoPlaytime.TextSize = 11
 infoPlaytime.TextXAlignment = Enum.TextXAlignment.Left
 infoPlaytime.ZIndex = 10
 infoPlaytime.Parent = infoCard
@@ -701,6 +718,7 @@ infoPlaytime.Parent = infoCard
 task.spawn(function()
 	while gui.Parent do
 		local elapsed = math.floor(os.clock() - startClock)
+		infoDate.Text = string.format("Date: %s | Age: %d days", os.date("%Y-%m-%d"), player.AccountAge)
 		infoPlaytime.Text = string.format("Playtime: %02d:%02d:%02d", math.floor(elapsed / 3600), math.floor((elapsed % 3600) / 60), elapsed % 60)
 		task.wait(1)
 	end
@@ -1536,7 +1554,6 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- Auto-fight while inside active lunge window near red target
 	if autoFightOnLungeEnabled and os.clock() <= lungeUntil then
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local targetBody = lungeToRedTargetEnabled and getTargetBodyPart(redTargetPlayer) or nil
@@ -1724,18 +1741,17 @@ attachClickEffect(closeBtn, function() setOpen(false) end)
 makeDraggable(topBar, main, nil)
 
 UserInputService.InputBegan:Connect(function(input, gp)
-	if gp then return end
-	if input.KeyCode == Enum.KeyCode.RightShift then
+	if input.KeyCode == Enum.KeyCode.RightShift and not gp then
 		playClick(); setOpen(not isOpen)
-	elseif input.KeyCode == lungeKey then
+	elseif input.KeyCode == slideKey then
 		startLunge()
-	elseif input.KeyCode == ddosKey then
+	elseif input.KeyCode == ddosKey and not gp then
 		ddosEnabled = not ddosEnabled
 		if toggleSetters["ddos_toggle"] then
 			toggleSetters["ddos_toggle"](ddosEnabled, false)
 		end
 		ddosStatus.Text = ddosEnabled and "Status: LOCKING ON TARGET BODY" or "Status: STOPPED (Normal Drive)"
-	elseif input.KeyCode == shiftLockKey then
+	elseif input.KeyCode == shiftLockKey and not gp then
 		shiftLockEnabled = not shiftLockEnabled
 		UserInputService.MouseBehavior = shiftLockEnabled and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 	end
