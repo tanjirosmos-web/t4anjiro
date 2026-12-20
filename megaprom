@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Auto Dodge triggers on active player fight with 0.30-0.50s delay (default 0.40s)
+-- Updated: Auto Dodge fight delay set to 0.25s (range 0.15-0.50s)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -1178,7 +1178,7 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs, 0.40s fight delay)
+-- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs, 0.25s fight delay)
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = true, 220, 0
 local headHitboxEnabled = false
@@ -1186,7 +1186,7 @@ local headHitboxSize = 6 -- 0 / 20 scale
 local headHitboxOutline = true
 local autoDodgeEnabled = true
 local dodgeRange = 15 -- 15-stud fight status
-local dodgeFightDelaySec = 0.40 -- 0.30-0.50s fight reaction window
+local dodgeFightDelaySec = 0.25 -- 0.15-0.50s fight reaction window
 local dodgeCooldownTenths = 6 -- 0.6s
 local lateralEvadeBoost = true
 local originalHeadData = setmetatable({}, { __mode = "k" })
@@ -1483,7 +1483,7 @@ local function triggerAutoDodge(threatPart: BasePart?)
 	fightDodgePending = true
 	fightDelayToken += 1
 	local myToken = fightDelayToken
-	local delaySec = math.clamp(dodgeFightDelaySec, 0.30, 0.50)
+	local delaySec = math.clamp(dodgeFightDelaySec, 0.15, 0.50)
 
 	task.delay(delaySec, function()
 		if fightDelayToken ~= myToken then return end
@@ -1500,7 +1500,7 @@ addSlider(combatTab, "Head FOV", 20, 400, 220, function(val)
 	fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
 end)
 addSlider(combatTab, "Head Aim Smooth (0 = Best Snap)", 0, 1000, 0, function(val) aimSmoothSpeed = val end)
-addToggle(combatTab, "Auto Dodge (15 Status | 0.40s Fight)", function(s)
+addToggle(combatTab, "Auto Dodge (15 Status | 0.25s Fight)", function(s)
 	autoDodgeEnabled = s
 	if not s then
 		fightDodgePending = false
@@ -1514,8 +1514,8 @@ addSlider(combatTab, "Dodge Range (Studs)", 5, 50, 15, function(val)
 	dodgeRange = val
 	refreshCombatStatus()
 end)
-addSlider(combatTab, "Fight Dodge Delay (0.30-0.50s)", 0.30, 0.50, 0.40, function(val)
-	dodgeFightDelaySec = math.clamp(val, 0.30, 0.50)
+addSlider(combatTab, "Fight Dodge Delay (0.15-0.50s)", 0.15, 0.50, 0.25, function(val)
+	dodgeFightDelaySec = math.clamp(val, 0.15, 0.50)
 	refreshCombatStatus()
 end, 2)
 addSlider(combatTab, "Dodge Cooldown (x0.1s)", 2, 30, 6, function(val)
