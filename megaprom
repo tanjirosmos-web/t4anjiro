@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Auto Dodge set to 15-stud default & status readout
+-- Updated: Dodge Delay (0/100 sec) slider + delayed dodge scheduling
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -1174,7 +1174,7 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs)
+-- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs + 0/100s delay)
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = true, 220, 0
 local headHitboxEnabled = false
@@ -1182,10 +1182,13 @@ local headHitboxSize = 6 -- 0 / 20 scale
 local headHitboxOutline = true
 local autoDodgeEnabled = true
 local dodgeRange = 15 -- 15-stud fight status
+local dodgeDelaySec = 0 -- 0 / 100 sec delay
 local dodgeCooldownTenths = 6 -- 0.6s
 local lateralEvadeBoost = true
 local originalHeadData = setmetatable({}, { __mode = "k" })
 local dodgeToken = 0
+local dodgeScheduleToken = 0
+local dodgePending = false
 local lastDodgeTime = 0
 local lastMyHealth = nil
 local dodgeSideFlip = 1
@@ -1300,7 +1303,7 @@ local combatStatus = Instance.new("TextLabel")
 combatStatus.Size = UDim2.new(1, -16, 1, 0)
 combatStatus.Position = UDim2.new(0, 10, 0, 0)
 combatStatus.BackgroundTransparency = 1
-combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %d studs", dodgeRange)
+combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %d studs | Delay: %ds", dodgeRange, dodgeDelaySec)
 combatStatus.TextColor3 = THEME.TextMuted
 combatStatus.Font = Enum.Font.GothamSemibold
 combatStatus.TextSize = 11
@@ -1310,7 +1313,7 @@ combatStatus.Parent = combatPanel
 
 local function refreshCombatStatus()
 	local dodgeState = autoDodgeEnabled and (tostring(dodgeRange) .. " studs") or "OFF"
-	combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %s", dodgeState)
+	combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %s | Delay: %ds", dodgeState, dodgeDelaySec)
 end
 
 local function getTargetBodyPart(target: Player?)
@@ -1392,11 +1395,8 @@ local function clearDodgeForce()
 	if bv then bv:Destroy() end
 end
 
-local function triggerAutoDodge(threatPart: BasePart?)
+local function executeAutoDodge(threatPart: BasePart?)
 	if not autoDodgeEnabled then return end
-	local cooldown = math.max(0.2, dodgeCooldownTenths / 10)
-	if os.clock() - lastDodgeTime < cooldown then return end
-
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1428,7 +1428,7 @@ local function triggerAutoDodge(threatPart: BasePart?)
 
 		local rightVec = root.CFrame.RightVector * dodgeSideFlip
 		local backVec = -root.CFrame.LookVector * 0.45
-		if threatPart then
+		if threatPart and threatPart.Parent then
 			local away = (root.Position - threatPart.Position)
 			local flatAway = Vector3.new(away.X, 0, away.Z)
 			if flatAway.Magnitude > 0.5 then
@@ -1454,6 +1454,30 @@ local function triggerAutoDodge(threatPart: BasePart?)
 	end
 end
 
+local function triggerAutoDodge(threatPart: BasePart?)
+	if not autoDodgeEnabled or dodgePending then return end
+	local cooldown = math.max(0.2, dodgeCooldownTenths / 10)
+	if os.clock() - lastDodgeTime < cooldown then return end
+
+	local delaySec = math.clamp(dodgeDelaySec, 0, 100)
+	if delaySec <= 0 then
+		executeAutoDodge(threatPart)
+		return
+	end
+
+	dodgePending = true
+	dodgeScheduleToken += 1
+	local mySchedToken = dodgeScheduleToken
+
+	task.delay(delaySec, function()
+		if dodgeScheduleToken ~= mySchedToken then return end
+		dodgePending = false
+		if autoDodgeEnabled then
+			executeAutoDodge(threatPart)
+		end
+	end)
+end
+
 addToggle(combatTab, "RMB Best Head Aimbot", function(s) aimbotEnabled = s end)
 addSlider(combatTab, "Head FOV", 20, 400, 220, function(val)
 	aimFovRadius = val
@@ -1463,6 +1487,8 @@ addSlider(combatTab, "Head Aim Smooth (0 = Best Snap)", 0, 1000, 0, function(val
 addToggle(combatTab, "Auto Dodge (15 Status | RMB+Space)", function(s)
 	autoDodgeEnabled = s
 	if not s then
+		dodgePending = false
+		dodgeScheduleToken += 1
 		dodgeToken += 1
 		clearDodgeForce()
 	end
@@ -1470,6 +1496,10 @@ addToggle(combatTab, "Auto Dodge (15 Status | RMB+Space)", function(s)
 end)
 addSlider(combatTab, "Dodge Range (Studs)", 5, 50, 15, function(val)
 	dodgeRange = val
+	refreshCombatStatus()
+end)
+addSlider(combatTab, "Dodge Delay (0/100 sec)", 0, 100, 0, function(val)
+	dodgeDelaySec = val
 	refreshCombatStatus()
 end)
 addSlider(combatTab, "Dodge Cooldown (x0.1s)", 2, 30, 6, function(val)
@@ -1501,6 +1531,8 @@ end)
 
 player.CharacterAdded:Connect(function()
 	lastMyHealth = nil
+	dodgePending = false
+	dodgeScheduleToken += 1
 end)
 
 local function isRightClickAiming()
