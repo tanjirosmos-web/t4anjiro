@@ -1,19 +1,27 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: COMBAT Inf Slide (C, No Cooldown), Click-to-Mark Red Target, Slide-to-Red-Target, Auto Left-Click Fight, 30-50% Head Aim Chance
+-- Fixed: Executor-safe service loading, DisplayOrder, loader fallback, COMBAT C-slide + Red Target + Auto Fight + 30-50% Head Aim
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local VirtualInputManager = game:GetService("VirtualInputManager")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
+local VirtualInputManager = nil
+pcall(function()
+	VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local mouse = player:GetMouse()
 local camera = Workspace.CurrentCamera
+
+local mouse = nil
+pcall(function()
+	mouse = player:GetMouse()
+end)
 
 local HUB_TITLE = "NOTHING | V10 | VIP"
 local BIO_TEXT = "MADE BY TANJIRO"
@@ -69,6 +77,8 @@ end
 local gui = Instance.new("ScreenGui")
 gui.Name = "NOTHING_V10_VIP_GUI"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 999999
+gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
@@ -96,7 +106,7 @@ local function applyBWTitleEffect(label: TextLabel, speed: number?, strokeThickn
 		while gui.Parent and label.Parent do
 			t += sweepSpeed
 			grad.Offset = Vector2.new(math.sin(t) * 0.55, 0)
-			task.wait(0.02)
+			task.wait(0.03)
 		end
 	end)
 	return grad
@@ -112,8 +122,6 @@ local function playClick()
 end
 
 -- Small Snow Effect
-local snowControllers = {}
-
 local function spawnFlake(layer: GuiObject, minSize: number, maxSize: number, zIndex: number)
 	local flake = Instance.new("Frame")
 	local size = math.random(minSize, maxSize)
@@ -157,17 +165,8 @@ local function attachSnowEffect(target: GuiObject, opts)
 	layer.ZIndex = zIndex
 	layer.Parent = target
 
-	local controller = {
-		burst = function(amount: number)
-			for _ = 1, (amount or 12) do
-				spawnFlake(layer, minSize, maxSize, zIndex)
-			end
-		end,
-	}
-	table.insert(snowControllers, controller)
-
 	task.spawn(function()
-		for _ = 1, 5 do spawnFlake(layer, minSize, maxSize, zIndex) end
+		for _ = 1, 4 do spawnFlake(layer, minSize, maxSize, zIndex) end
 		while gui.Parent and target.Parent do
 			if not requiresVisible or checkFrame.Visible then
 				spawnFlake(layer, minSize, maxSize, zIndex)
@@ -175,7 +174,6 @@ local function attachSnowEffect(target: GuiObject, opts)
 			task.wait(interval)
 		end
 	end)
-	return controller
 end
 
 local function createPlayerLogo(parent, sizePx, zIndex, userId: number?)
@@ -288,20 +286,20 @@ strokeGradient.Color = ColorSequence.new({
 strokeGradient.Parent = mainStroke
 
 local mainScale = Instance.new("UIScale", main)
-mainScale.Scale = 0.85
+mainScale.Scale = 1
 
 local mainCanvasGroup = Instance.new("CanvasGroup", main)
 mainCanvasGroup.Size = UDim2.new(1, 0, 1, 0)
 mainCanvasGroup.BackgroundTransparency = 1
-mainCanvasGroup.GroupTransparency = 1
+mainCanvasGroup.GroupTransparency = 0
 mainCanvasGroup.ZIndex = 6
 
-attachSnowEffect(mainCanvasGroup, { minSize = 2, maxSize = 4, interval = 0.16, zIndex = 6, requiresVisible = true, checkFrame = main })
+attachSnowEffect(mainCanvasGroup, { minSize = 2, maxSize = 4, interval = 0.18, zIndex = 6, requiresVisible = true, checkFrame = main })
 
 task.spawn(function()
 	while gui.Parent do
 		strokeGradient.Rotation = (strokeGradient.Rotation + 2) % 360
-		task.wait(0.02)
+		task.wait(0.03)
 	end
 end)
 
@@ -319,7 +317,7 @@ topLine.Position = UDim2.new(0, 0, 1, -2)
 topLine.BackgroundColor3 = THEME.LineBlack
 topLine.BorderSizePixel = 0
 topLine.ZIndex = 9
-topBar.Parent = topBar
+topLine.Parent = topBar
 
 local headerLogo = createBWLogo(topBar, 26, 8)
 headerLogo.Position = UDim2.new(0, 10, 0.5, -13)
@@ -371,14 +369,6 @@ sidebar.BackgroundColor3 = THEME.BgSide
 sidebar.BorderSizePixel = 0
 sidebar.ZIndex = 7
 sidebar.Parent = mainCanvasGroup
-
-local sideLine = Instance.new("Frame")
-sideLine.Size = UDim2.new(0, 2, 1, -42)
-sideLine.Position = UDim2.new(0, 152, 0, 42)
-sideLine.BackgroundColor3 = THEME.LineBlack
-sideLine.BorderSizePixel = 0
-sideLine.ZIndex = 9
-sideLine.Parent = mainCanvasGroup
 
 local tabContainer = Instance.new("ScrollingFrame")
 tabContainer.Size = UDim2.new(1, 0, 1, -64)
@@ -722,6 +712,7 @@ local espEnabled, espShowBox, espShowName, espShowLogo, espShowHealth = false, t
 local espOverlay = Instance.new("ScreenGui")
 espOverlay.Name = "NOTHING_ESP_Overlay"
 espOverlay.ResetOnSpawn = false
+espOverlay.DisplayOrder = 999998
 espOverlay.IgnoreGuiInset = true
 espOverlay.Parent = playerGui
 local espCards = {}
@@ -870,8 +861,7 @@ local function applyKorblox(char: Model, state: boolean)
 	if not char then return end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 
-	local r15Parts = { "RightUpperLeg", "RightLowerLeg", "RightFoot" }
-	for _, partName in ipairs(r15Parts) do
+	for _, partName in ipairs({ "RightUpperLeg", "RightLowerLeg", "RightFoot" }) do
 		local part = char:FindFirstChild(partName)
 		if part and part:IsA("BasePart") then
 			if state then
@@ -1170,7 +1160,7 @@ end)
 -- 5. COMBAT: Inf Slide (C, No Cooldown) + Red Target + Auto Fight + 30-50% Head Aim
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = false, 140, 250
-local headAimChance = 40 -- 30% - 50% default (not 100% head)
+local headAimChance = 40
 local infSlideEnabled = false
 local slideToRedTargetEnabled = true
 local clickRedTargetEnabled = true
@@ -1186,6 +1176,7 @@ local redHighlight: Highlight? = nil
 local fovGui = Instance.new("ScreenGui")
 fovGui.Name = "NOTHING_AimFOV_GUI"
 fovGui.ResetOnSpawn = false
+fovGui.DisplayOrder = 999997
 fovGui.IgnoreGuiInset = true
 fovGui.Parent = playerGui
 
@@ -1250,17 +1241,15 @@ local function getPlayerFromHit(hit: Instance?): Player?
 	return nil
 end
 
-mouse.Button1Down:Connect(function()
-	if not clickRedTargetEnabled then return end
-	local hitPlr = getPlayerFromHit(mouse.Target)
-	if hitPlr then
-		if redTargetPlayer == hitPlr then
-			setRedTarget(nil)
-		else
-			setRedTarget(hitPlr)
+if mouse then
+	mouse.Button1Down:Connect(function()
+		if not clickRedTargetEnabled then return end
+		local hitPlr = getPlayerFromHit(mouse.Target)
+		if hitPlr then
+			setRedTarget(redTargetPlayer == hitPlr and nil or hitPlr)
 		end
-	end
-end)
+	end)
+end
 
 local function triggerLeftClickFight()
 	if os.clock() - lastClickAttackTime < 0.12 then return end
@@ -1273,13 +1262,15 @@ local function triggerLeftClickFight()
 			end
 		end
 	end
-	pcall(function()
-		local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
-		VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 1)
-		task.delay(0.03, function()
-			VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 1)
+	if VirtualInputManager and camera then
+		pcall(function()
+			local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
+			VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 1)
+			task.delay(0.03, function()
+				VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 1)
+			end)
 		end)
-	end)
+	end
 end
 
 local function startSlide()
@@ -1289,7 +1280,6 @@ local function startSlide()
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not hum or not root or hum.Health <= 0 then return end
 
-	-- Zero out common slide cooldown attributes/values if present
 	for _, obj in ipairs(char:GetDescendants()) do
 		if obj:IsA("NumberValue") or obj:IsA("IntValue") then
 			local n = string.lower(obj.Name)
@@ -1345,8 +1335,7 @@ end
 local function getTargetAimPart(plr: Player): BasePart?
 	local char = plr.Character
 	if not char then return nil end
-	local roll = math.random(1, 100)
-	if roll <= math.clamp(headAimChance, 30, 50) then
+	if math.random(1, 100) <= math.clamp(headAimChance, 30, 50) then
 		local head = char:FindFirstChild("Head")
 		if head and head:IsA("BasePart") then return head end
 	end
@@ -1359,7 +1348,6 @@ end
 local function getClosestTargetInFov(): BasePart?
 	local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
 	local bestPart, bestDist = nil, aimFovRadius
-
 	local candidates = redTargetPlayer and { redTargetPlayer } or Players:GetPlayers()
 	for _, plr in ipairs(candidates) do
 		if plr ~= player and plr.Character then
@@ -1485,7 +1473,6 @@ end)
 RunService.RenderStepped:Connect(function(dt)
 	if not camera then camera = Workspace.CurrentCamera end
 
-	-- Auto-clear red target if dead or left
 	if redTargetPlayer then
 		local tChar = redTargetPlayer.Character
 		local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
@@ -1497,7 +1484,6 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- Inf Slide (Key C) + Red Target Lock + Auto Fight Left Click
 	if infSlideEnabled and slideActive then
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1538,7 +1524,6 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- Moto speed boost while driving normally
 	local seat, model, root = getSeatedVehicle()
 	if seat and seat:IsA("VehicleSeat") and not ddosEnabled and not flingEnabled then
 		seat.MaxSpeed = math.max(50, motoSpeedKhm * 0.28)
@@ -1548,7 +1533,6 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- Moto DDOS locks onto target BODY (not Head)
 	if ddosEnabled then
 		local target = findPlayerByQuery(ddosTargetBox.Text)
 		local tChar = target and target.Character
@@ -1573,7 +1557,6 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- DDOS Fling stays pinned on target BODY
 	if flingEnabled then
 		local target = findPlayerByQuery(ddosTargetBox.Text)
 		local tChar = target and target.Character
@@ -1654,24 +1637,16 @@ tabBtns["INFO"].TextColor3 = THEME.PureBlack
 
 local isOpen, animBusy = false, false
 local function setOpen(state: boolean)
-	if animBusy or isOpen == state then return end
+	if isOpen == state then return end
 	animBusy = true
 	isOpen = state
 	toggleLabel.Text = isOpen and "CLOSE HUB" or "OPEN HUB"
 	if isOpen then
 		main.Visible = true
-		main.Position = UDim2.new(0.5, -295, 0.5, -161)
-		mainScale.Scale = 0.85
-		mainCanvasGroup.GroupTransparency = 1
-		local t1 = TweenService:Create(mainScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
-		local t2 = TweenService:Create(mainCanvasGroup, TweenInfo.new(0.24), { GroupTransparency = 0 })
-		local t3 = TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, -295, 0.5, -185) })
-		t1:Play(); t2:Play(); t3:Play(); t1.Completed:Wait()
+		main.Position = UDim2.new(0.5, -295, 0.5, -185)
+		mainScale.Scale = 1
+		mainCanvasGroup.GroupTransparency = 0
 	else
-		local t1 = TweenService:Create(mainScale, TweenInfo.new(0.2), { Scale = 0.88 })
-		local t2 = TweenService:Create(mainCanvasGroup, TweenInfo.new(0.18), { GroupTransparency = 1 })
-		local t3 = TweenService:Create(main, TweenInfo.new(0.2), { Position = UDim2.new(0.5, -295, 0.5, -167) })
-		t1:Play(); t2:Play(); t3:Play(); t2.Completed:Wait()
 		main.Visible = false
 	end
 	animBusy = false
@@ -1724,7 +1699,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
--- 5s Loader (PFP, Name, Welcome, MADE BY TANJIRO, no "5s" counter)
+-- 5s Loader with guaranteed open fallback
 task.spawn(function()
 	local loader = Instance.new("Frame")
 	loader.Size = UDim2.new(0, 348, 0, 168)
@@ -1798,8 +1773,13 @@ task.spawn(function()
 
 	local tween = TweenService:Create(barFill, TweenInfo.new(LOAD_DURATION, Enum.EasingStyle.Linear), { Size = UDim2.new(1, 0, 1, 0) })
 	tween:Play()
-	tween.Completed:Wait()
 
-	loader:Destroy()
+	task.delay(LOAD_DURATION + 0.5, function()
+		if loader and loader.Parent then loader:Destroy() end
+		setOpen(true)
+	end)
+
+	tween.Completed:Wait()
+	if loader and loader.Parent then loader:Destroy() end
 	setOpen(true)
 end)
