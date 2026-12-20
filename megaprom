@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Dodge Delay (0/100 sec) slider + delayed dodge scheduling
+-- Updated: Auto Dodge triggers on active player fight with 0.30-0.50s delay (default 0.40s)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -581,8 +581,11 @@ local function addActionButton(page, labelText, callback)
 	attachClickEffect(btn, callback)
 end
 
-local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
+local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, decimals: number?)
 	local value = defaultVal
+	local stepScale = (decimals and decimals > 0) and (10 ^ decimals) or 1
+	local fmt = (decimals and decimals > 0) and ("%s: %." .. tostring(decimals) .. "f") or "%s: %d"
+
 	local card = Instance.new("Frame")
 	card.Size = UDim2.new(1, 0, 0, 48)
 	card.BackgroundColor3 = THEME.BgRow
@@ -599,7 +602,7 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
 	lbl.Size = UDim2.new(1, -16, 0, 20)
 	lbl.Position = UDim2.new(0, 10, 0, 4)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = string.format("%s: %d", labelText, value)
+	lbl.Text = string.format(fmt, labelText, value)
 	lbl.TextColor3 = THEME.PureWhite
 	lbl.Font = Enum.Font.GothamSemibold
 	lbl.TextSize = 11
@@ -617,7 +620,7 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
 	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
 	local fill = Instance.new("Frame")
-	local ratio = (value - minVal) / math.max(1, (maxVal - minVal))
+	local ratio = (value - minVal) / math.max(0.0001, (maxVal - minVal))
 	fill.Size = UDim2.new(math.clamp(ratio, 0, 1), 0, 1, 0)
 	fill.BackgroundColor3 = THEME.PureWhite
 	fill.BorderSizePixel = 0
@@ -628,9 +631,10 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
 	local dragging = false
 	local function updateFromX(posX)
 		local alpha = math.clamp((posX - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
-		value = math.floor(minVal + (maxVal - minVal) * alpha + 0.5)
+		local raw = minVal + (maxVal - minVal) * alpha
+		value = math.floor(raw * stepScale + 0.5) / stepScale
 		fill.Size = UDim2.new(alpha, 0, 1, 0)
-		lbl.Text = string.format("%s: %d", labelText, value)
+		lbl.Text = string.format(fmt, labelText, value)
 		if callback then callback(value) end
 	end
 
@@ -1174,7 +1178,7 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs + 0/100s delay)
+-- 5. COMBAT: Best Head Aimbot (RMB) + Head Hitbox (0/20) + Auto Dodge (15 studs, 0.40s fight delay)
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = true, 220, 0
 local headHitboxEnabled = false
@@ -1182,13 +1186,13 @@ local headHitboxSize = 6 -- 0 / 20 scale
 local headHitboxOutline = true
 local autoDodgeEnabled = true
 local dodgeRange = 15 -- 15-stud fight status
-local dodgeDelaySec = 0 -- 0 / 100 sec delay
+local dodgeFightDelaySec = 0.40 -- 0.30-0.50s fight reaction window
 local dodgeCooldownTenths = 6 -- 0.6s
 local lateralEvadeBoost = true
 local originalHeadData = setmetatable({}, { __mode = "k" })
 local dodgeToken = 0
-local dodgeScheduleToken = 0
-local dodgePending = false
+local fightDelayToken = 0
+local fightDodgePending = false
 local lastDodgeTime = 0
 local lastMyHealth = nil
 local dodgeSideFlip = 1
@@ -1303,7 +1307,7 @@ local combatStatus = Instance.new("TextLabel")
 combatStatus.Size = UDim2.new(1, -16, 1, 0)
 combatStatus.Position = UDim2.new(0, 10, 0, 0)
 combatStatus.BackgroundTransparency = 1
-combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %d studs | Delay: %ds", dodgeRange, dodgeDelaySec)
+combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %d studs (%.2fs)", dodgeRange, dodgeFightDelaySec)
 combatStatus.TextColor3 = THEME.TextMuted
 combatStatus.Font = Enum.Font.GothamSemibold
 combatStatus.TextSize = 11
@@ -1312,8 +1316,11 @@ combatStatus.ZIndex = 10
 combatStatus.Parent = combatPanel
 
 local function refreshCombatStatus()
-	local dodgeState = autoDodgeEnabled and (tostring(dodgeRange) .. " studs") or "OFF"
-	combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %s | Delay: %ds", dodgeState, dodgeDelaySec)
+	if not autoDodgeEnabled then
+		combatStatus.Text = "RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: OFF"
+	else
+		combatStatus.Text = string.format("RMB: Head Aim | Hitbox: 0/20 | Auto Dodge: %d studs (%.2fs)", dodgeRange, dodgeFightDelaySec)
+	end
 end
 
 local function getTargetBodyPart(target: Player?)
@@ -1349,6 +1356,26 @@ local function getClosestHeadInFov(): BasePart?
 	return bestPart
 end
 
+local function isPlayerFightingThreat(tChar: Model, tRoot: BasePart, myRoot: BasePart, dist: number, tookDamage: boolean): boolean
+	local tool = tChar:FindFirstChildOfClass("Tool")
+	local toolActive = false
+	if tool then
+		toolActive = tool:GetAttribute("Activated") == true or tool:GetAttribute("Attacking") == true or tool:GetAttribute("Swinging") == true
+		if not toolActive then
+			for _, desc in ipairs(tool:GetDescendants()) do
+				if desc:IsA("Sound") and desc.IsPlaying then
+					toolActive = true
+					break
+				end
+			end
+		end
+	end
+	local toMe = (myRoot.Position - tRoot.Position)
+	local facingMe = toMe.Magnitude > 0.1 and (tRoot.CFrame.LookVector:Dot(toMe.Unit) > 0.15)
+	local lunging = tRoot.AssemblyLinearVelocity.Magnitude > 14
+	return tookDamage or toolActive or (tool ~= nil and dist <= dodgeRange) or (facingMe and lunging)
+end
+
 local function findThreatNearMe(maxDist: number): BasePart?
 	local myChar = player.Character
 	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
@@ -1370,16 +1397,10 @@ local function findThreatNearMe(maxDist: number): BasePart?
 			local tHead = tChar:FindFirstChild("Head")
 			if tHum and tHum.Health > 0 and tRoot then
 				local dist = (tRoot.Position - myRoot.Position).Magnitude
-				if dist <= maxDist then
-					local hasTool = tChar:FindFirstChildOfClass("Tool") ~= nil
-					local movingFast = tRoot.AssemblyLinearVelocity.Magnitude > 10
-					local toMe = (myRoot.Position - tRoot.Position)
-					local facingMe = toMe.Magnitude > 0.1 and (tRoot.CFrame.LookVector:Dot(toMe.Unit) > 0.15)
-					if tookDamage or hasTool or facingMe or movingFast or dist <= 12 then
-						if dist < closestDist then
-							closestDist = dist
-							closestThreat = (tHead and tHead:IsA("BasePart")) and tHead or tRoot
-						end
+				if dist <= maxDist and isPlayerFightingThreat(tChar, tRoot, myRoot, dist, tookDamage) then
+					if dist < closestDist then
+						closestDist = dist
+						closestThreat = (tHead and tHead:IsA("BasePart")) and tHead or tRoot
 					end
 				end
 			end
@@ -1455,23 +1476,18 @@ local function executeAutoDodge(threatPart: BasePart?)
 end
 
 local function triggerAutoDodge(threatPart: BasePart?)
-	if not autoDodgeEnabled or dodgePending then return end
+	if not autoDodgeEnabled or fightDodgePending then return end
 	local cooldown = math.max(0.2, dodgeCooldownTenths / 10)
 	if os.clock() - lastDodgeTime < cooldown then return end
 
-	local delaySec = math.clamp(dodgeDelaySec, 0, 100)
-	if delaySec <= 0 then
-		executeAutoDodge(threatPart)
-		return
-	end
-
-	dodgePending = true
-	dodgeScheduleToken += 1
-	local mySchedToken = dodgeScheduleToken
+	fightDodgePending = true
+	fightDelayToken += 1
+	local myToken = fightDelayToken
+	local delaySec = math.clamp(dodgeFightDelaySec, 0.30, 0.50)
 
 	task.delay(delaySec, function()
-		if dodgeScheduleToken ~= mySchedToken then return end
-		dodgePending = false
+		if fightDelayToken ~= myToken then return end
+		fightDodgePending = false
 		if autoDodgeEnabled then
 			executeAutoDodge(threatPart)
 		end
@@ -1484,11 +1500,11 @@ addSlider(combatTab, "Head FOV", 20, 400, 220, function(val)
 	fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
 end)
 addSlider(combatTab, "Head Aim Smooth (0 = Best Snap)", 0, 1000, 0, function(val) aimSmoothSpeed = val end)
-addToggle(combatTab, "Auto Dodge (15 Status | RMB+Space)", function(s)
+addToggle(combatTab, "Auto Dodge (15 Status | 0.40s Fight)", function(s)
 	autoDodgeEnabled = s
 	if not s then
-		dodgePending = false
-		dodgeScheduleToken += 1
+		fightDodgePending = false
+		fightDelayToken += 1
 		dodgeToken += 1
 		clearDodgeForce()
 	end
@@ -1498,10 +1514,10 @@ addSlider(combatTab, "Dodge Range (Studs)", 5, 50, 15, function(val)
 	dodgeRange = val
 	refreshCombatStatus()
 end)
-addSlider(combatTab, "Dodge Delay (0/100 sec)", 0, 100, 0, function(val)
-	dodgeDelaySec = val
+addSlider(combatTab, "Fight Dodge Delay (0.30-0.50s)", 0.30, 0.50, 0.40, function(val)
+	dodgeFightDelaySec = math.clamp(val, 0.30, 0.50)
 	refreshCombatStatus()
-end)
+end, 2)
 addSlider(combatTab, "Dodge Cooldown (x0.1s)", 2, 30, 6, function(val)
 	dodgeCooldownTenths = val
 end)
@@ -1531,8 +1547,8 @@ end)
 
 player.CharacterAdded:Connect(function()
 	lastMyHealth = nil
-	dodgePending = false
-	dodgeScheduleToken += 1
+	fightDodgePending = false
+	fightDelayToken += 1
 end)
 
 local function isRightClickAiming()
