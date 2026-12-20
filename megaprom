@@ -1,6 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
+-- Fixed: Korblox (R6 + R15 CharacterMesh/SpecialMesh/LegParts/Re-apply on Respawn) + DDOS Fling Speed (0 - 100000)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -778,7 +779,7 @@ addToggle(espTab, "ESP Logo PFP", function(s) espShowLogo = s end)
 addToggle(espTab, "ESP Health Bar", function(s) espShowHealth = s end)
 
 ----------------------------------------------------------------------
--- 3. ER4ORR
+-- 3. ER4ORR (Korblox Fixed for R6 + R15 + CharacterMesh + Respawn)
 ----------------------------------------------------------------------
 local flameHornsEnabled, korbloxEnabled, headlessEnabled = false, false, false
 local selectedHornStyle = "Blue"
@@ -860,27 +861,82 @@ local function applyFlameHorns(char: Model)
 	end
 end
 
+local KORBLOX_RIGHT_LEG_MESH = 139607718
+local KORBLOX_RIGHT_LEG_TEXTURE = 139607625
+
 local function applyKorblox(char: Model, state: boolean)
-	local rightLeg = char:FindFirstChild("Right Leg") or char:FindFirstChild("RightLowerLeg")
-	local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
-	if rightLeg and rightLeg:IsA("BasePart") then
-		rightLeg.Transparency = state and 0.78 or 0
-		rightLeg.Color = state and Color3.fromRGB(48, 62, 74) or Color3.fromRGB(163, 162, 165)
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+
+	-- R15 right leg parts + meshes
+	local r15Parts = { "RightUpperLeg", "RightLowerLeg", "RightFoot" }
+	for _, partName in ipairs(r15Parts) do
+		local part = char:FindFirstChild(partName)
+		if part and part:IsA("BasePart") then
+			if state then
+				part.Transparency = (partName == "RightFoot") and 1 or 0.72
+				part.Color = Color3.fromRGB(36, 48, 60)
+				for _, m in ipairs(part:GetChildren()) do
+					if m:IsA("SpecialMesh") then
+						m.MeshId = "rbxassetid://" .. KORBLOX_RIGHT_LEG_MESH
+						m.TextureId = "rbxassetid://" .. KORBLOX_RIGHT_LEG_TEXTURE
+					end
+				end
+			else
+				part.Transparency = 0
+			end
+		end
 	end
+
+	-- R6 Right Leg + CharacterMesh
+	local rightLeg = char:FindFirstChild("Right Leg")
+	if rightLeg and rightLeg:IsA("BasePart") then
+		for _, child in ipairs(char:GetChildren()) do
+			if child:IsA("CharacterMesh") and child.BodyPart == Enum.BodyPart.RightLeg then
+				child:Destroy()
+			end
+		end
+		if state then
+			local cm = Instance.new("CharacterMesh")
+			cm.Name = "KorbloxRightLegMesh"
+			cm.BodyPart = Enum.BodyPart.RightLeg
+			cm.MeshId = KORBLOX_RIGHT_LEG_MESH
+			cm.OverlayTextureId = KORBLOX_RIGHT_LEG_TEXTURE
+			cm.Parent = char
+			rightLeg.Transparency = 0.65
+			rightLeg.Color = Color3.fromRGB(40, 52, 64)
+		else
+			rightLeg.Transparency = 0
+			rightLeg.Color = Color3.fromRGB(163, 162, 165)
+		end
+	end
+
+	-- R15 HumanoidDescription fallback if supported
+	if hum and state then
+		pcall(function()
+			local desc = hum:GetAppliedDescription()
+			desc.RightLeg = KORBLOX_RIGHT_LEG_MESH
+			desc.RightFoot = KORBLOX_RIGHT_LEG_MESH
+			hum:ApplyDescriptionClientServer(desc)
+		end)
+	end
+
+	-- Screenshot teal/cyan hip blade accent
+	local anchor = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("HumanoidRootPart")
 	local oldSpike = char:FindFirstChild("KorbloxSpike")
 	if oldSpike then oldSpike:Destroy() end
-	if state and torso and torso:IsA("BasePart") then
+	if state and anchor and anchor:IsA("BasePart") then
 		local spike = Instance.new("Part")
 		spike.Name = "KorbloxSpike"
-		spike.Size = Vector3.new(0.18, 0.9, 0.18)
+		spike.Size = Vector3.new(0.18, 0.92, 0.18)
 		spike.Material = Enum.Material.Neon
-		spike.Color = Color3.fromRGB(16, 185, 195)
+		spike.Color = Color3.fromRGB(16, 195, 205)
 		spike.CanCollide = false
 		spike.Massless = true
-		spike.CFrame = torso.CFrame * CFrame.new(0.42, -1.15, 0) * CFrame.Angles(0, 0, math.rad(180))
+		spike.CFrame = anchor.CFrame * CFrame.new(0.42, -1.15, 0) * CFrame.Angles(0, 0, math.rad(180))
 		spike.Parent = char
 		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = torso
+		weld.Part0 = anchor
 		weld.Part1 = spike
 		weld.Parent = spike
 	end
@@ -894,6 +950,18 @@ local function applyHeadless(char: Model, state: boolean)
 		if face then face.Transparency = state and 1 or 0 end
 	end
 end
+
+local function reapplyCharacterMods(char: Model)
+	task.wait(0.35)
+	if not char or not char.Parent then return end
+	if korbloxEnabled then applyKorblox(char, true) end
+	if headlessEnabled then applyHeadless(char, true) end
+	if flameHornsEnabled then applyFlameHorns(char) end
+end
+
+player.CharacterAdded:Connect(function(char)
+	task.spawn(reapplyCharacterMods, char)
+end)
 
 applyCharBtn.MouseButton1Click:Connect(function()
 	playClick()
@@ -914,17 +982,13 @@ applyCharBtn.MouseButton1Click:Connect(function()
 			local desc = Players:GetHumanoidDescriptionFromUserId(userId)
 			hum:ApplyDescriptionClientServer(desc)
 		end)
-		task.delay(0.25, function()
-			if player.Character then
-				if korbloxEnabled then applyKorblox(player.Character, true) end
-				if headlessEnabled then applyHeadless(player.Character, true) end
-				if flameHornsEnabled then applyFlameHorns(player.Character) end
-			end
+		task.delay(0.3, function()
+			if player.Character then reapplyCharacterMods(player.Character) end
 		end)
 	end
 end)
 
-addToggle(er4orrTab, "Korblox (Screenshot Style)", function(s)
+addToggle(er4orrTab, "Korblox (Fixed R6/R15)", function(s)
 	korbloxEnabled = s
 	if player.Character then applyKorblox(player.Character, s) end
 end)
@@ -1161,17 +1225,19 @@ local function getClosestHeadInFov()
 end
 
 ----------------------------------------------------------------------
--- 6. DDOS: Moto/Car Fly-to-Head + TP + Speed (0 - 10000 KHM)
+-- 6. DDOS: Moto/Car Fly-to-Head + Fling Speed (0 - 100000) + Speed (0 - 10000 KHM)
 ----------------------------------------------------------------------
 local ddosEnabled = false
+local flingEnabled = false
 local ddosKey = Enum.KeyCode.V
 local motoSpeedKhm = 250
+local flingSpeed = 25000
 
 local ddosTargetBox = Instance.new("TextBox")
 ddosTargetBox.Size = UDim2.new(1, 0, 0, 36)
 ddosTargetBox.BackgroundColor3 = THEME.BgRow
 ddosTargetBox.TextColor3 = THEME.PureWhite
-ddosTargetBox.PlaceholderText = "Write player username for moto DDOS..."
+ddosTargetBox.PlaceholderText = "Write player username for moto DDOS / fling..."
 ddosTargetBox.Font = Enum.Font.GothamMedium
 ddosTargetBox.TextSize = 12
 ddosTargetBox.ClearTextOnFocus = false
@@ -1218,6 +1284,15 @@ addToggle(ddosTab, "Moto / Car DDOS (Fly On Head)", function(state)
 	ddosStatus.Text = state and "Status: LOCKING ON TARGET HEAD" or "Status: STOPPED (Normal Drive)"
 end, "ddos_toggle")
 
+addToggle(ddosTab, "DDOS Fling Player (Moto / Body)", function(state)
+	flingEnabled = state
+	ddosStatus.Text = state and ("Status: FLINGING (" .. tostring(flingSpeed) .. ")") or "Status: FLING OFF"
+end, "fling_toggle")
+
+addSlider(ddosTab, "Speed Fling", 0, 100000, 25000, function(val)
+	flingSpeed = val
+end)
+
 addSlider(ddosTab, "Moto Speed (KHM)", 0, 10000, 250, function(val)
 	motoSpeedKhm = val
 	local seat = getSeatedVehicle()
@@ -1237,15 +1312,15 @@ addActionButton(ddosTab, "TP Moto To Player", function()
 	end
 end)
 
-addActionButton(ddosTab, "Stop DDOS (Normal Drive)", function()
+addActionButton(ddosTab, "Stop DDOS & Fling (Normal Drive)", function()
 	ddosEnabled = false
-	if toggleSetters["ddos_toggle"] then
-		toggleSetters["ddos_toggle"](false, false)
-	end
+	flingEnabled = false
+	if toggleSetters["ddos_toggle"] then toggleSetters["ddos_toggle"](false, false) end
+	if toggleSetters["fling_toggle"] then toggleSetters["fling_toggle"](false, false) end
 	ddosStatus.Text = "Status: NORMAL DRIVE"
 end)
 
--- Render loop for ESP, Shift Lock, FOV, Aimbot, and Moto DDOS
+-- Render loop for ESP, Shift Lock, FOV, Aimbot, Moto DDOS, and Fling
 RunService.RenderStepped:Connect(function(dt)
 	if not camera then camera = Workspace.CurrentCamera end
 
@@ -1260,7 +1335,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- Moto speed boost while driving normally
 	local seat, model, root = getSeatedVehicle()
-	if seat and seat:IsA("VehicleSeat") and not ddosEnabled then
+	if seat and seat:IsA("VehicleSeat") and not ddosEnabled and not flingEnabled then
 		seat.MaxSpeed = math.max(50, motoSpeedKhm * 0.28)
 		if seat.ThrottleFloat > 0 and root then
 			local studsPerSec = motoSpeedKhm * 0.2777
@@ -1277,9 +1352,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 		if not target or not tHum or tHum.Health <= 0 or not tHead or not tHead:IsA("BasePart") then
 			ddosEnabled = false
-			if toggleSetters["ddos_toggle"] then
-				toggleSetters["ddos_toggle"](false, false)
-			end
+			if toggleSetters["ddos_toggle"] then toggleSetters["ddos_toggle"](false, false) end
 			ddosStatus.Text = "Status: TARGET DEAD / STOPPED (Normal Drive)"
 		else
 			local hoverCf = CFrame.lookAt(tHead.Position + Vector3.new(0, 2.2, 0), tHead.Position + tHead.CFrame.LookVector * 6)
@@ -1292,6 +1365,34 @@ RunService.RenderStepped:Connect(function(dt)
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.AssemblyAngularVelocity = Vector3.zero
 			end
+		end
+	end
+
+	-- DDOS Fling (0 - 100000 speed)
+	if flingEnabled then
+		local target = findPlayerByQuery(ddosTargetBox.Text)
+		local tChar = target and target.Character
+		local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+		local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Head"))
+		local actor = root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
+
+		if not target or not tHum or tHum.Health <= 0 or not tRoot or not actor then
+			flingEnabled = false
+			if toggleSetters["fling_toggle"] then toggleSetters["fling_toggle"](false, false) end
+			ddosStatus.Text = "Status: FLING STOPPED (Target Dead/Missing)"
+		else
+			local spinVel = Vector3.new(
+				math.random(-1, 1) * flingSpeed,
+				flingSpeed,
+				math.random(-1, 1) * flingSpeed
+			)
+			if model and model.PrimaryPart then
+				model:PivotTo(CFrame.new(tRoot.Position + Vector3.new(0, 0.5, 0)))
+			else
+				actor.CFrame = CFrame.new(tRoot.Position + Vector3.new(0, 0.5, 0))
+			end
+			actor.AssemblyLinearVelocity = spinVel
+			actor.AssemblyAngularVelocity = Vector3.new(0, math.min(flingSpeed, 50000), 0)
 		end
 	end
 
