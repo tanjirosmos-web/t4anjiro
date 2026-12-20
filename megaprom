@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: INFO tab Player PFP + Date/Account Age, Lunge C (0-100), anti-shake, Red Target + Auto Fight + 30-50% Head Aim
+-- Fixed: topLine.Parent = topBar (removed circular parent crash), lungeKey fix, INFO PFP + Date
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -243,6 +243,10 @@ toggleBtn.ClipsDescendants = true
 toggleBtn.ZIndex = 20
 toggleBtn.Parent = gui
 Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+local toggleStroke = Instance.new("UIStroke", toggleBtn)
+toggleStroke.Color = THEME.PureWhite
+toggleStroke.Thickness = 1
+toggleStroke.Transparency = 0.65
 attachSnowEffect(toggleBtn, { minSize = 2, maxSize = 3, interval = 0.4, zIndex = 21 })
 
 local toggleLogo = createBWLogo(toggleBtn, 24, 22)
@@ -288,14 +292,13 @@ strokeGradient.Parent = mainStroke
 local mainScale = Instance.new("UIScale", main)
 mainScale.Scale = 1
 
-local mainCanvasGroup = Instance.new("CanvasGroup", main)
-mainCanvasGroup.Name = "ContentRoot"
-mainCanvasGroup.Size = UDim2.new(1, 0, 1, 0)
-mainCanvasGroup.BackgroundTransparency = 1
-mainCanvasGroup.GroupTransparency = 0
-mainCanvasGroup.ZIndex = 6
+local mainRoot = Instance.new("Frame", main)
+mainRoot.Name = "ContentRoot"
+mainRoot.Size = UDim2.new(1, 0, 1, 0)
+mainRoot.BackgroundTransparency = 1
+mainRoot.ZIndex = 6
 
-attachSnowEffect(mainCanvasGroup, { minSize = 2, maxSize = 4, interval = 0.18, zIndex = 6, requiresVisible = true, checkFrame = main })
+attachSnowEffect(mainRoot, { minSize = 2, maxSize = 4, interval = 0.18, zIndex = 6, requiresVisible = true, checkFrame = main })
 
 task.spawn(function()
 	while gui.Parent do
@@ -310,7 +313,7 @@ topBar.Size = UDim2.new(1, 0, 0, 42)
 topBar.BackgroundColor3 = THEME.BgTop
 topBar.BorderSizePixel = 0
 topBar.ZIndex = 7
-topBar.Parent = mainCanvasGroup
+topBar.Parent = mainRoot
 
 local topLine = Instance.new("Frame")
 topLine.Size = UDim2.new(1, 0, 0, 2)
@@ -318,7 +321,7 @@ topLine.Position = UDim2.new(0, 0, 1, -2)
 topLine.BackgroundColor3 = THEME.LineBlack
 topLine.BorderSizePixel = 0
 topLine.ZIndex = 9
-topBar.Parent = topBar
+topLine.Parent = topBar
 
 local headerLogo = createBWLogo(topBar, 26, 8)
 headerLogo.Position = UDim2.new(0, 10, 0.5, -13)
@@ -369,7 +372,7 @@ sidebar.Position = UDim2.new(0, 0, 0, 42)
 sidebar.BackgroundColor3 = THEME.BgSide
 sidebar.BorderSizePixel = 0
 sidebar.ZIndex = 7
-sidebar.Parent = mainCanvasGroup
+sidebar.Parent = mainRoot
 
 local tabContainer = Instance.new("ScrollingFrame")
 tabContainer.Size = UDim2.new(1, 0, 1, -64)
@@ -423,7 +426,7 @@ content.Size = UDim2.new(1, -166, 1, -54)
 content.Position = UDim2.new(0, 160, 0, 48)
 content.BackgroundTransparency = 1
 content.ZIndex = 7
-content.Parent = mainCanvasGroup
+content.Parent = mainRoot
 
 local function attachClickEffect(btn: GuiButton, onClick)
 	local baseColor = btn.BackgroundColor3
@@ -1688,22 +1691,18 @@ local function setOpen(state: boolean)
 
 	if isOpen then
 		main.Visible = true
-		main.Size = UDim2.new(0, 590, 0, 370)
-		main.Position = UDim2.new(0.5, -295, 0.5, -161)
-		mainScale.Scale = 0.86
-		mainCanvasGroup.GroupTransparency = 1
+		main.Position = UDim2.new(0.5, -295, 0.5, -165)
+		mainScale.Scale = 0.85
 
-		local tScale = TweenService:Create(mainScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
-		local tFade = TweenService:Create(mainCanvasGroup, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 })
-		local tPos = TweenService:Create(main, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, -295, 0.5, -185) })
-		tScale:Play(); tFade:Play(); tPos:Play()
+		local tScale = TweenService:Create(mainScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		local tPos = TweenService:Create(main, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, -295, 0.5, -185) })
+		tScale:Play(); tPos:Play()
 	else
-		local tScale = TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.88 })
-		local tFade = TweenService:Create(mainCanvasGroup, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 })
-		local tPos = TweenService:Create(main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, -295, 0.5, -167) })
-		tScale:Play(); tFade:Play(); tPos:Play()
+		local tScale = TweenService:Create(mainScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.86 })
+		local tPos = TweenService:Create(main, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, -295, 0.5, -168) })
+		tScale:Play(); tPos:Play()
 
-		task.delay(0.19, function()
+		task.delay(0.17, function()
 			if myToken == animToken and not isOpen then
 				main.Visible = false
 			end
@@ -1743,7 +1742,7 @@ makeDraggable(topBar, main, nil)
 UserInputService.InputBegan:Connect(function(input, gp)
 	if input.KeyCode == Enum.KeyCode.RightShift and not gp then
 		playClick(); setOpen(not isOpen)
-	elseif input.KeyCode == slideKey then
+	elseif input.KeyCode == lungeKey and not gp then
 		startLunge()
 	elseif input.KeyCode == ddosKey and not gp then
 		ddosEnabled = not ddosEnabled
