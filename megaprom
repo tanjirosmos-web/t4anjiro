@@ -1,5 +1,7 @@
--- NOTHING | V10 | VIP + KLA KLOUK AUTO PREDICTOR
--- MADE BY TANJIRO (Merged with KHLA KHLOUK System)
+-- NOTHING | V10 | VIP
+-- MADE BY TANJIRO
+-- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
+-- Updated: Aimbot defaults to OFF (false) instead of auto-enabled
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -8,26 +10,9 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 
-local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local camera = Workspace.CurrentCamera
-
-local function resolveGuiParent()
-	local target = nil
-	pcall(function()
-		if typeof(gethui) == "function" then
-			target = gethui()
-		end
-	end)
-	if not target then
-		pcall(function()
-			target = game:GetService("CoreGui")
-		end)
-	end
-	return target or playerGui
-end
-
-local guiParent = resolveGuiParent()
 
 local HUB_TITLE = "NOTHING | V10 | VIP"
 local BIO_TEXT = "MADE BY TANJIRO"
@@ -78,23 +63,13 @@ local HORN_PRESETS = {
 }
 
 -- Cleanup old instances
-local oldNames = {
-	"BW_HubUI", "NOTHING_V10_VIP_GUI", "BW_ExtraGUI",
-	"NOTHING_ESP_Overlay", "NOTHING_AimFOV_GUI", "NOTHING_HitMarker_GUI", "NOTHING_KlaKlouk_Overlay"
-}
-for _, container in ipairs({ guiParent, playerGui }) do
-	pcall(function()
-		for _, name in ipairs(oldNames) do
-			local old = container:FindFirstChild(name)
-			if old then old:Destroy() end
-		end
-	end)
+for _, name in ipairs({ "BW_HubUI", "NOTHING_V10_VIP_GUI", "BW_ExtraGUI", "NOTHING_ESP_Overlay", "NOTHING_AimFOV_GUI", "NOTHING_HitMarker_GUI", "NOTHING_KlaKlouk_Overlay" }) do
+	local old = playerGui:FindFirstChild(name)
+	if old then old:Destroy() end
 end
-pcall(function()
-	if Lighting:FindFirstChild("BW_HubBlur") then
-		Lighting.BW_HubBlur:Destroy()
-	end
-end)
+if Lighting:FindFirstChild("BW_HubBlur") then
+	Lighting.BW_HubBlur:Destroy()
+end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "NOTHING_V10_VIP_GUI"
@@ -102,12 +77,11 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 999999
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-pcall(function() gui.Parent = guiParent end)
-if not gui.Parent then gui.Parent = playerGui end
+gui.Parent = playerGui
 
 local isMobileOrTablet = UserInputService.TouchEnabled
 
-local function applyBWTitleEffect(label, speed, strokeThickness)
+local function applyBWTitleEffect(label: TextLabel, speed: number?, strokeThickness: number?)
 	local sweepSpeed = speed or 0.025
 	label.TextColor3 = THEME.PureWhite
 	label.Font = Enum.Font.GothamBlack
@@ -147,7 +121,7 @@ local function playClick()
 end
 
 -- Small Snow Effect
-local function spawnFlake(layer, minSize, maxSize, zIndex)
+local function spawnFlake(layer: GuiObject, minSize: number, maxSize: number, zIndex: number)
 	local flake = Instance.new("Frame")
 	local size = math.random(minSize, maxSize)
 	local startX = math.random()
@@ -172,7 +146,7 @@ local function spawnFlake(layer, minSize, maxSize, zIndex)
 	tween.Completed:Connect(function() flake:Destroy() end)
 end
 
-local function attachSnowEffect(target, opts)
+local function attachSnowEffect(target: GuiObject, opts)
 	opts = opts or {}
 	local minSize = opts.minSize or 2
 	local maxSize = opts.maxSize or 4
@@ -201,7 +175,7 @@ local function attachSnowEffect(target, opts)
 	end)
 end
 
-local function createPlayerLogo(parent, sizePx, zIndex, userId)
+local function createPlayerLogo(parent, sizePx, zIndex, userId: number?)
 	local targetId = userId or player.UserId
 	local holder = Instance.new("Frame")
 	holder.Name = "PlayerLogo"
@@ -256,7 +230,7 @@ local function createBWLogo(parent, sizePx, zIndex)
 	return holder
 end
 
--- Phone/iPad On-Screen Hub Toggle Button
+-- Phone/iPad On-Screen Hub Toggle Button (hidden on PC; PC uses RightShift)
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "MobileToggleButton"
 toggleBtn.Size = UDim2.new(0, 136, 0, 44)
@@ -290,7 +264,7 @@ toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
 toggleLabel.ZIndex = 23
 toggleLabel.Parent = toggleBtn
 
--- Phone / Screen Button: SLIDE SEX
+-- Phone / Screen Button: SLIDE SEX (draggable on screen)
 local slideSexBtn = Instance.new("TextButton")
 slideSexBtn.Name = "SlideSexScreenButton"
 slideSexBtn.Size = UDim2.new(0, 136, 0, 44)
@@ -475,7 +449,7 @@ content.BackgroundTransparency = 1
 content.ZIndex = 7
 content.Parent = mainRoot
 
-local function attachClickEffect(btn, onClick)
+local function attachClickEffect(btn: GuiButton, onClick)
 	local baseColor = btn.BackgroundColor3
 	local baseScale = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn)
 
@@ -555,7 +529,7 @@ local function createTab(name)
 	return page
 end
 
-local function addToggle(page, labelText, callback, keyId)
+local function addToggle(page, labelText, callback, keyId: string?)
 	local state = false
 	local row = Instance.new("TextButton")
 	row.Size = UDim2.new(1, 0, 0, 38)
@@ -597,7 +571,7 @@ local function addToggle(page, labelText, callback, keyId)
 	knob.Parent = pill
 	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-	local function setState(newState, fireCb)
+	local function setState(newState: boolean, fireCb: boolean)
 		state = newState
 		TweenService:Create(pill, TweenInfo.new(0.16), { BackgroundColor3 = state and THEME.PureWhite or THEME.PillOff }):Play()
 		TweenService:Create(knob, TweenInfo.new(0.16), {
@@ -612,7 +586,6 @@ local function addToggle(page, labelText, callback, keyId)
 	attachClickEffect(row, function()
 		setState(not state, true)
 	end)
-	return setState
 end
 
 local function addActionButton(page, labelText, callback)
@@ -632,10 +605,9 @@ local function addActionButton(page, labelText, callback)
 	stroke.Thickness = 1
 	stroke.Transparency = 0.78
 	attachClickEffect(btn, callback)
-	return btn
 end
 
-local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, decimals)
+local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, decimals: number?)
 	local value = defaultVal
 	local stepScale = (decimals and decimals > 0) and (10 ^ decimals) or 1
 	local fmt = (decimals and decimals > 0) and ("%s: %." .. tostring(decimals) .. "f") or "%s: %d"
@@ -714,7 +686,6 @@ end
 local infoTab = createTab("INFO")
 local espTab = createTab("ESP")
 local er4orrTab = createTab("ER4ORR")
-local klaTab = createTab("KLA KLOUK")
 local nothingTab = createTab("NOTHING")
 local combatTab = createTab("COMBAT")
 local ddosTab = createTab("DDOS")
@@ -782,27 +753,27 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------------------------
--- 2. ESP
+-- 2. ESP (Click-to-Target Red + Target Player Color Red)
 ----------------------------------------------------------------------
 local espEnabled, espShowBox, espShowName, espShowLogo, espShowHealth = false, true, true, true, true
 local clickToTargetRed = true
-local clickedTargetPlayer = nil
+local clickedTargetPlayer: Player? = nil
 local espOverlay = Instance.new("ScreenGui")
 espOverlay.Name = "NOTHING_ESP_Overlay"
 espOverlay.ResetOnSpawn = false
 espOverlay.DisplayOrder = 999998
 espOverlay.IgnoreGuiInset = true
-espOverlay.Parent = guiParent
+espOverlay.Parent = playerGui
 local espCards = {}
-local activeAimTargetPlayer = nil
+local activeAimTargetPlayer: Player? = nil
 
-local function getHealthColor(hp, maxHp)
+local function getHealthColor(hp: number, maxHp: number): Color3
 	if hp <= 20 then return Color3.fromRGB(255, 55, 55) end
 	if (hp / math.max(1, maxHp)) <= 0.5 then return Color3.fromRGB(255, 215, 45) end
 	return Color3.fromRGB(45, 235, 95)
 end
 
-local function getOrCreateEspCard(targetPlayer)
+local function getOrCreateEspCard(targetPlayer: Player)
 	if espCards[targetPlayer] then return espCards[targetPlayer] end
 	local box = Instance.new("TextButton")
 	box.BackgroundTransparency = 1
@@ -873,7 +844,7 @@ local klaKloukMaxLock = false
 local klaKloukRows = {}
 local screenPctRows = {}
 
-local function getTierLabelAndColor(pct)
+local function getTierLabelAndColor(pct: number): (string, Color3)
 	if pct >= 100 then return "100%", THEME.TierMax
 	elseif pct >= 50 then return "HARD", THEME.TierHard
 	elseif pct >= 20 then return "NORMAL", THEME.TierNormal
@@ -885,7 +856,7 @@ screenPctGui.Name = "NOTHING_KlaKlouk_Overlay"
 screenPctGui.ResetOnSpawn = false
 screenPctGui.DisplayOrder = 999995
 screenPctGui.IgnoreGuiInset = true
-screenPctGui.Parent = guiParent
+screenPctGui.Parent = playerGui
 
 local screenPctFrame = Instance.new("Frame")
 screenPctFrame.Name = "AllPctPanel"
@@ -1111,7 +1082,7 @@ end)
 local flameHornsEnabled, korbloxEnabled, headlessEnabled = false, false, false
 local selectedHornStyle = "Blue"
 local hornAttachments = {}
-local lastAppliedAvatarUserId = nil
+local lastAppliedAvatarUserId: number? = nil
 
 local charBox = Instance.new("Frame")
 charBox.Size = UDim2.new(1, 0, 0, 74)
@@ -1154,7 +1125,7 @@ local function clearHorns()
 	table.clear(hornAttachments)
 end
 
-local function applyFlameHorns(char)
+local function applyFlameHorns(char: Model)
 	clearHorns()
 	local head = char:FindFirstChild("Head")
 	if not head or not head:IsA("BasePart") then return end
@@ -1175,7 +1146,8 @@ local function applyFlameHorns(char)
 	end
 end
 
-local function applyKorblox(char, state)
+local KORBLOX_RIGHT_LEG_MESH, KORBLOX_RIGHT_LEG_TEXTURE = 139607718, 139607625
+local function applyKorblox(char: Model, state: boolean)
 	if not char then return end
 	for _, partName in ipairs({ "RightUpperLeg", "RightLowerLeg", "RightFoot" }) do
 		local part = char:FindFirstChild(partName)
@@ -1184,7 +1156,7 @@ local function applyKorblox(char, state)
 		end
 	end
 end
-local function applyHeadless(char, state)
+local function applyHeadless(char: Model, state: boolean)
 	local head = char:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
 		head.Transparency = state and 1 or 0
@@ -1192,7 +1164,7 @@ local function applyHeadless(char, state)
 	end
 end
 
-local function applyAvatarFromUserId(userId)
+local function applyAvatarFromUserId(userId: number)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
 	pcall(function()
@@ -1234,219 +1206,12 @@ addActionButton(er4orrTab, "Horn Style: Fire (Orange/Red)", function() selectedH
 addActionButton(er4orrTab, "Horn Style: Green / Purple", function() selectedHornStyle = "Green" end)
 
 ----------------------------------------------------------------------
--- 3B. KLA KLOUK AUTO PREDICTOR SYSTEM
-----------------------------------------------------------------------
-local ANIMALS = {
-	"🐯 ខ្លា",
-	"♟️ ឃ្លោក",
-	"🐓 មាន់",
-	"🦀 ក្តាម",
-	"🦐 បង្គង",
-	"🐟 ត្រី",
-}
-
--- Add Roblox asset IDs here for exact image detection
-local imageToAnimal = {
-	-- ["rbxassetid://123456789"] = "🐓 មាន់",
-}
-
-local kkHistory = {}
-local kkCounts = {}
-local kkRoundsLogged = 0
-local kkHitsLogged = 0
-for _, animal in ipairs(ANIMALS) do
-	kkCounts[animal] = 0
-end
-
-local kkAutoPredict = true
-local kkAutoScanUi = true
-local kkScanInterval = 1.5
-local kkWeightMode = "Balanced" -- "Balanced" | "Hot" | "Cold"
-local kkPickMode = "3 Animals" -- "3 Animals" | "Top 1 Banker" | "Pair (2)"
-local kkLastPrediction = {}
-local kkSeenSig = ""
-
-local kkStatusCard = Instance.new("Frame")
-kkStatusCard.Size = UDim2.new(1, 0, 0, 74)
-kkStatusCard.BackgroundColor3 = THEME.BgRow
-kkStatusCard.ZIndex = 9
-kkStatusCard.Parent = klaTab
-Instance.new("UICorner", kkStatusCard).CornerRadius = UDim.new(0, 7)
-local kkStroke = Instance.new("UIStroke", kkStatusCard)
-kkStroke.Color = THEME.GreenLine
-kkStroke.Thickness = 1
-kkStroke.Transparency = 0.55
-
-local kkPredTitle = Instance.new("TextLabel")
-kkPredTitle.Size = UDim2.new(1, -16, 0, 20)
-kkPredTitle.Position = UDim2.new(0, 10, 0, 6)
-kkPredTitle.BackgroundTransparency = 1
-kkPredTitle.Text = "PICK: --"
-kkPredTitle.TextColor3 = THEME.GreenLine
-kkPredTitle.Font = Enum.Font.GothamBlack
-kkPredTitle.TextSize = 12
-kkPredTitle.TextXAlignment = Enum.TextXAlignment.Left
-kkPredTitle.ZIndex = 10
-kkPredTitle.Parent = kkStatusCard
-
-local kkStatsLbl = Instance.new("TextLabel")
-kkStatsLbl.Size = UDim2.new(1, -16, 0, 38)
-kkStatsLbl.Position = UDim2.new(0, 10, 0, 28)
-kkStatsLbl.BackgroundTransparency = 1
-kkStatsLbl.Text = "Mode: Balanced | Hits: 0/0 (0%)"
-kkStatsLbl.TextColor3 = THEME.TextMuted
-kkStatsLbl.Font = Enum.Font.GothamMedium
-kkStatsLbl.TextSize = 10
-kkStatsLbl.TextWrapped = true
-kkStatsLbl.TextXAlignment = Enum.TextXAlignment.Left
-kkStatsLbl.ZIndex = 10
-kkStatsLbl.Parent = kkStatusCard
-
-local function kkRecordAnimal(animal)
-	if not animal then return end
-	table.insert(kkHistory, animal)
-	if #kkHistory > 120 then table.remove(kkHistory, 1) end
-	kkCounts[animal] = (kkCounts[animal] or 0) + 1
-end
-
-local function kkRoundsSinceSeen(animal)
-	for i = #kkHistory, 1, -1 do
-		if kkHistory[i] == animal then
-			return #kkHistory - i
-		end
-	end
-	return #kkHistory + 1
-end
-
-local function kkGeneratePrediction()
-	local pool = {}
-	for _, animal in ipairs(ANIMALS) do
-		local c = kkCounts[animal] or 0
-		local gap = kkRoundsSinceSeen(animal)
-		local weight = 1
-		if kkWeightMode == "Hot" then
-			weight = 1 + (c * 1.6) + math.min(gap * 0.15, 2)
-		elseif kkWeightMode == "Cold" then
-			weight = 1 + (gap * 1.1)
-		else
-			weight = 1 + (c * 0.7) + (gap * 0.45)
-		end
-		table.insert(pool, { animal = animal, weight = weight })
-	end
-
-	local targetCount = (kkPickMode == "Top 1 Banker" and 1) or (kkPickMode == "Pair (2)" and 2) or 3
-	local picks = {}
-	for _ = 1, targetCount do
-		local totalWeight = 0
-		for _, item in ipairs(pool) do totalWeight += item.weight end
-		local roll = math.random() * totalWeight
-		local cumulative = 0
-		local chosenIndex = 1
-		for idx, item in ipairs(pool) do
-			cumulative += item.weight
-			if roll <= cumulative then chosenIndex = idx; break end
-		end
-		table.insert(picks, pool[chosenIndex].animal)
-		table.remove(pool, chosenIndex)
-	end
-
-	kkLastPrediction = picks
-	local acc = kkRoundsLogged > 0 and math.floor((kkHitsLogged / kkRoundsLogged) * 100) or 0
-	kkPredTitle.Text = "PICK (" .. kkPickMode .. "): " .. table.concat(picks, " | ")
-	kkStatsLbl.Text = string.format("Strategy: %s | Scan: %.1fs | Hits: %d/%d (%d%%)", kkWeightMode, kkScanInterval, kkHitsLogged, kkRoundsLogged, acc)
-	return picks
-end
-
-local function kkMatchText(txt)
-	if type(txt) ~= "string" then return nil end
-	local lower = string.lower(txt)
-	if string.find(txt, "ខ្លា") or string.find(lower, "tiger") or string.find(lower, "khla") then return "🐯 ខ្លា" end
-	if string.find(txt, "ឃ្លោក") or string.find(lower, "gourd") or string.find(lower, "khlouk") then return "♟️ ឃ្លោក" end
-	if string.find(txt, "មាន់") or string.find(lower, "rooster") or string.find(lower, "chicken") then return "🐓 មាន់" end
-	if string.find(txt, "ក្តាម") or string.find(lower, "crab") then return "🦀 ក្តាម" end
-	if string.find(txt, "បង្គង") or string.find(lower, "prawn") or string.find(lower, "shrimp") or string.find(lower, "lobster") then return "🦐 បង្គង" end
-	if string.find(txt, "ត្រី") or string.find(lower, "fish") then return "🐟 ត្រី" end
-	return nil
-end
-
-local function kkScanGui()
-	if not kkAutoScanUi then return end
-	local foundImages, foundTexts = {}, {}
-	for _, desc in ipairs(playerGui:GetDescendants()) do
-		if desc:IsA("ImageLabel") or desc:IsA("ImageButton") then
-			if desc.Visible and desc.Image ~= "" and desc.Image ~= "rbxasset://textures/ui/GuiImagePlaceholder.png" then
-				table.insert(foundImages, imageToAnimal[desc.Image] or desc.Image)
-			end
-		elseif desc:IsA("TextLabel") then
-			if desc.Visible and desc.Text ~= "" then
-				local matched = kkMatchText(desc.Text)
-				if matched then table.insert(foundTexts, matched) end
-			end
-		end
-	end
-	local sig = table.concat(foundImages, "|") .. "||" .. table.concat(foundTexts, "|")
-	if sig ~= "" and sig ~= kkSeenSig then
-		kkSeenSig = sig
-		local recorded = false
-		for _, animal in ipairs(foundTexts) do kkRecordAnimal(animal); recorded = true end
-		for _, item in ipairs(foundImages) do
-			if table.find(ANIMALS, item) then kkRecordAnimal(item); recorded = true end
-		end
-		if recorded and kkAutoPredict then kkGeneratePrediction() end
-	end
-end
-
-local weightModes = { "Balanced", "Hot", "Cold" }
-local weightIdx = 1
-local pickModes = { "3 Animals", "Top 1 Banker", "Pair (2)" }
-local pickIdx = 1
-
-addToggle(klaTab, "Auto-Predict (ទាយស្វ័យប្រវត្តិ)", function(s) kkAutoPredict = s; if s then kkGeneratePrediction() end end)
-addToggle(klaTab, "Auto UI Scan (ចាប់ពី UI)", function(s) kkAutoScanUi = s end)
-addSlider(klaTab, "UI Scan Interval (s)", 0.5, 5, 1.5, function(v) kkScanInterval = v end, 1)
-addActionButton(klaTab, "Strategy: Balanced (Tap to Cycle)", function(btn)
-	weightIdx = (weightIdx % #weightModes) + 1
-	kkWeightMode = weightModes[weightIdx]
-	if btn then btn.Text = "Strategy: " .. kkWeightMode .. " (Tap to Cycle)" end
-	kkGeneratePrediction()
-end)
-addActionButton(klaTab, "Pick Mode: 3 Animals (Tap to Cycle)", function(btn)
-	pickIdx = (pickIdx % #pickModes) + 1
-	kkPickMode = pickModes[pickIdx]
-	if btn then btn.Text = "Pick Mode: " .. kkPickMode .. " (Tap to Cycle)" end
-	kkGeneratePrediction()
-end)
-addActionButton(klaTab, "Predict Now (ទាយឥឡូវនេះ)", function() kkGeneratePrediction() end)
-addActionButton(klaTab, "Reset Data (សម្អាតទិន្នន័យ)", function()
-	kkHistory, kkSeenSig, kkRoundsLogged, kkHitsLogged = {}, "", 0, 0
-	for _, animal in ipairs(ANIMALS) do kkCounts[animal] = 0 end
-	kkGeneratePrediction()
-end)
-
-for _, animal in ipairs(ANIMALS) do
-	addActionButton(klaTab, "Manual Log: " .. animal, function()
-		kkRecordAnimal(animal)
-		kkRoundsLogged += 1
-		if table.find(kkLastPrediction, animal) then kkHitsLogged += 1 end
-		if kkAutoPredict then kkGeneratePrediction() end
-	end)
-end
-
-kkGeneratePrediction()
-task.spawn(function()
-	while gui.Parent do
-		task.wait(kkScanInterval)
-		pcall(kkScanGui)
-	end
-end)
-
-----------------------------------------------------------------------
 -- 4. NOTHING
 ----------------------------------------------------------------------
 local shiftLockEnabled, shiftLockKey, currentFov = false, Enum.KeyCode.V, 70
 local walkSpeedValue = 16
 
-local function applyWalkSpeed(val)
+local function applyWalkSpeed(val: number)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then hum.WalkSpeed = math.clamp(val, 0, 100) end
 end
@@ -1464,12 +1229,12 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT
+-- 5. COMBAT: Ground Slide (Video Style) + Slide Sex Button + Key X Fight
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = false, 220, 0
 local slideFightEnabled = false
 local autoFightPunchEnabled = true
-local slideSpeed = 320
+local slideSpeed = 320 -- 0 / 1000
 local slideKey = Enum.KeyCode.X
 
 local fovGui = Instance.new("ScreenGui")
@@ -1477,7 +1242,7 @@ fovGui.Name = "NOTHING_AimFOV_GUI"
 fovGui.ResetOnSpawn = false
 fovGui.DisplayOrder = 999997
 fovGui.IgnoreGuiInset = true
-fovGui.Parent = guiParent
+fovGui.Parent = playerGui
 
 local fovCircle = Instance.new("Frame")
 fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1515,7 +1280,7 @@ combatStatus.ZIndex = 9
 combatStatus.Parent = combatTab
 Instance.new("UICorner", combatStatus).CornerRadius = UDim.new(0, 6)
 
-local function findPlayerByQuery(q)
+local function findPlayerByQuery(q: string): Player?
 	local low = string.lower(string.gsub(q or "", "^%s*(.-)%s*$", "%1"))
 	if low == "" then return nil end
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -1527,7 +1292,7 @@ local function findPlayerByQuery(q)
 	return nil
 end
 
-local function getActiveSlideTarget()
+local function getActiveSlideTarget(): Player?
 	if clickedTargetPlayer and clickedTargetPlayer.Parent then
 		local h = clickedTargetPlayer.Character and clickedTargetPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if h and h.Health > 0 then return clickedTargetPlayer end
@@ -1535,7 +1300,7 @@ local function getActiveSlideTarget()
 	return findPlayerByQuery(slideTargetBox.Text)
 end
 
-local function setSlideFightState(state)
+local function setSlideFightState(state: boolean)
 	slideFightEnabled = state
 	if toggleSetters["slide_fight_toggle"] then
 		toggleSetters["slide_fight_toggle"](state, false)
@@ -1559,6 +1324,7 @@ addSlider(combatTab, "Head FOV", 20, 400, 220, function(val)
 end)
 addSlider(combatTab, "Head Aim Smooth (0 = Best Snap)", 0, 1000, 0, function(val) aimSmoothSpeed = val end)
 
+-- Auto-fight swing loop while sliding
 local lastSwing = 0
 local function triggerAutoFight()
 	local now = os.clock()
@@ -1572,7 +1338,7 @@ local function triggerAutoFight()
 			end
 		end
 	end
-	if VirtualInputManager and camera then
+	if VirtualInputManager then
 		pcall(function()
 			VirtualInputManager:SendMouseButtonEvent(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5, 0, true, game, 0)
 			task.delay(0.04, function()
@@ -1582,7 +1348,7 @@ local function triggerAutoFight()
 	end
 end
 
-local function getClosestHeadInFov()
+local function getClosestHeadInFov(): (BasePart?, Player?)
 	if not camera then return nil, nil end
 	local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
 	local bestPart, bestPlayer, bestScore = nil, nil, math.huge
@@ -1613,7 +1379,7 @@ local function isRightClickAiming()
 end
 
 ----------------------------------------------------------------------
--- 6. DDOS
+-- 6. DDOS (kept intact)
 ----------------------------------------------------------------------
 local ddosEnabled, flingEnabled, ddosKey, motoSpeedKhm, flingSpeed = false, false, Enum.KeyCode.V, 250, 25000
 local ddosTargetBox = Instance.new("TextBox")
@@ -1655,13 +1421,21 @@ RunService.RenderStepped:Connect(function(dt)
 			if tRoot and tHum and tHum.Health > 0 then
 				local toTarget = (tRoot.Position - myRoot.Position)
 				local flatDir = Vector3.new(toTarget.X, 0, toTarget.Z)
-				flatDir = (flatDir.Magnitude > 0.2) and flatDir.Unit or myRoot.CFrame.LookVector
+				if flatDir.Magnitude > 0.2 then
+					flatDir = flatDir.Unit
+				else
+					flatDir = myRoot.CFrame.LookVector
+				end
+
 				local groundY = tRoot.Position.Y - 1.35
 				local desiredPos = Vector3.new(myRoot.Position.X, groundY, myRoot.Position.Z) + (flatDir * math.min(toTarget.Magnitude, (slideSpeed * 0.14) * dt))
 				local slideCf = CFrame.lookAt(desiredPos, desiredPos + flatDir) * CFrame.Angles(math.rad(-78), 0, 0)
 				myRoot.CFrame = myRoot.CFrame:Lerp(slideCf, math.clamp(dt * 18, 0.25, 1))
 				myRoot.AssemblyLinearVelocity = flatDir * math.clamp(slideSpeed * 0.35, 0, 350)
-				if autoFightPunchEnabled and toTarget.Magnitude <= 14 then triggerAutoFight() end
+
+				if autoFightPunchEnabled and toTarget.Magnitude <= 14 then
+					triggerAutoFight()
+				end
 			end
 		else
 			local fwd = Vector3.new(myRoot.CFrame.LookVector.X, 0, myRoot.CFrame.LookVector.Z)
@@ -1714,12 +1488,13 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
+-- Activate first tab & animated open/close
 pages["INFO"].Visible = true
 tabBtns["INFO"].BackgroundColor3 = THEME.PureWhite
 tabBtns["INFO"].TextColor3 = THEME.PureBlack
 
 local isOpen, animToken = false, 0
-local function setOpen(state)
+local function setOpen(state: boolean)
 	animToken += 1
 	local myToken = animToken
 	isOpen = state
@@ -1746,7 +1521,7 @@ local function makeDraggable(dragHandle, targetFrame, onTap)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
 			local delta = input.Position - dragStart
 			if delta.Magnitude > 5 then moved = true end
 			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
