@@ -1,7 +1,7 @@
 -- NOTHING | V10 | VIP
 -- MADE BY TANJIRO
 -- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Auto Dodge fight delay set to 0.25s (range 0.15-0.50s)
+-- Updated: Speed 0/100 slider, PC X close button, mobile on-screen toggle button, ScriptBlox Headless & Korblox, 0.25s fight dodge delay
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -76,6 +76,8 @@ gui.DisplayOrder = 999999
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
+
+local isMobileDevice = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
 local function applyBWTitleEffect(label: TextLabel, speed: number?, strokeThickness: number?)
 	local sweepSpeed = speed or 0.025
@@ -226,11 +228,11 @@ local function createBWLogo(parent, sizePx, zIndex)
 	return holder
 end
 
--- Toggle Button
+-- Toggle Button (on-screen button for phone + fallback toggle)
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "OpenCloseButton"
-toggleBtn.Size = UDim2.new(0, 148, 0, 38)
-toggleBtn.Position = UDim2.new(0.5, -74, 1, -62)
+toggleBtn.Size = isMobileDevice and UDim2.new(0, 136, 0, 44) or UDim2.new(0, 148, 0, 38)
+toggleBtn.Position = isMobileDevice and UDim2.new(0, 16, 0.5, -22) or UDim2.new(0.5, -74, 1, -62)
 toggleBtn.BackgroundColor3 = THEME.BgToggle
 toggleBtn.Text = ""
 toggleBtn.AutoButtonColor = false
@@ -349,6 +351,7 @@ topWelcomeLabel.ZIndex = 8
 topWelcomeLabel.Parent = topBar
 
 local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "PCCloseButton"
 closeBtn.Size = UDim2.new(0, 28, 0, 28)
 closeBtn.Position = UDim2.new(1, -36, 0, 7)
 closeBtn.BackgroundColor3 = THEME.BgRow
@@ -356,6 +359,7 @@ closeBtn.Text = "X"
 closeBtn.TextColor3 = THEME.PureWhite
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 12
+closeBtn.Visible = not isMobileDevice
 closeBtn.ZIndex = 8
 closeBtn.Parent = topBar
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
@@ -795,7 +799,7 @@ addToggle(espTab, "ESP Health Bar", function(s) espShowHealth = s end)
 ----------------------------------------------------------------------
 -- 3. ER4ORR
 ----------------------------------------------------------------------
-local flameHornsEnabled, korbloxEnabled, headlessEnabled = false, false, false
+local flameHornsEnabled = false
 local selectedHornStyle = "Blue"
 local hornAttachments = {}
 
@@ -875,96 +879,9 @@ local function applyFlameHorns(char: Model)
 	end
 end
 
-local KORBLOX_RIGHT_LEG_MESH = 139607718
-local KORBLOX_RIGHT_LEG_TEXTURE = 139607625
-
-local function applyKorblox(char: Model, state: boolean)
-	if not char then return end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-
-	for _, partName in ipairs({ "RightUpperLeg", "RightLowerLeg", "RightFoot" }) do
-		local part = char:FindFirstChild(partName)
-		if part and part:IsA("BasePart") then
-			if state then
-				part.Transparency = (partName == "RightFoot") and 1 or 0.72
-				part.Color = Color3.fromRGB(36, 48, 60)
-				for _, m in ipairs(part:GetChildren()) do
-					if m:IsA("SpecialMesh") then
-						m.MeshId = "rbxassetid://" .. KORBLOX_RIGHT_LEG_MESH
-						m.TextureId = "rbxassetid://" .. KORBLOX_RIGHT_LEG_TEXTURE
-					end
-				end
-			else
-				part.Transparency = 0
-			end
-		end
-	end
-
-	local rightLeg = char:FindFirstChild("Right Leg")
-	if rightLeg and rightLeg:IsA("BasePart") then
-		for _, child in ipairs(char:GetChildren()) do
-			if child:IsA("CharacterMesh") and child.BodyPart == Enum.BodyPart.RightLeg then
-				child:Destroy()
-			end
-		end
-		if state then
-			local cm = Instance.new("CharacterMesh")
-			cm.Name = "KorbloxRightLegMesh"
-			cm.BodyPart = Enum.BodyPart.RightLeg
-			cm.MeshId = KORBLOX_RIGHT_LEG_MESH
-			cm.OverlayTextureId = KORBLOX_RIGHT_LEG_TEXTURE
-			cm.Parent = char
-			rightLeg.Transparency = 0.65
-			rightLeg.Color = Color3.fromRGB(40, 52, 64)
-		else
-			rightLeg.Transparency = 0
-			rightLeg.Color = Color3.fromRGB(163, 162, 165)
-		end
-	end
-
-	if hum and state then
-		pcall(function()
-			local desc = hum:GetAppliedDescription()
-			desc.RightLeg = KORBLOX_RIGHT_LEG_MESH
-			desc.RightFoot = KORBLOX_RIGHT_LEG_MESH
-			hum:ApplyDescriptionClientServer(desc)
-		end)
-	end
-
-	local anchor = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("HumanoidRootPart")
-	local oldSpike = char:FindFirstChild("KorbloxSpike")
-	if oldSpike then oldSpike:Destroy() end
-	if state and anchor and anchor:IsA("BasePart") then
-		local spike = Instance.new("Part")
-		spike.Name = "KorbloxSpike"
-		spike.Size = Vector3.new(0.18, 0.92, 0.18)
-		spike.Material = Enum.Material.Neon
-		spike.Color = Color3.fromRGB(16, 195, 205)
-		spike.CanCollide = false
-		spike.Massless = true
-		spike.CFrame = anchor.CFrame * CFrame.new(0.42, -1.15, 0) * CFrame.Angles(0, 0, math.rad(180))
-		spike.Parent = char
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = anchor
-		weld.Part1 = spike
-		weld.Parent = spike
-	end
-end
-
-local function applyHeadless(char: Model, state: boolean)
-	local head = char:FindFirstChild("Head")
-	if head and head:IsA("BasePart") then
-		head.Transparency = state and 1 or 0
-		local face = head:FindFirstChildOfClass("Decal")
-		if face then face.Transparency = state and 1 or 0 end
-	end
-end
-
 local function reapplyCharacterMods(char: Model)
 	task.wait(0.35)
 	if not char or not char.Parent then return end
-	if korbloxEnabled then applyKorblox(char, true) end
-	if headlessEnabled then applyHeadless(char, true) end
 	if flameHornsEnabled then applyFlameHorns(char) end
 end
 
@@ -997,13 +914,10 @@ applyCharBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-addToggle(er4orrTab, "Korblox (Fixed R6/R15)", function(s)
-	korbloxEnabled = s
-	if player.Character then applyKorblox(player.Character, s) end
-end)
-addToggle(er4orrTab, "Headless", function(s)
-	headlessEnabled = s
-	if player.Character then applyHeadless(player.Character, s) end
+addActionButton(er4orrTab, "Headless & Korblox (ScriptBlox)", function()
+	pcall(function()
+		loadstring(game:HttpGet("https://scriptblox.com/raw/Universal-Script-headless-and-korblox-49134"))()
+	end)
 end)
 addToggle(er4orrTab, "Horns Effect Flame", function(s)
 	flameHornsEnabled = s
@@ -1026,7 +940,26 @@ end)
 -- 4. NOTHING
 ----------------------------------------------------------------------
 local shiftLockEnabled, shiftLockKey, currentFov = false, Enum.KeyCode.V, 70
+local walkSpeedValue = 16
 
+local function applyWalkSpeed(val: number)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = math.clamp(val, 0, 100)
+	end
+end
+
+player.CharacterAdded:Connect(function(char)
+	local hum = char:WaitForChild("Humanoid", 5)
+	if hum and walkSpeedValue > 0 then
+		hum.WalkSpeed = math.clamp(walkSpeedValue, 0, 100)
+	end
+end)
+
+addSlider(nothingTab, "Speed (0/100)", 0, 100, 16, function(val)
+	walkSpeedValue = math.clamp(val, 0, 100)
+	applyWalkSpeed(walkSpeedValue)
+end)
 addToggle(nothingTab, "Shift Lock (Key: V)", function(s)
 	shiftLockEnabled = s
 	UserInputService.MouseBehavior = s and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
