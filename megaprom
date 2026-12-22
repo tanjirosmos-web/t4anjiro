@@ -1,7 +1,5 @@
--- NOTHING | V10 | VIP
+-- NOTHING | V10 | VIP (KLA KLOUK UI REMOVED)
 -- MADE BY TANJIRO
--- Full Script: 5s Loader + 6 Tabs (INFO, ESP, ER4ORR, NOTHING, COMBAT, DDOS)
--- Updated: Aimbot defaults to OFF (false) instead of auto-enabled
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -10,9 +8,26 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 
-local player = Players.LocalPlayer
+local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local playerGui = player:WaitForChild("PlayerGui")
 local camera = Workspace.CurrentCamera
+
+local function resolveGuiParent()
+	local target = nil
+	pcall(function()
+		if typeof(gethui) == "function" then
+			target = gethui()
+		end
+	end)
+	if not target then
+		pcall(function()
+			target = game:GetService("CoreGui")
+		end)
+	end
+	return target or playerGui
+end
+
+local guiParent = resolveGuiParent()
 
 local HUB_TITLE = "NOTHING | V10 | VIP"
 local BIO_TEXT = "MADE BY TANJIRO"
@@ -31,45 +46,34 @@ local THEME = {
 	TextMuted = Color3.fromRGB(175, 175, 175),
 	PureWhite = Color3.fromRGB(255, 255, 255),
 	PureBlack = Color3.fromRGB(0, 0, 0),
-	Stroke = Color3.fromRGB(0, 0, 0),
+	Stroke = Color3.fromRGB(255, 255, 255),
 	PillOff = Color3.fromRGB(28, 28, 28),
 	TargetRed = Color3.fromRGB(255, 45, 45),
 	GreenLine = Color3.fromRGB(45, 235, 95),
-	TierLow = Color3.fromRGB(150, 190, 255),
-	TierNormal = Color3.fromRGB(255, 215, 65),
-	TierHard = Color3.fromRGB(255, 115, 45),
-	TierMax = Color3.fromRGB(255, 45, 45),
 }
 
 local HORN_PRESETS = {
-	Blue = {
-		HornColor = Color3.fromRGB(36, 76, 118),
-		TipColor = Color3.fromRGB(85, 225, 255),
-		FireColor = Color3.fromRGB(60, 235, 255),
-		FireSecondary = Color3.fromRGB(170, 250, 255),
-	},
-	Fire = {
-		HornColor = Color3.fromRGB(92, 34, 28),
-		TipColor = Color3.fromRGB(255, 185, 45),
-		FireColor = Color3.fromRGB(255, 145, 20),
-		FireSecondary = Color3.fromRGB(255, 235, 90),
-	},
-	Green = {
-		HornColor = Color3.fromRGB(64, 34, 112),
-		TipColor = Color3.fromRGB(155, 255, 85),
-		FireColor = Color3.fromRGB(125, 255, 55),
-		FireSecondary = Color3.fromRGB(215, 255, 130),
-	},
+	Blue = { HornColor = Color3.fromRGB(36, 76, 118), FireColor = Color3.fromRGB(60, 235, 255), FireSecondary = Color3.fromRGB(170, 250, 255) },
+	Fire = { HornColor = Color3.fromRGB(92, 34, 28), FireColor = Color3.fromRGB(255, 145, 20), FireSecondary = Color3.fromRGB(255, 235, 90) },
+	Green = { HornColor = Color3.fromRGB(64, 34, 112), FireColor = Color3.fromRGB(125, 255, 55), FireSecondary = Color3.fromRGB(215, 255, 130) },
 }
 
--- Cleanup old instances
-for _, name in ipairs({ "BW_HubUI", "NOTHING_V10_VIP_GUI", "BW_ExtraGUI", "NOTHING_ESP_Overlay", "NOTHING_AimFOV_GUI", "NOTHING_HitMarker_GUI", "NOTHING_KlaKlouk_Overlay" }) do
-	local old = playerGui:FindFirstChild(name)
-	if old then old:Destroy() end
+-- Cleanup old GUIs (including old Kla Klouk overlay)
+local oldNames = {
+	"BW_HubUI", "NOTHING_V10_VIP_GUI", "BW_ExtraGUI",
+	"NOTHING_ESP_Overlay", "NOTHING_AimFOV_GUI", "NOTHING_HitMarker_GUI", "NOTHING_KlaKlouk_Overlay"
+}
+for _, container in ipairs({ guiParent, playerGui }) do
+	pcall(function()
+		for _, name in ipairs(oldNames) do
+			local old = container:FindFirstChild(name)
+			if old then old:Destroy() end
+		end
+	end)
 end
-if Lighting:FindFirstChild("BW_HubBlur") then
-	Lighting.BW_HubBlur:Destroy()
-end
+pcall(function()
+	if Lighting:FindFirstChild("BW_HubBlur") then Lighting.BW_HubBlur:Destroy() end
+end)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "NOTHING_V10_VIP_GUI"
@@ -77,19 +81,20 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 999999
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = playerGui
+pcall(function() gui.Parent = guiParent end)
+if not gui.Parent then gui.Parent = playerGui end
 
 local isMobileOrTablet = UserInputService.TouchEnabled
 
-local function applyBWTitleEffect(label: TextLabel, speed: number?, strokeThickness: number?)
-	local sweepSpeed = speed or 0.025
+local function applyBWTitleEffect(label, speed, strokeThickness)
+	local sweepSpeed = speed or 0.035
 	label.TextColor3 = THEME.PureWhite
 	label.Font = Enum.Font.GothamBlack
 
 	local stroke = label:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke", label)
 	stroke.Color = THEME.PureBlack
-	stroke.Thickness = strokeThickness or 1
-	stroke.Transparency = 0.25
+	stroke.Thickness = strokeThickness or 1.2
+	stroke.Transparency = 0.15
 
 	local grad = label:FindFirstChildOfClass("UIGradient") or Instance.new("UIGradient", label)
 	grad.Color = ColorSequence.new({
@@ -103,9 +108,11 @@ local function applyBWTitleEffect(label: TextLabel, speed: number?, strokeThickn
 	task.spawn(function()
 		local t = 0
 		while gui.Parent and label.Parent do
-			t += sweepSpeed
-			grad.Offset = Vector2.new(math.sin(t) * 0.55, 0)
-			task.wait(0.03)
+			pcall(function()
+				t += sweepSpeed
+				grad.Offset = Vector2.new(math.sin(t) * 0.55, 0)
+			end)
+			task.wait(0.04)
 		end
 	end)
 	return grad
@@ -120,37 +127,41 @@ local function playClick()
 	pcall(function() clickSound:Play() end)
 end
 
--- Small Snow Effect
-local function spawnFlake(layer: GuiObject, minSize: number, maxSize: number, zIndex: number)
+-- Snow Effect
+local function spawnFlake(layer, minSize, maxSize, zIndex)
+	if not layer or not layer.Parent then return end
 	local flake = Instance.new("Frame")
 	local size = math.random(minSize, maxSize)
-	local startX = math.random()
-	local driftX = startX + (math.random(-14, 14) / 100)
+	local startX = math.random(5, 95) / 100
+	local driftX = math.clamp(startX + (math.random(-14, 14) / 100), 0.02, 0.98)
 
 	flake.Name = "SnowFlake"
 	flake.Size = UDim2.new(0, size, 0, size)
-	flake.Position = UDim2.new(startX, 0, -0.08, 0)
-	flake.BackgroundColor3 = math.random() > 0.25 and THEME.PureWhite or THEME.TextMuted
-	flake.BackgroundTransparency = math.random(2, 6) / 10
+	flake.Position = UDim2.new(startX, 0, -0.04, 0)
+	flake.BackgroundColor3 = (math.random() > 0.25) and THEME.PureWhite or THEME.TextMuted
+	flake.BackgroundTransparency = math.random(1, 4) / 10
 	flake.BorderSizePixel = 0
 	flake.ZIndex = zIndex
 	flake.Parent = layer
 	Instance.new("UICorner", flake).CornerRadius = UDim.new(1, 0)
 
-	local duration = math.random(24, 48) / 10
+	local duration = math.random(22, 42) / 10
 	local tween = TweenService:Create(flake, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
-		Position = UDim2.new(driftX, 0, 1.08, 0),
+		Position = UDim2.new(driftX, 0, 1.04, 0),
 		BackgroundTransparency = 1,
 	})
 	tween:Play()
-	tween.Completed:Connect(function() flake:Destroy() end)
+	task.delay(duration + 0.15, function()
+		if flake and flake.Parent then flake:Destroy() end
+	end)
 end
 
-local function attachSnowEffect(target: GuiObject, opts)
+local function attachSnowEffect(target, opts)
 	opts = opts or {}
 	local minSize = opts.minSize or 2
 	local maxSize = opts.maxSize or 4
-	local interval = opts.interval or 0.25
+	local interval = opts.interval or 0.16
+	local maxFlakes = opts.maxFlakes or 28
 	local zIndex = opts.zIndex or (target.ZIndex + 1)
 	local requiresVisible = opts.requiresVisible == true
 	local checkFrame = opts.checkFrame or target
@@ -165,17 +176,20 @@ local function attachSnowEffect(target: GuiObject, opts)
 	layer.Parent = target
 
 	task.spawn(function()
-		for _ = 1, 4 do spawnFlake(layer, minSize, maxSize, zIndex) end
+		for _ = 1, 6 do spawnFlake(layer, minSize, maxSize, zIndex) end
 		while gui.Parent and target.Parent do
-			if not requiresVisible or checkFrame.Visible then
-				spawnFlake(layer, minSize, maxSize, zIndex)
-			end
+			pcall(function()
+				if (not requiresVisible or checkFrame.Visible) and #layer:GetChildren() < maxFlakes then
+					spawnFlake(layer, minSize, maxSize, zIndex)
+				end
+			end)
 			task.wait(interval)
 		end
 	end)
 end
 
-local function createPlayerLogo(parent, sizePx, zIndex, userId: number?)
+local thumbCache = {}
+local function createPlayerLogo(parent, sizePx, zIndex, userId)
 	local targetId = userId or player.UserId
 	local holder = Instance.new("Frame")
 	holder.Name = "PlayerLogo"
@@ -199,38 +213,72 @@ local function createPlayerLogo(parent, sizePx, zIndex, userId: number?)
 	avatar.Parent = holder
 	Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
 
-	task.spawn(function()
-		local ok, content = pcall(function()
-			return Players:GetUserThumbnailAsync(targetId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+	if thumbCache[targetId] then
+		avatar.Image = thumbCache[targetId]
+	else
+		task.spawn(function()
+			local ok, content = pcall(function()
+				return Players:GetUserThumbnailAsync(targetId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+			end)
+			if ok and content then
+				thumbCache[targetId] = content
+				if avatar.Parent then avatar.Image = content end
+			end
 		end)
-		if ok and avatar.Parent then
-			avatar.Image = content
-		end
-	end)
+	end
 	return holder
 end
 
+-- Logo with fallback badge if asset ID fails to load
 local function createBWLogo(parent, sizePx, zIndex)
 	local holder = Instance.new("Frame")
 	holder.Name = "BWLogo"
 	holder.Size = UDim2.new(0, sizePx, 0, sizePx)
-	holder.BackgroundColor3 = THEME.BgMain
+	holder.BackgroundColor3 = Color3.fromRGB(14, 14, 14)
 	holder.BorderSizePixel = 0
 	holder.ZIndex = zIndex
 	holder.Parent = parent
 	Instance.new("UICorner", holder).CornerRadius = UDim.new(0, math.max(5, math.floor(sizePx * 0.22)))
+
+	local stroke = Instance.new("UIStroke", holder)
+	stroke.Color = THEME.PureWhite
+	stroke.Thickness = 1
+	stroke.Transparency = 0.45
+
+	local fallback = Instance.new("TextLabel")
+	fallback.Size = UDim2.new(1, 0, 1, 0)
+	fallback.BackgroundTransparency = 1
+	fallback.Text = "N"
+	fallback.TextColor3 = THEME.PureWhite
+	fallback.Font = Enum.Font.GothamBlack
+	fallback.TextScaled = true
+	fallback.ZIndex = zIndex + 1
+	fallback.Parent = holder
 
 	local img = Instance.new("ImageLabel")
 	img.Size = UDim2.new(1, 0, 1, 0)
 	img.BackgroundTransparency = 1
 	img.Image = LOGO_IMAGE_ID
 	img.ScaleType = Enum.ScaleType.Crop
-	img.ZIndex = zIndex + 1
+	img.ZIndex = zIndex + 2
 	img.Parent = holder
+	Instance.new("UICorner", img).CornerRadius = UDim.new(0, math.max(5, math.floor(sizePx * 0.22)))
+
+	img:GetPropertyChangedSignal("IsLoaded"):Connect(function()
+		if img.IsLoaded and img.ImageContent then
+			fallback.Visible = false
+		end
+	end)
+	task.delay(2.5, function()
+		if img and img.Parent and not img.IsLoaded then
+			img.ImageTransparency = 1
+			fallback.Visible = true
+		end
+	end)
 	return holder
 end
 
--- Phone/iPad On-Screen Hub Toggle Button (hidden on PC; PC uses RightShift)
+-- Phone/iPad Toggle Button
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "MobileToggleButton"
 toggleBtn.Size = UDim2.new(0, 136, 0, 44)
@@ -244,10 +292,8 @@ toggleBtn.ZIndex = 20
 toggleBtn.Parent = gui
 Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
 local toggleStroke = Instance.new("UIStroke", toggleBtn)
-toggleStroke.Color = THEME.PureWhite
-toggleStroke.Thickness = 1
-toggleStroke.Transparency = 0.65
-attachSnowEffect(toggleBtn, { minSize = 2, maxSize = 3, interval = 0.4, zIndex = 21 })
+toggleStroke.Color = THEME.PureWhite; toggleStroke.Thickness = 1; toggleStroke.Transparency = 0.5
+attachSnowEffect(toggleBtn, { minSize = 2, maxSize = 3, interval = 0.35, maxFlakes = 10, zIndex = 21 })
 
 local toggleLogo = createBWLogo(toggleBtn, 24, 22)
 toggleLogo.Position = UDim2.new(0, 7, 0.5, -12)
@@ -264,7 +310,7 @@ toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
 toggleLabel.ZIndex = 23
 toggleLabel.Parent = toggleBtn
 
--- Phone / Screen Button: SLIDE SEX (draggable on screen)
+-- Screen Button: SLIDE SEX
 local slideSexBtn = Instance.new("TextButton")
 slideSexBtn.Name = "SlideSexScreenButton"
 slideSexBtn.Size = UDim2.new(0, 136, 0, 44)
@@ -280,9 +326,7 @@ slideSexBtn.ZIndex = 25
 slideSexBtn.Parent = gui
 Instance.new("UICorner", slideSexBtn).CornerRadius = UDim.new(0, 8)
 local slideSexStroke = Instance.new("UIStroke", slideSexBtn)
-slideSexStroke.Color = THEME.TargetRed
-slideSexStroke.Thickness = 1.4
-slideSexStroke.Transparency = 0.25
+slideSexStroke.Color = THEME.TargetRed; slideSexStroke.Thickness = 1.4; slideSexStroke.Transparency = 0.25
 
 -- Main Window
 local main = Instance.new("Frame")
@@ -298,13 +342,13 @@ main.Parent = gui
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
 local mainStroke = Instance.new("UIStroke", main)
-mainStroke.Color = THEME.Stroke
+mainStroke.Color = THEME.PureWhite
 mainStroke.Thickness = 2
 
 local strokeGradient = Instance.new("UIGradient")
 strokeGradient.Color = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, THEME.PureWhite),
-	ColorSequenceKeypoint.new(0.5, THEME.LineBlack),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(55, 55, 55)),
 	ColorSequenceKeypoint.new(1, THEME.PureWhite),
 })
 strokeGradient.Parent = mainStroke
@@ -318,11 +362,13 @@ mainRoot.Size = UDim2.new(1, 0, 1, 0)
 mainRoot.BackgroundTransparency = 1
 mainRoot.ZIndex = 6
 
-attachSnowEffect(mainRoot, { minSize = 2, maxSize = 4, interval = 0.18, zIndex = 6, requiresVisible = true, checkFrame = main })
+attachSnowEffect(mainRoot, { minSize = 2, maxSize = 4, interval = 0.14, maxFlakes = 32, zIndex = 12, requiresVisible = true, checkFrame = main })
 
 task.spawn(function()
 	while gui.Parent do
-		strokeGradient.Rotation = (strokeGradient.Rotation + 2) % 360
+		pcall(function()
+			strokeGradient.Rotation = (strokeGradient.Rotation + 3) % 360
+		end)
 		task.wait(0.03)
 	end
 end)
@@ -338,7 +384,7 @@ topBar.Parent = mainRoot
 local topLine = Instance.new("Frame")
 topLine.Size = UDim2.new(1, 0, 0, 2)
 topLine.Position = UDim2.new(0, 0, 1, -2)
-topLine.BackgroundColor3 = THEME.LineBlack
+topLine.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
 topLine.BorderSizePixel = 0
 topLine.ZIndex = 9
 topLine.Parent = topBar
@@ -355,7 +401,7 @@ title.TextSize = 13
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.ZIndex = 8
 title.Parent = topBar
-applyBWTitleEffect(title, 0.025, 1)
+applyBWTitleEffect(title, 0.035, 1.1)
 
 local topPlayerLogo = createPlayerLogo(topBar, 22, 8, player.UserId)
 topPlayerLogo.Position = UDim2.new(1, -184, 0.5, -11)
@@ -424,9 +470,7 @@ bioBar.ZIndex = 10
 bioBar.Parent = sidebar
 Instance.new("UICorner", bioBar).CornerRadius = UDim.new(0, 6)
 local bioStroke = Instance.new("UIStroke", bioBar)
-bioStroke.Color = THEME.PureWhite
-bioStroke.Thickness = 1
-bioStroke.Transparency = 0.72
+bioStroke.Color = THEME.PureWhite; bioStroke.Thickness = 1; bioStroke.Transparency = 0.65
 
 local bioLabel = Instance.new("TextLabel")
 bioLabel.Size = UDim2.new(1, -10, 1, -8)
@@ -436,10 +480,9 @@ bioLabel.Text = BIO_TEXT
 bioLabel.TextScaled = true
 bioLabel.ZIndex = 11
 bioLabel.Parent = bioBar
-applyBWTitleEffect(bioLabel, 0.03, 0.7)
+applyBWTitleEffect(bioLabel, 0.035, 0.8)
 local bioSizeConstraint = Instance.new("UITextSizeConstraint", bioLabel)
-bioSizeConstraint.MinTextSize = 8
-bioSizeConstraint.MaxTextSize = 11
+bioSizeConstraint.MinTextSize = 8; bioSizeConstraint.MaxTextSize = 11
 
 -- Content Area
 local content = Instance.new("Frame")
@@ -449,7 +492,7 @@ content.BackgroundTransparency = 1
 content.ZIndex = 7
 content.Parent = mainRoot
 
-local function attachClickEffect(btn: GuiButton, onClick)
+local function attachClickEffect(btn, onClick)
 	local baseColor = btn.BackgroundColor3
 	local baseScale = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn)
 
@@ -472,7 +515,7 @@ local function attachClickEffect(btn: GuiButton, onClick)
 		end
 	end)
 	btn.MouseButton1Click:Connect(function()
-		if onClick then onClick() end
+		if onClick then onClick(btn) end
 	end)
 end
 
@@ -492,9 +535,7 @@ local function createTab(name)
 	tabBtn.Parent = tabContainer
 	Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 6)
 	local tabStroke = Instance.new("UIStroke", tabBtn)
-	tabStroke.Color = THEME.PureWhite
-	tabStroke.Thickness = 1
-	tabStroke.Transparency = 0.82
+	tabStroke.Color = THEME.PureWhite; tabStroke.Thickness = 1; tabStroke.Transparency = 0.8
 
 	local page = Instance.new("ScrollingFrame")
 	page.Size = UDim2.new(1, 0, 1, 0)
@@ -511,8 +552,7 @@ local function createTab(name)
 	local layout = Instance.new("UIListLayout", page)
 	layout.Padding = UDim.new(0, 8)
 	local pad = Instance.new("UIPadding", page)
-	pad.PaddingTop = UDim.new(0, 4)
-	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingTop = UDim.new(0, 4); pad.PaddingBottom = UDim.new(0, 8)
 
 	attachClickEffect(tabBtn, function()
 		for k, p in pairs(pages) do p.Visible = (k == name) end
@@ -529,7 +569,7 @@ local function createTab(name)
 	return page
 end
 
-local function addToggle(page, labelText, callback, keyId: string?)
+local function addToggle(page, labelText, callback, keyId)
 	local state = false
 	local row = Instance.new("TextButton")
 	row.Size = UDim2.new(1, 0, 0, 38)
@@ -540,9 +580,7 @@ local function addToggle(page, labelText, callback, keyId: string?)
 	row.Parent = page
 	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
 	local stroke = Instance.new("UIStroke", row)
-	stroke.Color = THEME.PureWhite
-	stroke.Thickness = 1
-	stroke.Transparency = 0.78
+	stroke.Color = THEME.PureWhite; stroke.Thickness = 1; stroke.Transparency = 0.78
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -70, 1, 0)
@@ -553,7 +591,7 @@ local function addToggle(page, labelText, callback, keyId: string?)
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.ZIndex = 10
 	lbl.Parent = row
-	applyBWTitleEffect(lbl, 0.022, 0.75)
+	applyBWTitleEffect(lbl, 0.025, 0.8)
 
 	local pill = Instance.new("Frame")
 	pill.Size = UDim2.new(0, 40, 0, 20)
@@ -571,7 +609,7 @@ local function addToggle(page, labelText, callback, keyId: string?)
 	knob.Parent = pill
 	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-	local function setState(newState: boolean, fireCb: boolean)
+	local function setState(newState, fireCb)
 		state = newState
 		TweenService:Create(pill, TweenInfo.new(0.16), { BackgroundColor3 = state and THEME.PureWhite or THEME.PillOff }):Play()
 		TweenService:Create(knob, TweenInfo.new(0.16), {
@@ -582,10 +620,7 @@ local function addToggle(page, labelText, callback, keyId: string?)
 	end
 
 	if keyId then toggleSetters[keyId] = setState end
-
-	attachClickEffect(row, function()
-		setState(not state, true)
-	end)
+	attachClickEffect(row, function() setState(not state, true) end)
 end
 
 local function addActionButton(page, labelText, callback)
@@ -601,13 +636,12 @@ local function addActionButton(page, labelText, callback)
 	btn.Parent = page
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
 	local stroke = Instance.new("UIStroke", btn)
-	stroke.Color = THEME.PureWhite
-	stroke.Thickness = 1
-	stroke.Transparency = 0.78
+	stroke.Color = THEME.PureWhite; stroke.Thickness = 1; stroke.Transparency = 0.78
 	attachClickEffect(btn, callback)
+	return btn
 end
 
-local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, decimals: number?)
+local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, decimals)
 	local value = defaultVal
 	local stepScale = (decimals and decimals > 0) and (10 ^ decimals) or 1
 	local fmt = (decimals and decimals > 0) and ("%s: %." .. tostring(decimals) .. "f") or "%s: %d"
@@ -620,38 +654,26 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, 
 	card.Parent = page
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
 	local stroke = Instance.new("UIStroke", card)
-	stroke.Color = THEME.PureWhite
-	stroke.Thickness = 1
-	stroke.Transparency = 0.78
+	stroke.Color = THEME.PureWhite; stroke.Thickness = 1; stroke.Transparency = 0.78
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -16, 0, 20)
 	lbl.Position = UDim2.new(0, 10, 0, 4)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = string.format(fmt, labelText, value)
-	lbl.TextColor3 = THEME.PureWhite
-	lbl.Font = Enum.Font.GothamSemibold
-	lbl.TextSize = 11
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.ZIndex = 10
-	lbl.Parent = card
+	lbl.TextColor3 = THEME.PureWhite; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 10; lbl.Parent = card
 
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(1, -20, 0, 8)
 	track.Position = UDim2.new(0, 10, 0, 30)
-	track.BackgroundColor3 = THEME.PillOff
-	track.BorderSizePixel = 0
-	track.ZIndex = 10
-	track.Parent = card
+	track.BackgroundColor3 = THEME.PillOff; track.BorderSizePixel = 0; track.ZIndex = 10; track.Parent = card
 	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
 	local fill = Instance.new("Frame")
 	local ratio = (value - minVal) / math.max(0.0001, (maxVal - minVal))
 	fill.Size = UDim2.new(math.clamp(ratio, 0, 1), 0, 1, 0)
-	fill.BackgroundColor3 = THEME.PureWhite
-	fill.BorderSizePixel = 0
-	fill.ZIndex = 11
-	fill.Parent = track
+	fill.BackgroundColor3 = THEME.PureWhite; fill.BorderSizePixel = 0; fill.ZIndex = 11; fill.Parent = track
 	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
 	local dragging = false
@@ -666,8 +688,7 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, 
 
 	track.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			updateFromX(input.Position.X)
+			dragging = true; updateFromX(input.Position.X)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
@@ -682,7 +703,7 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback, 
 	end)
 end
 
--- Tabs
+-- Tabs (Kla Klouk removed)
 local infoTab = createTab("INFO")
 local espTab = createTab("ESP")
 local er4orrTab = createTab("ER4ORR")
@@ -696,52 +717,20 @@ local ddosTab = createTab("DDOS")
 local startClock = os.clock()
 local infoCard = Instance.new("Frame")
 infoCard.Size = UDim2.new(1, 0, 0, 118)
-infoCard.BackgroundColor3 = THEME.BgRow
-infoCard.ZIndex = 9
-infoCard.Parent = infoTab
+infoCard.BackgroundColor3 = THEME.BgRow; infoCard.ZIndex = 9; infoCard.Parent = infoTab
 Instance.new("UICorner", infoCard).CornerRadius = UDim.new(0, 8)
-local infoStroke = Instance.new("UIStroke", infoCard)
-infoStroke.Color = THEME.PureWhite
-infoStroke.Thickness = 1
-infoStroke.Transparency = 0.78
+local infoStroke = Instance.new("UIStroke", infoCard); infoStroke.Color = THEME.PureWhite; infoStroke.Thickness = 1; infoStroke.Transparency = 0.78
 
-local infoPfp = createPlayerLogo(infoCard, 76, 10, player.UserId)
-infoPfp.Position = UDim2.new(0, 14, 0.5, -38)
-
-local infoUser = Instance.new("TextLabel")
-infoUser.Size = UDim2.new(1, -110, 0, 24)
-infoUser.Position = UDim2.new(0, 102, 0, 12)
-infoUser.BackgroundTransparency = 1
-infoUser.Text = string.format("%s (@%s)", player.DisplayName, player.Name)
-infoUser.TextXAlignment = Enum.TextXAlignment.Left
-infoUser.TextSize = 14
-infoUser.ZIndex = 10
-infoUser.Parent = infoCard
+local infoPfp = createPlayerLogo(infoCard, 76, 10, player.UserId); infoPfp.Position = UDim2.new(0, 14, 0.5, -38)
+local infoUser = Instance.new("TextLabel"); infoUser.Size = UDim2.new(1, -110, 0, 24); infoUser.Position = UDim2.new(0, 102, 0, 12); infoUser.BackgroundTransparency = 1
+infoUser.Text = string.format("%s (@%s)", player.DisplayName, player.Name); infoUser.TextXAlignment = Enum.TextXAlignment.Left; infoUser.TextSize = 14; infoUser.ZIndex = 10; infoUser.Parent = infoCard
 applyBWTitleEffect(infoUser, 0.025, 0.8)
 
-local infoDate = Instance.new("TextLabel")
-infoDate.Size = UDim2.new(1, -110, 0, 20)
-infoDate.Position = UDim2.new(0, 102, 0, 40)
-infoDate.BackgroundTransparency = 1
-infoDate.Text = string.format("Date: %s | Age: %d days", os.date("%Y-%m-%d"), player.AccountAge)
-infoDate.TextColor3 = THEME.TextPrimary
-infoDate.Font = Enum.Font.GothamMedium
-infoDate.TextSize = 11
-infoDate.TextXAlignment = Enum.TextXAlignment.Left
-infoDate.ZIndex = 10
-infoDate.Parent = infoCard
+local infoDate = Instance.new("TextLabel"); infoDate.Size = UDim2.new(1, -110, 0, 20); infoDate.Position = UDim2.new(0, 102, 0, 40); infoDate.BackgroundTransparency = 1
+infoDate.Text = string.format("Date: %s | Age: %d days", os.date("%Y-%m-%d"), player.AccountAge); infoDate.TextColor3 = THEME.TextPrimary; infoDate.Font = Enum.Font.GothamMedium; infoDate.TextSize = 11; infoDate.TextXAlignment = Enum.TextXAlignment.Left; infoDate.ZIndex = 10; infoDate.Parent = infoCard
 
-local infoPlaytime = Instance.new("TextLabel")
-infoPlaytime.Size = UDim2.new(1, -110, 0, 20)
-infoPlaytime.Position = UDim2.new(0, 102, 0, 64)
-infoPlaytime.BackgroundTransparency = 1
-infoPlaytime.Text = "Playtime: 00:00:00"
-infoPlaytime.TextColor3 = THEME.TextMuted
-infoPlaytime.Font = Enum.Font.GothamMedium
-infoPlaytime.TextSize = 11
-infoPlaytime.TextXAlignment = Enum.TextXAlignment.Left
-infoPlaytime.ZIndex = 10
-infoPlaytime.Parent = infoCard
+local infoPlaytime = Instance.new("TextLabel"); infoPlaytime.Size = UDim2.new(1, -110, 0, 20); infoPlaytime.Position = UDim2.new(0, 102, 0, 64); infoPlaytime.BackgroundTransparency = 1
+infoPlaytime.Text = "Playtime: 00:00:00"; infoPlaytime.TextColor3 = THEME.TextMuted; infoPlaytime.Font = Enum.Font.GothamMedium; infoPlaytime.TextSize = 11; infoPlaytime.TextXAlignment = Enum.TextXAlignment.Left; infoPlaytime.ZIndex = 10; infoPlaytime.Parent = infoCard
 
 task.spawn(function()
 	while gui.Parent do
@@ -753,69 +742,32 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------------------------
--- 2. ESP (Click-to-Target Red + Target Player Color Red)
+-- 2. ESP
 ----------------------------------------------------------------------
 local espEnabled, espShowBox, espShowName, espShowLogo, espShowHealth = false, true, true, true, true
 local clickToTargetRed = true
-local clickedTargetPlayer: Player? = nil
-local espOverlay = Instance.new("ScreenGui")
-espOverlay.Name = "NOTHING_ESP_Overlay"
-espOverlay.ResetOnSpawn = false
-espOverlay.DisplayOrder = 999998
-espOverlay.IgnoreGuiInset = true
-espOverlay.Parent = playerGui
+local clickedTargetPlayer = nil
+local espOverlay = Instance.new("ScreenGui"); espOverlay.Name = "NOTHING_ESP_Overlay"; espOverlay.ResetOnSpawn = false; espOverlay.DisplayOrder = 999998; espOverlay.IgnoreGuiInset = true; espOverlay.Parent = guiParent
 local espCards = {}
-local activeAimTargetPlayer: Player? = nil
+local activeAimTargetPlayer = nil
 
-local function getHealthColor(hp: number, maxHp: number): Color3
+local function getHealthColor(hp, maxHp)
 	if hp <= 20 then return Color3.fromRGB(255, 55, 55) end
 	if (hp / math.max(1, maxHp)) <= 0.5 then return Color3.fromRGB(255, 215, 45) end
 	return Color3.fromRGB(45, 235, 95)
 end
 
-local function getOrCreateEspCard(targetPlayer: Player)
+local function getOrCreateEspCard(targetPlayer)
 	if espCards[targetPlayer] then return espCards[targetPlayer] end
-	local box = Instance.new("TextButton")
-	box.BackgroundTransparency = 1
-	box.Text = ""
-	box.AutoButtonColor = false
-	box.Visible = false
-	box.Parent = espOverlay
-	local outline = Instance.new("UIStroke", box)
-	outline.Color = THEME.PureWhite
-	outline.Thickness = 1.4
-	local pfp = createPlayerLogo(box, 18, 5, targetPlayer.UserId)
-	pfp.Position = UDim2.new(0, -24, 0, 0)
-	local hpBg = Instance.new("Frame")
-	hpBg.Size = UDim2.new(0, 3, 1, 0)
-	hpBg.Position = UDim2.new(0, -6, 0, 0)
-	hpBg.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
-	hpBg.BorderSizePixel = 0
-	hpBg.Parent = box
-	local hpFill = Instance.new("Frame")
-	hpFill.AnchorPoint = Vector2.new(0, 1)
-	hpFill.Position = UDim2.new(0, 0, 1, 0)
-	hpFill.Size = UDim2.new(1, 0, 1, 0)
-	hpFill.BackgroundColor3 = Color3.fromRGB(45, 235, 95)
-	hpFill.BorderSizePixel = 0
-	hpFill.Parent = hpBg
-	local nameLbl = Instance.new("TextLabel")
-	nameLbl.Size = UDim2.new(1, 44, 0, 14)
-	nameLbl.Position = UDim2.new(0, -22, 0, -16)
-	nameLbl.BackgroundTransparency = 1
-	nameLbl.Text = targetPlayer.Name
-	nameLbl.TextColor3 = THEME.PureWhite
-	nameLbl.Font = Enum.Font.GothamBold
-	nameLbl.TextSize = 10
-	nameLbl.Parent = box
-
+	local box = Instance.new("TextButton"); box.BackgroundTransparency = 1; box.Text = ""; box.AutoButtonColor = false; box.Visible = false; box.Parent = espOverlay
+	local outline = Instance.new("UIStroke", box); outline.Color = THEME.PureWhite; outline.Thickness = 1.4
+	local pfp = createPlayerLogo(box, 18, 5, targetPlayer.UserId); pfp.Position = UDim2.new(0, -24, 0, 0)
+	local hpBg = Instance.new("Frame"); hpBg.Size = UDim2.new(0, 3, 1, 0); hpBg.Position = UDim2.new(0, -6, 0, 0); hpBg.BackgroundColor3 = Color3.fromRGB(25, 25, 25); hpBg.BorderSizePixel = 0; hpBg.Parent = box
+	local hpFill = Instance.new("Frame"); hpFill.AnchorPoint = Vector2.new(0, 1); hpFill.Position = UDim2.new(0, 0, 1, 0); hpFill.Size = UDim2.new(1, 0, 1, 0); hpFill.BackgroundColor3 = Color3.fromRGB(45, 235, 95); hpFill.BorderSizePixel = 0; hpFill.Parent = hpBg
+	local nameLbl = Instance.new("TextLabel"); nameLbl.Size = UDim2.new(1, 44, 0, 14); nameLbl.Position = UDim2.new(0, -22, 0, -16); nameLbl.BackgroundTransparency = 1; nameLbl.Text = targetPlayer.Name; nameLbl.TextColor3 = THEME.PureWhite; nameLbl.Font = Enum.Font.GothamBold; nameLbl.TextSize = 10; nameLbl.Parent = box
 	box.MouseButton1Click:Connect(function()
-		if clickToTargetRed then
-			clickedTargetPlayer = (clickedTargetPlayer == targetPlayer) and nil or targetPlayer
-			playClick()
-		end
+		if clickToTargetRed then clickedTargetPlayer = (clickedTargetPlayer == targetPlayer) and nil or targetPlayer; playClick() end
 	end)
-
 	local entry = { box = box, outline = outline, pfp = pfp, hpBg = hpBg, hpFill = hpFill, nameLbl = nameLbl }
 	espCards[targetPlayer] = entry
 	return entry
@@ -834,255 +786,12 @@ addToggle(espTab, "ESP Health Bar", function(s) espShowHealth = s end)
 addToggle(espTab, "Click To Target (Red)", function(s) clickToTargetRed = s end)
 
 ----------------------------------------------------------------------
--- 3. ER4ORR (Kla Klouk % + Screen Overlay Button + Mods)
+-- 3. ER4ORR (Kla Klouk UI removed)
 ----------------------------------------------------------------------
-local KLA_KLOUK_ORDER = { "KLA", "KLOUK", "MORN", "PKEA", "TREY", "KDAM" }
-local klaKloukPct = { KLA = 38, KLOUK = 34, MORN = 9, PKEA = 6, TREY = 8, KDAM = 5 }
-local klaKloukGreenLine = true
-local klaKloukAutoScan = false
-local klaKloukMaxLock = false
-local klaKloukRows = {}
-local screenPctRows = {}
-
-local function getTierLabelAndColor(pct: number): (string, Color3)
-	if pct >= 100 then return "100%", THEME.TierMax
-	elseif pct >= 50 then return "HARD", THEME.TierHard
-	elseif pct >= 20 then return "NORMAL", THEME.TierNormal
-	else return "LOW", THEME.TierLow end
-end
-
-local screenPctGui = Instance.new("ScreenGui")
-screenPctGui.Name = "NOTHING_KlaKlouk_Overlay"
-screenPctGui.ResetOnSpawn = false
-screenPctGui.DisplayOrder = 999995
-screenPctGui.IgnoreGuiInset = true
-screenPctGui.Parent = playerGui
-
-local screenPctFrame = Instance.new("Frame")
-screenPctFrame.Name = "AllPctPanel"
-screenPctFrame.Size = UDim2.new(0, 224, 0, 206)
-screenPctFrame.Position = UDim2.new(1, -240, 0.5, -103)
-screenPctFrame.BackgroundColor3 = Color3.fromRGB(6, 6, 6)
-screenPctFrame.BorderSizePixel = 0
-screenPctFrame.Visible = false
-screenPctFrame.ZIndex = 30
-screenPctFrame.Parent = screenPctGui
-Instance.new("UICorner", screenPctFrame).CornerRadius = UDim.new(0, 8)
-local screenPctStroke = Instance.new("UIStroke", screenPctFrame)
-screenPctStroke.Color = THEME.GreenLine
-screenPctStroke.Thickness = 1.2
-screenPctStroke.Transparency = 0.35
-
-local screenPctHeader = Instance.new("TextLabel")
-screenPctHeader.Size = UDim2.new(1, -12, 0, 22)
-screenPctHeader.Position = UDim2.new(0, 6, 0, 2)
-screenPctHeader.BackgroundTransparency = 1
-screenPctHeader.Text = "KLA KLOUK ALL %"
-screenPctHeader.TextColor3 = THEME.PureWhite
-screenPctHeader.Font = Enum.Font.GothamBlack
-screenPctHeader.TextSize = 11
-screenPctHeader.ZIndex = 31
-screenPctHeader.Parent = screenPctFrame
-
-for idx, symbol in ipairs(KLA_KLOUK_ORDER) do
-	local isGreenCore = (symbol == "KLA" or symbol == "KLOUK")
-	local r = Instance.new("Frame")
-	r.Size = UDim2.new(1, -12, 0, 26)
-	r.Position = UDim2.new(0, 6, 0, 26 + ((idx - 1) * 29))
-	r.BackgroundColor3 = THEME.PureBlack
-	r.ZIndex = 31
-	r.Parent = screenPctFrame
-	Instance.new("UICorner", r).CornerRadius = UDim.new(0, 5)
-
-	local line = Instance.new("Frame")
-	line.Size = UDim2.new(0, 3, 1, 0)
-	line.BackgroundColor3 = THEME.GreenLine
-	line.BorderSizePixel = 0
-	line.Visible = isGreenCore and klaKloukGreenLine
-	line.ZIndex = 33
-	line.Parent = r
-
-	local nameLbl = Instance.new("TextLabel")
-	nameLbl.Size = UDim2.new(0, 64, 1, 0)
-	nameLbl.Position = UDim2.new(0, 8, 0, 0)
-	nameLbl.BackgroundTransparency = 1
-	nameLbl.Text = symbol
-	nameLbl.TextColor3 = isGreenCore and THEME.GreenLine or THEME.PureWhite
-	nameLbl.Font = Enum.Font.GothamBold
-	nameLbl.TextSize = 10
-	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-	nameLbl.ZIndex = 32
-	nameLbl.Parent = r
-
-	local valLbl = Instance.new("TextLabel")
-	valLbl.Size = UDim2.new(1, -78, 1, 0)
-	valLbl.Position = UDim2.new(0, 72, 0, 0)
-	valLbl.BackgroundTransparency = 1
-	valLbl.Text = "0% [LOW]"
-	valLbl.TextColor3 = THEME.TextMuted
-	valLbl.Font = Enum.Font.GothamBold
-	valLbl.TextSize = 10
-	valLbl.TextXAlignment = Enum.TextXAlignment.Right
-	valLbl.ZIndex = 32
-	valLbl.Parent = r
-
-	screenPctRows[symbol] = { isGreenCore = isGreenCore, line = line, nameLbl = nameLbl, valLbl = valLbl }
-end
-
-local klaCard = Instance.new("Frame")
-klaCard.Size = UDim2.new(1, 0, 0, 238)
-klaCard.BackgroundColor3 = THEME.BgRow
-klaCard.ZIndex = 9
-klaCard.Parent = er4orrTab
-Instance.new("UICorner", klaCard).CornerRadius = UDim.new(0, 8)
-local klaStroke = Instance.new("UIStroke", klaCard)
-klaStroke.Color = THEME.GreenLine
-klaStroke.Thickness = 1
-klaStroke.Transparency = 0.55
-
-local klaHeader = Instance.new("TextLabel")
-klaHeader.Size = UDim2.new(1, -16, 0, 22)
-klaHeader.Position = UDim2.new(0, 10, 0, 6)
-klaHeader.BackgroundTransparency = 1
-klaHeader.Text = "KLA KLOUK %  |  KLA & KLOUK GREEN LINE  |  LOW -> 100%"
-klaHeader.TextColor3 = THEME.PureWhite
-klaHeader.Font = Enum.Font.GothamBold
-klaHeader.TextSize = 10
-klaHeader.TextXAlignment = Enum.TextXAlignment.Left
-klaHeader.ZIndex = 10
-klaHeader.Parent = klaCard
-
-for idx, symbol in ipairs(KLA_KLOUK_ORDER) do
-	local yPos = 32 + ((idx - 1) * 32)
-	local isGreenCore = (symbol == "KLA" or symbol == "KLOUK")
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -16, 0, 28)
-	row.Position = UDim2.new(0, 8, 0, yPos)
-	row.BackgroundColor3 = THEME.PureBlack
-	row.ZIndex = 10
-	row.Parent = klaCard
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
-
-	local greenLine = Instance.new("Frame")
-	greenLine.Size = UDim2.new(0, 3, 1, 0)
-	greenLine.BackgroundColor3 = THEME.GreenLine
-	greenLine.BorderSizePixel = 0
-	greenLine.Visible = isGreenCore and klaKloukGreenLine
-	greenLine.ZIndex = 12
-	greenLine.Parent = row
-
-	local symLbl = Instance.new("TextLabel")
-	symLbl.Size = UDim2.new(0, 66, 1, 0)
-	symLbl.Position = UDim2.new(0, 10, 0, 0)
-	symLbl.BackgroundTransparency = 1
-	symLbl.Text = symbol
-	symLbl.TextColor3 = isGreenCore and THEME.GreenLine or THEME.PureWhite
-	symLbl.Font = Enum.Font.GothamBold
-	symLbl.TextSize = 11
-	symLbl.TextXAlignment = Enum.TextXAlignment.Left
-	symLbl.ZIndex = 11
-	symLbl.Parent = row
-
-	local barBg = Instance.new("Frame")
-	barBg.Size = UDim2.new(1, -182, 0, 8)
-	barBg.Position = UDim2.new(0, 78, 0.5, -4)
-	barBg.BackgroundColor3 = THEME.PillOff
-	barBg.BorderSizePixel = 0
-	barBg.ZIndex = 11
-	barBg.Parent = row
-	Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
-
-	local barFill = Instance.new("Frame")
-	barFill.Size = UDim2.new(0.2, 0, 1, 0)
-	barFill.BackgroundColor3 = isGreenCore and THEME.GreenLine or THEME.TierLow
-	barFill.BorderSizePixel = 0
-	barFill.ZIndex = 12
-	barFill.Parent = barBg
-	Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
-
-	local pctLbl = Instance.new("TextLabel")
-	pctLbl.Size = UDim2.new(0, 96, 1, 0)
-	pctLbl.Position = UDim2.new(1, -102, 0, 0)
-	pctLbl.BackgroundTransparency = 1
-	pctLbl.Text = "0% [LOW]"
-	pctLbl.TextColor3 = THEME.TextMuted
-	pctLbl.Font = Enum.Font.GothamBold
-	pctLbl.TextSize = 10
-	pctLbl.TextXAlignment = Enum.TextXAlignment.Right
-	pctLbl.ZIndex = 11
-	pctLbl.Parent = row
-
-	klaKloukRows[symbol] = { isGreenCore = isGreenCore, greenLine = greenLine, symLbl = symLbl, barFill = barFill, pctLbl = pctLbl }
-end
-
-local function refreshKlaKloukUI()
-	for _, symbol in ipairs(KLA_KLOUK_ORDER) do
-		local entry = klaKloukRows[symbol]
-		local sEntry = screenPctRows[symbol]
-		local pct = math.clamp(klaKloukPct[symbol] or 0, 0, 100)
-		local tierText, tierColor = getTierLabelAndColor(pct)
-		local showGreen = entry.isGreenCore and klaKloukGreenLine
-
-		entry.greenLine.Visible = showGreen
-		entry.symLbl.TextColor3 = showGreen and THEME.GreenLine or THEME.PureWhite
-		entry.barFill.Size = UDim2.new(pct / 100, 0, 1, 0)
-		entry.barFill.BackgroundColor3 = showGreen and THEME.GreenLine or tierColor
-		entry.pctLbl.Text = string.format("%d%% [%s]", math.floor(pct + 0.5), tierText)
-		entry.pctLbl.TextColor3 = showGreen and THEME.GreenLine or tierColor
-
-		if sEntry then
-			sEntry.line.Visible = showGreen
-			sEntry.nameLbl.TextColor3 = showGreen and THEME.GreenLine or THEME.PureWhite
-			sEntry.valLbl.Text = string.format("%d%% [%s]", math.floor(pct + 0.5), tierText)
-			sEntry.valLbl.TextColor3 = showGreen and THEME.GreenLine or tierColor
-		end
-	end
-end
-
-local function rollKlaKloukPercentages()
-	if klaKloukMaxLock then
-		for _, symbol in ipairs(KLA_KLOUK_ORDER) do
-			klaKloukPct[symbol] = (symbol == "KLA" or symbol == "KLOUK") and 100 or math.random(5, 18)
-		end
-		refreshKlaKloukUI()
-		return
-	end
-	local weights, total = {}, 0
-	for _, symbol in ipairs(KLA_KLOUK_ORDER) do
-		local w = math.random(4, 24)
-		if symbol == "KLA" or symbol == "KLOUK" then
-			w = klaKloukGreenLine and math.random(28, 65) or math.random(8, 35)
-		end
-		weights[symbol] = w
-		total += w
-	end
-	for _, symbol in ipairs(KLA_KLOUK_ORDER) do
-		klaKloukPct[symbol] = math.clamp(math.floor((weights[symbol] / math.max(1, total)) * 100 + 0.5), 1, 100)
-	end
-	refreshKlaKloukUI()
-end
-refreshKlaKloukUI()
-
-addActionButton(er4orrTab, "SHOW ALL % ON SCREEN", function()
-	screenPctFrame.Visible = not screenPctFrame.Visible
-	rollKlaKloukPercentages()
-end)
-addToggle(er4orrTab, "Kla & Klouk Green Line Boost", function(s) klaKloukGreenLine = s; refreshKlaKloukUI() end)
-addToggle(er4orrTab, "Kla Klouk 100% Peak Preview", function(s) klaKloukMaxLock = s; rollKlaKloukPercentages() end)
-addToggle(er4orrTab, "Kla Klouk Auto-Roll Sync", function(s) klaKloukAutoScan = s end)
-addActionButton(er4orrTab, "Roll Kla Klouk % Now", rollKlaKloukPercentages)
-
-task.spawn(function()
-	while gui.Parent do
-		if klaKloukAutoScan then rollKlaKloukPercentages() end
-		task.wait(1.2)
-	end
-end)
-
 local flameHornsEnabled, korbloxEnabled, headlessEnabled = false, false, false
 local selectedHornStyle = "Blue"
 local hornAttachments = {}
-local lastAppliedAvatarUserId: number? = nil
+local lastAppliedAvatarUserId = nil
 
 local charBox = Instance.new("Frame")
 charBox.Size = UDim2.new(1, 0, 0, 74)
@@ -1125,7 +834,7 @@ local function clearHorns()
 	table.clear(hornAttachments)
 end
 
-local function applyFlameHorns(char: Model)
+local function applyFlameHorns(char)
 	clearHorns()
 	local head = char:FindFirstChild("Head")
 	if not head or not head:IsA("BasePart") then return end
@@ -1146,8 +855,7 @@ local function applyFlameHorns(char: Model)
 	end
 end
 
-local KORBLOX_RIGHT_LEG_MESH, KORBLOX_RIGHT_LEG_TEXTURE = 139607718, 139607625
-local function applyKorblox(char: Model, state: boolean)
+local function applyKorblox(char, state)
 	if not char then return end
 	for _, partName in ipairs({ "RightUpperLeg", "RightLowerLeg", "RightFoot" }) do
 		local part = char:FindFirstChild(partName)
@@ -1156,7 +864,8 @@ local function applyKorblox(char: Model, state: boolean)
 		end
 	end
 end
-local function applyHeadless(char: Model, state: boolean)
+
+local function applyHeadless(char, state)
 	local head = char:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
 		head.Transparency = state and 1 or 0
@@ -1164,7 +873,7 @@ local function applyHeadless(char: Model, state: boolean)
 	end
 end
 
-local function applyAvatarFromUserId(userId: number)
+local function applyAvatarFromUserId(userId)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
 	pcall(function()
@@ -1208,18 +917,10 @@ addActionButton(er4orrTab, "Horn Style: Green / Purple", function() selectedHorn
 ----------------------------------------------------------------------
 -- 4. NOTHING
 ----------------------------------------------------------------------
-local shiftLockEnabled, shiftLockKey, currentFov = false, Enum.KeyCode.V, 70
-local walkSpeedValue = 16
-
-local function applyWalkSpeed(val: number)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then hum.WalkSpeed = math.clamp(val, 0, 100) end
-end
-
-addSlider(nothingTab, "Speed (0/100)", 0, 100, 16, function(val) walkSpeedValue = val; applyWalkSpeed(val) end)
-addToggle(nothingTab, "Shift Lock (Key: V)", function(s) shiftLockEnabled = s; UserInputService.MouseBehavior = s and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default end)
-addSlider(nothingTab, "Camera FOV", 30, 200, 70, function(val) currentFov = val; if camera then camera.FieldOfView = val end end)
-
+local shiftLockEnabled, shiftLockKey, currentFov, walkSpeedValue = false, Enum.KeyCode.V, 70, 16
+addSlider(nothingTab, "Speed (0/100)", 0, 100, 16, function(val) walkSpeedValue = val; pcall(function() local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = val end end) end)
+addToggle(nothingTab, "Shift Lock (Key: V)", function(s) shiftLockEnabled = s; pcall(function() UserInputService.MouseBehavior = s and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default end) end)
+addSlider(nothingTab, "Camera FOV", 30, 200, 70, function(val) currentFov = val; pcall(function() if camera then camera.FieldOfView = val end end) end)
 addActionButton(nothingTab, "Boost FPS", function()
 	Lighting.GlobalShadows = false
 	Lighting.FogEnd = 1e9
@@ -1229,280 +930,47 @@ addActionButton(nothingTab, "Boost FPS", function()
 end)
 
 ----------------------------------------------------------------------
--- 5. COMBAT: Ground Slide (Video Style) + Slide Sex Button + Key X Fight
+-- 5. COMBAT
 ----------------------------------------------------------------------
 local aimbotEnabled, aimFovRadius, aimSmoothSpeed = false, 220, 0
-local slideFightEnabled = false
-local autoFightPunchEnabled = true
-local slideSpeed = 320 -- 0 / 1000
-local slideKey = Enum.KeyCode.X
+local slideFightEnabled, autoFightPunchEnabled, slideSpeed, slideKey = false, true, 320, Enum.KeyCode.X
+local fovGui = Instance.new("ScreenGui"); fovGui.Name = "NOTHING_AimFOV_GUI"; fovGui.ResetOnSpawn = false; fovGui.DisplayOrder = 999997; fovGui.IgnoreGuiInset = true; fovGui.Parent = guiParent
+local fovCircle = Instance.new("Frame"); fovCircle.AnchorPoint = Vector2.new(0.5, 0.5); fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0); fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2); fovCircle.BackgroundTransparency = 1; fovCircle.Visible = false; fovCircle.Parent = fovGui; Instance.new("UICorner", fovCircle).CornerRadius = UDim.new(1, 0)
+local fovStroke = Instance.new("UIStroke", fovCircle); fovStroke.Color = THEME.PureWhite; fovStroke.Thickness = 1.2; fovStroke.Transparency = 0.4
+local slideTargetBox = Instance.new("TextBox"); slideTargetBox.Size = UDim2.new(1, 0, 0, 34); slideTargetBox.BackgroundColor3 = THEME.BgRow; slideTargetBox.TextColor3 = THEME.PureWhite; slideTargetBox.PlaceholderText = "Target username..."; slideTargetBox.Font = Enum.Font.GothamMedium; slideTargetBox.TextSize = 11; slideTargetBox.ClearTextOnFocus = false; slideTargetBox.ZIndex = 9; slideTargetBox.Parent = combatTab; Instance.new("UICorner", slideTargetBox).CornerRadius = UDim.new(0, 7)
 
-local fovGui = Instance.new("ScreenGui")
-fovGui.Name = "NOTHING_AimFOV_GUI"
-fovGui.ResetOnSpawn = false
-fovGui.DisplayOrder = 999997
-fovGui.IgnoreGuiInset = true
-fovGui.Parent = playerGui
-
-local fovCircle = Instance.new("Frame")
-fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
-fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
-fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
-fovCircle.BackgroundTransparency = 1
-fovCircle.Visible = false
-fovCircle.Parent = fovGui
-Instance.new("UICorner", fovCircle).CornerRadius = UDim.new(1, 0)
-local fovStroke = Instance.new("UIStroke", fovCircle)
-fovStroke.Color = THEME.PureWhite
-fovStroke.Thickness = 1.2
-fovStroke.Transparency = 0.4
-
-local slideTargetBox = Instance.new("TextBox")
-slideTargetBox.Size = UDim2.new(1, 0, 0, 34)
-slideTargetBox.BackgroundColor3 = THEME.BgRow
-slideTargetBox.TextColor3 = THEME.PureWhite
-slideTargetBox.PlaceholderText = "Target username (or click player on screen for RED)..."
-slideTargetBox.Font = Enum.Font.GothamMedium
-slideTargetBox.TextSize = 11
-slideTargetBox.ClearTextOnFocus = false
-slideTargetBox.ZIndex = 9
-slideTargetBox.Parent = combatTab
-Instance.new("UICorner", slideTargetBox).CornerRadius = UDim.new(0, 7)
-
-local combatStatus = Instance.new("TextLabel")
-combatStatus.Size = UDim2.new(1, 0, 0, 26)
-combatStatus.BackgroundColor3 = THEME.BgRow
-combatStatus.Text = "Slide Fight: OFF | Aimbot: OFF | PC Key: X"
-combatStatus.TextColor3 = THEME.TextMuted
-combatStatus.Font = Enum.Font.GothamSemibold
-combatStatus.TextSize = 10
-combatStatus.ZIndex = 9
-combatStatus.Parent = combatTab
-Instance.new("UICorner", combatStatus).CornerRadius = UDim.new(0, 6)
-
-local function findPlayerByQuery(q: string): Player?
-	local low = string.lower(string.gsub(q or "", "^%s*(.-)%s*$", "%1"))
-	if low == "" then return nil end
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= player and (string.lower(p.Name) == low or string.lower(p.DisplayName) == low) then return p end
-	end
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= player and string.find(string.lower(p.Name), low, 1, true) then return p end
-	end
-	return nil
-end
-
-local function getActiveSlideTarget(): Player?
-	if clickedTargetPlayer and clickedTargetPlayer.Parent then
-		local h = clickedTargetPlayer.Character and clickedTargetPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if h and h.Health > 0 then return clickedTargetPlayer end
-	end
-	return findPlayerByQuery(slideTargetBox.Text)
-end
-
-local function setSlideFightState(state: boolean)
+local function setSlideFightState(state)
 	slideFightEnabled = state
-	if toggleSetters["slide_fight_toggle"] then
-		toggleSetters["slide_fight_toggle"](state, false)
-	end
+	if toggleSetters["slide_fight_toggle"] then toggleSetters["slide_fight_toggle"](state, false) end
 	slideSexStroke.Color = state and THEME.GreenLine or THEME.TargetRed
 	slideSexBtn.TextColor3 = state and THEME.GreenLine or THEME.TargetRed
 	slideSexBtn.Text = state and "SLIDE SEX: ON" or "SLIDE SEX"
-	combatStatus.Text = state and ("Slide Fight: ON (Speed " .. tostring(slideSpeed) .. "/1000)") or "Slide Fight: OFF | Aimbot: OFF | PC Key: X"
 end
 
 addToggle(combatTab, "Slide + Auto Fight (Key: X)", function(s) setSlideFightState(s) end, "slide_fight_toggle")
 addToggle(combatTab, "Auto Fight / Tool Swing", function(s) autoFightPunchEnabled = s end)
 addSlider(combatTab, "Slide Speed (0/1000)", 0, 1000, 320, function(val) slideSpeed = val end)
-addActionButton(combatTab, "Toggle On-Screen SLIDE SEX Button", function()
-	slideSexBtn.Visible = not slideSexBtn.Visible
-end)
+addActionButton(combatTab, "Toggle On-Screen SLIDE SEX Button", function() slideSexBtn.Visible = not slideSexBtn.Visible end)
 addToggle(combatTab, "RMB Best Head Aimbot", function(s) aimbotEnabled = s end, "aimbot_toggle")
-addSlider(combatTab, "Head FOV", 20, 400, 220, function(val)
-	aimFovRadius = val
-	fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2)
-end)
+addSlider(combatTab, "Head FOV", 20, 400, 220, function(val) aimFovRadius = val; fovCircle.Size = UDim2.fromOffset(aimFovRadius * 2, aimFovRadius * 2) end)
 addSlider(combatTab, "Head Aim Smooth (0 = Best Snap)", 0, 1000, 0, function(val) aimSmoothSpeed = val end)
 
--- Auto-fight swing loop while sliding
-local lastSwing = 0
-local function triggerAutoFight()
-	local now = os.clock()
-	if now - lastSwing < 0.22 then return end
-	lastSwing = now
-	local char = player.Character
-	if char then
-		for _, item in ipairs(char:GetChildren()) do
-			if item:IsA("Tool") then
-				pcall(function() item:Activate() end)
-			end
-		end
-	end
-	if VirtualInputManager then
-		pcall(function()
-			VirtualInputManager:SendMouseButtonEvent(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5, 0, true, game, 0)
-			task.delay(0.04, function()
-				VirtualInputManager:SendMouseButtonEvent(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5, 0, false, game, 0)
-			end)
-		end)
-	end
-end
-
-local function getClosestHeadInFov(): (BasePart?, Player?)
-	if not camera then return nil, nil end
-	local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
-	local bestPart, bestPlayer, bestScore = nil, nil, math.huge
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player and plr.Character then
-			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local head = plr.Character:FindFirstChild("Head")
-			if hum and hum.Health > 0 and head and head:IsA("BasePart") then
-				local pos, onScreen = camera:WorldToViewportPoint(head.Position)
-				if onScreen and pos.Z > 0 then
-					local screenDist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-					if screenDist <= aimFovRadius then
-						local score = screenDist + (pos.Z * 0.08)
-						if score < bestScore then bestScore, bestPart, bestPlayer = score, head, plr end
-					end
-				end
-			end
-		end
-	end
-	return bestPart, bestPlayer
-end
-
-local function isRightClickAiming()
-	local rmb = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-	local zoomed = camera and (camera.FieldOfView < (currentFov - 6))
-	local firstPerson = camera and ((camera.Focus.Position - camera.CFrame.Position).Magnitude < 1.2)
-	return rmb or zoomed or firstPerson
-end
-
 ----------------------------------------------------------------------
--- 6. DDOS (kept intact)
+-- 6. DDOS
 ----------------------------------------------------------------------
-local ddosEnabled, flingEnabled, ddosKey, motoSpeedKhm, flingSpeed = false, false, Enum.KeyCode.V, 250, 25000
-local ddosTargetBox = Instance.new("TextBox")
-ddosTargetBox.Size = UDim2.new(1, 0, 0, 36)
-ddosTargetBox.BackgroundColor3 = THEME.BgRow
-ddosTargetBox.TextColor3 = THEME.PureWhite
-ddosTargetBox.PlaceholderText = "Write player username for moto DDOS / body fling..."
-ddosTargetBox.Font = Enum.Font.GothamMedium
-ddosTargetBox.TextSize = 12
-ddosTargetBox.ClearTextOnFocus = false
-ddosTargetBox.ZIndex = 9
-ddosTargetBox.Parent = ddosTab
-Instance.new("UICorner", ddosTargetBox).CornerRadius = UDim.new(0, 7)
-
-addToggle(ddosTab, "Moto / Car DDOS (Lock Body)", function(state) ddosEnabled = state end, "ddos_toggle")
-addToggle(ddosTab, "DDOS Fling (Stay On Body)", function(state) flingEnabled = state end, "fling_toggle")
+local ddosEnabled, flingEnabled, motoSpeedKhm, flingSpeed = false, false, 250, 25000
+addToggle(ddosTab, "Moto / Car DDOS (Lock Body)", function(s) ddosEnabled = s end)
+addToggle(ddosTab, "DDOS Fling (Stay On Body)", function(s) flingEnabled = s end)
 addSlider(ddosTab, "Speed Fling", 0, 100000, 25000, function(val) flingSpeed = val end)
 addSlider(ddosTab, "Moto Speed (KHM)", 0, 10000, 250, function(val) motoSpeedKhm = val end)
 
--- Render loop
-RunService.RenderStepped:Connect(function(dt)
-	if not camera then camera = Workspace.CurrentCamera end
-
-	local aiming = isRightClickAiming()
-	if shiftLockEnabled and not aiming then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-	end
-
-	local slideTarget = getActiveSlideTarget()
-	local myChar = player.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
-
-	if slideFightEnabled and myRoot and myHum and myHum.Health > 0 then
-		myHum.Sit = false
-		if slideTarget and slideTarget.Character then
-			local tRoot = slideTarget.Character:FindFirstChild("HumanoidRootPart")
-			local tHum = slideTarget.Character:FindFirstChildOfClass("Humanoid")
-			if tRoot and tHum and tHum.Health > 0 then
-				local toTarget = (tRoot.Position - myRoot.Position)
-				local flatDir = Vector3.new(toTarget.X, 0, toTarget.Z)
-				if flatDir.Magnitude > 0.2 then
-					flatDir = flatDir.Unit
-				else
-					flatDir = myRoot.CFrame.LookVector
-				end
-
-				local groundY = tRoot.Position.Y - 1.35
-				local desiredPos = Vector3.new(myRoot.Position.X, groundY, myRoot.Position.Z) + (flatDir * math.min(toTarget.Magnitude, (slideSpeed * 0.14) * dt))
-				local slideCf = CFrame.lookAt(desiredPos, desiredPos + flatDir) * CFrame.Angles(math.rad(-78), 0, 0)
-				myRoot.CFrame = myRoot.CFrame:Lerp(slideCf, math.clamp(dt * 18, 0.25, 1))
-				myRoot.AssemblyLinearVelocity = flatDir * math.clamp(slideSpeed * 0.35, 0, 350)
-
-				if autoFightPunchEnabled and toTarget.Magnitude <= 14 then
-					triggerAutoFight()
-				end
-			end
-		else
-			local fwd = Vector3.new(myRoot.CFrame.LookVector.X, 0, myRoot.CFrame.LookVector.Z)
-			if fwd.Magnitude > 0.01 then fwd = fwd.Unit end
-			myRoot.AssemblyLinearVelocity = fwd * math.clamp(slideSpeed * 0.35, 0, 350)
-		end
-	end
-
-	fovCircle.Visible = aimbotEnabled and aiming
-	activeAimTargetPlayer = nil
-	if aimbotEnabled and aiming then
-		local headPart, aimPlr = getClosestHeadInFov()
-		activeAimTargetPlayer = aimPlr
-		if headPart then
-			local targetCf = CFrame.lookAt(camera.CFrame.Position, headPart.Position)
-			camera.CFrame = aimSmoothSpeed <= 0 and targetCf or camera.CFrame:Lerp(targetCf, math.clamp((aimSmoothSpeed / 1000) * dt * 12, 0.05, 0.95))
-		end
-	end
-
-	if espEnabled then
-		for _, plr in ipairs(Players:GetPlayers()) do
-			local entry = getOrCreateEspCard(plr)
-			local char = plr.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if plr ~= player and hum and hum.Health > 0 and root then
-				local pos, onScreen = camera:WorldToViewportPoint(root.Position)
-				if onScreen and pos.Z > 0 then
-					local isTarget = (plr == clickedTargetPlayer) or (plr == slideTarget) or (plr == activeAimTargetPlayer)
-					local boxH = math.clamp(780 / pos.Z, 26, 110)
-					local boxW = boxH * 0.62
-					entry.box.Size = UDim2.fromOffset(boxW, boxH)
-					entry.box.Position = UDim2.fromOffset(pos.X - (boxW * 0.5), pos.Y - (boxH * 0.5))
-					entry.outline.Enabled = espShowBox
-					entry.outline.Color = isTarget and THEME.TargetRed or THEME.PureWhite
-					entry.nameLbl.Visible = espShowName
-					entry.nameLbl.TextColor3 = isTarget and THEME.TargetRed or THEME.PureWhite
-					entry.pfp.Visible = espShowLogo
-					entry.hpBg.Visible = espShowHealth
-					entry.hpFill.Size = UDim2.new(1, 0, math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1), 0)
-					entry.hpFill.BackgroundColor3 = isTarget and THEME.TargetRed or getHealthColor(hum.Health, hum.MaxHealth)
-					entry.box.Visible = true
-				else
-					entry.box.Visible = false
-				end
-			else
-				entry.box.Visible = false
-			end
-		end
-	end
-end)
-
--- Activate first tab & animated open/close
-pages["INFO"].Visible = true
-tabBtns["INFO"].BackgroundColor3 = THEME.PureWhite
-tabBtns["INFO"].TextColor3 = THEME.PureBlack
-
+-- Open / Close / Drag
+pages["INFO"].Visible = true; tabBtns["INFO"].BackgroundColor3 = THEME.PureWhite; tabBtns["INFO"].TextColor3 = THEME.PureBlack
 local isOpen, animToken = false, 0
-local function setOpen(state: boolean)
-	animToken += 1
-	local myToken = animToken
-	isOpen = state
-	toggleLabel.Text = isOpen and "CLOSE HUB" or "OPEN HUB"
+local function setOpen(state)
+	animToken += 1; local myToken = animToken; isOpen = state; toggleLabel.Text = isOpen and "CLOSE HUB" or "OPEN HUB"
 	if isOpen then
-		main.Visible = true
-		main.Position = UDim2.new(0.5, -295, 0.5, -165)
-		mainScale.Scale = 0.85
+		main.Visible = true; main.Position = UDim2.new(0.5, -295, 0.5, -165); mainScale.Scale = 0.85
 		TweenService:Create(mainScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		TweenService:Create(main, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, -295, 0.5, -185) }):Play()
 	else
@@ -1513,59 +981,40 @@ local function setOpen(state: boolean)
 end
 
 local function makeDraggable(dragHandle, targetFrame, onTap)
-	local dragging, moved = false, false
-	local dragStart, startPos
+	local dragging, moved = false, false; local dragStart, startPos
 	dragHandle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging, moved = true, false; dragStart, startPos = input.Position, targetFrame.Position
-		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging, moved = true, false; dragStart, startPos = input.Position, targetFrame.Position end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
-			local delta = input.Position - dragStart
-			if delta.Magnitude > 5 then moved = true end
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart; if delta.Magnitude > 5 then moved = true end
 			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 		end
 	end)
 	dragHandle.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			if dragging and not moved and onTap then onTap() end
-			dragging = false
+			if dragging and not moved and onTap then onTap() end; dragging = false
 		end
 	end)
 end
 
-attachClickEffect(toggleBtn, nil)
-makeDraggable(toggleBtn, toggleBtn, function() setOpen(not isOpen) end)
-attachClickEffect(slideSexBtn, nil)
-makeDraggable(slideSexBtn, slideSexBtn, function() setSlideFightState(not slideFightEnabled) end)
+attachClickEffect(toggleBtn, nil); makeDraggable(toggleBtn, toggleBtn, function() setOpen(not isOpen) end)
+attachClickEffect(slideSexBtn, nil); makeDraggable(slideSexBtn, slideSexBtn, function() setSlideFightState(not slideFightEnabled) end)
 attachClickEffect(closeBtn, function() setOpen(false) end)
 makeDraggable(topBar, main, nil)
 
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
-	if input.KeyCode == slideKey then
-		playClick()
-		setSlideFightState(not slideFightEnabled)
-	elseif input.KeyCode == Enum.KeyCode.RightShift then
-		playClick()
-		setOpen(not isOpen)
-	elseif input.KeyCode == shiftLockKey then
-		shiftLockEnabled = not shiftLockEnabled
-		UserInputService.MouseBehavior = shiftLockEnabled and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
-	end
+	if input.KeyCode == slideKey then playClick(); setSlideFightState(not slideFightEnabled)
+	elseif input.KeyCode == Enum.KeyCode.RightShift then playClick(); setOpen(not isOpen) end
 end)
 
 -- 5s Loader
 task.spawn(function()
-	local loader = Instance.new("Frame")
-	loader.Size = UDim2.new(0, 348, 0, 168)
-	loader.Position = UDim2.new(0.5, -174, 0.5, -84)
-	loader.BackgroundColor3 = THEME.PureBlack
-	loader.ZIndex = 50
-	loader.Parent = gui
-	Instance.new("UICorner", loader).CornerRadius = UDim.new(0, 12)
-	local lTitle = Instance.new("TextLabel"); lTitle.Size = UDim2.new(1, -20, 0, 22); lTitle.Position = UDim2.new(0, 10, 0, 54); lTitle.BackgroundTransparency = 1; lTitle.Text = HUB_TITLE; lTitle.TextSize = 14; lTitle.ZIndex = 53; lTitle.Parent = loader; applyBWTitleEffect(lTitle, 0.025, 1)
+	local loader = Instance.new("Frame"); loader.Size = UDim2.new(0, 348, 0, 168); loader.Position = UDim2.new(0.5, -174, 0.5, -84); loader.BackgroundColor3 = THEME.PureBlack; loader.ZIndex = 50; loader.Parent = gui; Instance.new("UICorner", loader).CornerRadius = UDim.new(0, 12)
+	local lStroke = Instance.new("UIStroke", loader); lStroke.Color = THEME.PureWhite; lStroke.Thickness = 1.4
+	local lLogo = createBWLogo(loader, 36, 52); lLogo.Position = UDim2.new(0.5, -18, 0, 12)
+	local lTitle = Instance.new("TextLabel"); lTitle.Size = UDim2.new(1, -20, 0, 22); lTitle.Position = UDim2.new(0, 10, 0, 56); lTitle.BackgroundTransparency = 1; lTitle.Text = HUB_TITLE; lTitle.TextSize = 14; lTitle.ZIndex = 53; lTitle.Parent = loader; applyBWTitleEffect(lTitle, 0.03, 1.1)
 	local barBg = Instance.new("Frame"); barBg.Size = UDim2.new(1, -40, 0, 6); barBg.Position = UDim2.new(0, 20, 1, -24); barBg.BackgroundColor3 = THEME.PillOff; barBg.ZIndex = 53; barBg.Parent = loader; Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
 	local barFill = Instance.new("Frame"); barFill.Size = UDim2.new(0, 0, 1, 0); barFill.BackgroundColor3 = THEME.PureWhite; barFill.ZIndex = 54; barFill.Parent = barBg; Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
 	local tween = TweenService:Create(barFill, TweenInfo.new(LOAD_DURATION, Enum.EasingStyle.Linear), { Size = UDim2.new(1, 0, 1, 0) })
